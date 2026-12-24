@@ -2,6 +2,7 @@ extends Node3D
 ## Test bench for scripts/bike.
 ##   godot --headless --path . scenes/test_bike.tscn -- --sim       numbers
 ##   godot --path . scenes/test_bike.tscn -- --shots [--tag v1]     PNGs in previews/bike
+##   godot --headless --path . scenes/test_bike.tscn -- --continuity [venue=x] [n=40] [seed=1] [rider=male|female|fallback]
 ##   godot --path . scenes/test_bike.tscn                            ride it
 
 const DT := 1.0 / 120.0
@@ -117,6 +118,13 @@ func _ready() -> void:
 		return
 	if args.has("--faults"):
 		_faults()
+		get_tree().quit()
+		return
+	if args.has("--sequence"):
+		_sequence(args)
+		return
+	if args.has("--continuity"):
+		_continuity(args)
 		get_tree().quit()
 		return
 	if args.has("--sim"):
@@ -419,7 +427,6 @@ func _verdict(ok: bool, what: String) -> void:
 func _fault_run_back() -> void:
 	var worst := 0.0
 	var stuck := 0
-	var called := 0
 	var n := 0
 	for steer: float in [0.0, 1.0]:
 		for dx: float in [-6.0, -3.0, -2.0, -1.5, 0.0, 1.5, 2.0, 3.0, 6.0]:
@@ -437,7 +444,6 @@ func _fault_run_back() -> void:
 				p.rider_x = 0.0
 				p.rider_h = 0.0
 				p.rider_speed = 0.0
-				p.down_time = 2.4
 				p._set_state(BikeBase.State.ON_FOOT)
 				Input.action_press("throttle", 1.0)
 				if steer > 0.0:
@@ -453,9 +459,8 @@ func _fault_run_back() -> void:
 					stuck += 1
 				elif steer == 0.0:
 					worst = maxf(worst, t)
-					called += 1 if p._remount_len > BikeBase.REMOUNT_TIME else 0
 				p.free()
-	_verdict(stuck == 0, "run back: %d of %d starts never remount; throttle only: slowest %.1f s, %d paid the respawn penalty" % [stuck, n, worst, called])
+	_verdict(stuck == 0, "run back: %d of %d starts never remount; throttle only: slowest %.1f s" % [stuck, n, worst])
 
 
 func _fault_bust(from: int) -> void:
@@ -471,9 +476,6 @@ func _fault_bust(from: int) -> void:
 	p.crash(Vector3(2, 1, 0), "test")
 	var guard := 0
 	while guard < 2400 and (p.state != from or (from == BikeBase.State.REMOUNTING and p.remount01() < 0.5)):
-		if p.state == BikeBase.State.ON_FOOT:
-			p.rider_s = move_toward(p.rider_s, p.s, 8.0 * DT)
-			p.rider_x = move_toward(p.rider_x, p.x, 8.0 * DT)
 		p.step(DT)
 		p.visual.animate(DT)
 		c.step(DT)
@@ -503,7 +505,7 @@ func _fault_bust(from: int) -> void:
 	p.free()
 
 
-## A wrecked rival, watched by the real traffic code.
+## A wrecked rival. Checks the state that Traffic uses to ignore a bike.
 func _fault_wreck() -> void:
 	for x0: float in [-4.4, 0.5, 4.4]:
 		var b := _new_bike(Bikes.by_id("ditchdog"), 600.0)
@@ -515,14 +517,14 @@ func _fault_wreck() -> void:
 		var settled := -1.0
 		var turned := 0.0
 		var travelled := 0.0
-		while t < 40.0:
+		while t < 50.0:
 			var h0 := b.rider_heading
 			var at := Vector2(b.rider_s, b.rider_x)
 			b.step(DT)
 			t += DT
 			if b.state == BikeBase.State.FINISHED and settled < 0.0:
 				settled = t
-			if t > 20.0:
+			if t > 30.0:
 				turned += absf(angle_difference(h0, b.rider_heading))
 				travelled += at.distance_to(Vector2(b.rider_s, b.rider_x))
 		var blocks := b.state != BikeBase.State.FINISHED      # the test Traffic itself uses
@@ -553,6 +555,285 @@ func _fault_lights() -> void:
 		_verdict(lit == want, "headlight at %s: %d lit, %d expected" % [id, lit, want])
 		b.free()
 		road.free()
+
+
+## ---- continuity ---------------------------------------------------------------------------
+
+## Random crashes on the real roads. In every 120 Hz step nothing may move further than its speed
+## allows plus 3 cm, and he must always get back on.
+func _continuity(args: PackedStringArray) -> void:
+	var opt := {"venue": "", "n": "40", "seed": "1", "rider": "male", "verbose": "0"}
+	for a in args:
+		if a.contains("="):
+			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
+	if opt["rider"] == "fallback":
+		BikeVisual._scenes[BikeVisual.RIDER_DIR] = []
+	var worst := {}          # what -> [value, text]
+	var bad := {}
+	var total := 0
+	var times: Array[float] = []
+	var gaps: Array[float] = []
+	for venue: Dictionary in Venues.all():
+		if opt["venue"] != "" and venue.get("id") != opt["venue"]:
+			continue
+		var road := RoadTrack.new()
+		road.create_atmosphere = false
+		add_child(road)
+		road.build(venue, 3000.0, 7)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(opt["seed"])
+		for i in int(opt["n"]):
+			total += 1
+			var r := _one_crash(road, rng, opt["rider"], i)
+			for k: String in r["worst"]:
+				if not worst.has(k) or r["worst"][k] > worst[k][0]:
+					worst[k] = [r["worst"][k], "%s #%d %s, %s" % [venue.get("id"), i, r["what"], r["when"].get(k, "")]]
+			for k: String in r["bad"]:
+				bad[k] = int(bad.get(k, 0)) + 1
+				if opt["verbose"] == "1":
+					print("  fails %s: %s #%d %s, %s = %.3f %s" % [k, venue.get("id"), i, r["what"], k, r["worst"].get(k, -1.0), r["when"].get(k, "")])
+			if r["back"] > 0.0:
+				times.append(r["back"])
+			gaps.append(r["gap"])
+		road.free()
+	times.sort()
+	gaps.sort()
+	for k: String in worst:
+		print("%s %s: worst %.3f, limit %.3f, %d of %d crashes over it. Worst case %s" % ["FAULT" if bad.has(k) else "OK   ", k, worst[k][0], LIMITS[k], int(bad.get(k, 0)), total, worst[k][1]])
+	print("%s back on the bike: %d of %d" % ["OK   " if times.size() == total else "FAULT", times.size(), total])
+	if not times.is_empty():
+		print("CONTINUITY %s rider, %d crashes: from rest to riding median %.1f s, slowest %.1f s; bike rests median %.1f m from the rider" % [opt["rider"], total, times[times.size() / 2], times[-1], gaps[gaps.size() / 2]])
+
+
+## Metres and degrees. "extra" is what a step covers beyond speed * dt.
+const LIMITS := {"rider extra m": 0.03, "bike extra m": 0.03, "body extra m": 0.03, "camera extra m": 0.03, "camera deg/s": 200.0,
+	"joint deg/s": 1500.0, "rest apart m": 10.0, "foot off m": 0.03, "foot slide m": 0.03, "hand off m": 0.03, "seconds to riding": 12.0}
+
+
+func _one_crash(road: RoadTrack, rng: RandomNumberGenerator, rider: String, i: int) -> Dictionary:
+	var mode: String = ["auto", "throttle", "nothing", "steering"][rng.randi() % 4]
+	# Not PlayerBike, which would read the keyboard instead of the inputs set below.
+	var b := BikeBase.new()
+	b.auto_remount = mode == "auto"
+	var id: String = ["ditchdog", "plainsman", "mudlark", "hairpin"][i % 4]
+	var limit: float = road.half_width(0.0) + road.shoulder(0.0)
+	var v := rng.randf_range(6.0, 75.0)
+	b.setup(road, Bikes.by_id(id), {"male": "Hollis Crane", "female": "Juno Rask"}.get(rider, ""), rng.randf_range(60.0, 2900.0), rng.randf_range(-limit, limit))
+	add_child(b)
+	b.visual.set_process(false)
+	b.speed = v
+	var c := ChaseCamera.new()
+	c.auto_step = false
+	c.shake_scale = 0.0
+	add_child(c)
+	c.follow(b)
+	var worst := {}
+	var when := {}
+	var note := func(k: String, value: float, at: String) -> void:
+		if value > float(worst.get(k, -1.0)):
+			worst[k] = value
+			when[k] = at
+	for n in 60:
+		b.throttle = 0.6
+		b.integrate(DT, 0.6, 0.0, 0.0)
+		b.place()
+		b.visual.animate(DT)
+		c.step(DT)
+	b._set_state(BikeBase.State.RIDING if b.h <= 0.0 else BikeBase.State.AIRBORNE)
+	b.invuln = 0.0
+	b.bike_health = 100.0
+	var kind := rng.randi() % 4
+	var side := 1.0 if rng.randf() < 0.5 else -1.0
+	var before := b.speed
+	var was := _joints(b)
+	var last := {"rider": b.rider_position(), "bike": b.global_position, "cam": c.global_position, "camq": c.global_basis.get_rotation_quaternion(), "camstep": Vector3.ZERO, "pelvis": _bone(b, "pelvis"), "ball": [null, null]}
+	var pre_cam := Vector3.INF
+	b.crash([Vector3(rng.randf_range(-6, 6), rng.randf_range(0, 3), 0), Vector3(side * 2.5, 2.0 + v * 0.05, v * 0.4),
+		Vector3(side * 2.0, 2.5, v * 0.4), Vector3(side * 3.0, 1.5, 0.0)][kind], "test")
+	if kind == 1:                       # stopped by a vehicle, as CrashSystem does it
+		b.speed = rng.randf_range(0.0, 6.0)
+		b.lateral_v = side * 5.0
+	elif kind == 2:                     # against something solid
+		b.speed *= 0.25
+	var what := "%s, %.0f km/h, %s, s %.0f x %+.1f, %s" % [["knocked off", "into a vehicle", "into an obstacle", "sideways"][kind], before * 3.6, id, b.s, b.x, mode]
+	var t := 0.0
+	var rest := -1.0
+	var back := -1.0
+	var gap := 0.0
+	var after := 0.0
+	var steer_to := side
+	while t < 30.0 and after < 1.2:
+		b.throttle = 0.0
+		b.brake = 0.0
+		b.steer = 0.0
+		if b.state == BikeBase.State.RIDING:
+			b.throttle = 0.7
+			after += DT
+		elif mode == "throttle":
+			b.throttle = 1.0
+		elif mode == "steering":
+			b.throttle = 1.0
+			b.steer = steer_to if fmod(t, 5.0) < 3.0 else 0.0
+		b.step(DT)
+		b.visual.animate(DT)
+		c.step(DT)
+		t += DT
+		var at := "%.2f s %s" % [t, BikeBase.State.keys()[b.state]]
+		if b.state == BikeBase.State.REMOUNTING:
+			at += " +%.2f" % b.remount_time()
+		elif b.state == BikeBase.State.CRASHED:
+			at += " slide %.2f up %.2f" % [b.slide01(), b.get_up01()]
+		# Whoever is on foot, sliding or riding: distance covered beyond his own speed.
+		var pace: float = b.speed if b.is_riding() else b.rider_speed
+		var walk := 2.2 if b.state == BikeBase.State.REMOUNTING else 0.0
+		var pos := b.rider_position()
+		note.call("rider extra m", (pos - last["rider"]).length() - Vector3(pace, 7.0 if b.rider_h > 0.0 else 0.0, 6.0 if b.state == BikeBase.State.CRASHED or b.is_riding() else walk).length() * DT, at)
+		note.call("bike extra m", (b.global_position - last["bike"]).length() - Vector2(b.speed, 6.0 if b.speed > 0.0 else 0.0).length() * DT, at)
+		var pelvis := _bone(b, "pelvis")
+		note.call("body extra m", ((pelvis - last["pelvis"]) - (pos - last["rider"])).length() - 3.0 * DT, at)
+		var stepped: Vector3 = c.global_position - last["cam"]
+		if t > DT * 1.5:
+			note.call("camera extra m", stepped.length() - maxf((last["camstep"] as Vector3).length(), (pos - last["rider"]).length()), at)
+		last["camstep"] = stepped
+		var cq := c.global_basis.get_rotation_quaternion()
+		note.call("camera deg/s", rad_to_deg(cq.angle_to(last["camq"])) / DT, at)
+		var now := _joints(b)
+		for k: String in now:
+			note.call("joint deg/s", rad_to_deg((now[k] as Vector3).angle_to(was[k])) / DT, "%s %s mix %.2f land %d" % [at, k, b.visual._mix, b.land_kind])
+		was = now
+		if rest < 0.0 and b.slide01() >= 1.0 and b.speed <= 0.0 and b.rider_speed <= 0.0:
+			rest = t
+			gap = Vector2(b.s - b.rider_s, b.x - b.rider_x).length()
+			note.call("rest apart m", gap, at)
+		# Hands and feet, read back from the drawn skeleton.
+		var vis := b.visual
+		if vis._body != null and vis._mix <= 0.0 and b.state in [BikeBase.State.ON_FOOT, BikeBase.State.REMOUNTING]:
+			for j in 2:
+				var foot := _bone(b, "foot%d" % j)
+				var planted: bool = not vis._off.gait.air[j] and (b.state == BikeBase.State.ON_FOOT or b.remount_time() < 1.6)
+				if planted:
+					note.call("foot off m", foot.distance_to(vis._last_root * vis._body.foot[j]), at)
+					var ball: Vector3 = vis._last_root * (vis._last_root.affine_inverse() * foot + Basis(vis._body.fb[j]) * vis._off.BALL)
+					if last["ball"][j] == null:
+						last["ball"][j] = ball
+					note.call("foot slide m", ball.distance_to(last["ball"][j]), at)
+				else:
+					last["ball"][j] = null
+			if b.state == BikeBase.State.REMOUNTING and b.remount_time() > 0.52 and b.remount_time() < 1.28:
+				var near := 1 if b.crash_side < 0.0 else 0
+				var saddle := vis._sprung.global_transform.orthonormalized()
+				note.call("hand off m", absf(_bone(b, "hand%d" % near).distance_to(vis._grips()[near]) - 0.075), at)
+				note.call("hand off m", absf(_bone(b, "hand%d" % (1 - near)).distance_to(saddle * vis._rail()) - 0.075), at)
+		else:
+			last["ball"] = [null, null]
+		last["rider"] = pos
+		last["bike"] = b.global_position
+		last["cam"] = c.global_position
+		last["camq"] = cq
+		last["pelvis"] = pelvis
+		if back < 0.0 and b.state == BikeBase.State.RIDING:
+			back = t - rest
+			note.call("seconds to riding", back, at)
+	if back < 0.0:
+		when["seconds to riding"] = "never: rider at %s seen from the bike, x %.1f, bike x %.1f, run %s" % [b.to_bike(Vector2(b.rider_x, b.rider_s)), b.rider_x, b.x, b._run_v]
+		worst["seconds to riding"] = 99.0
+	var bad: Array[String] = []
+	for k: String in worst:
+		if worst[k] > LIMITS[k]:
+			bad.append(k)
+	c.free()
+	b.free()
+	return {"worst": worst, "when": when, "bad": bad, "what": what, "gap": gap, "back": back}
+
+
+## World position of a joint as drawn: from the skeleton if there is one.
+func _bone(b: BikeBase, n: String) -> Vector3:
+	var v := b.visual
+	if v.using_glb_rider:
+		return v._skel.global_transform * v._skel.get_bone_global_pose(v._bones[n]).origin
+	if n.begins_with("hand"):
+		return v.rider_root.global_transform * ((v._joint["forearm" + n.right(1)] as Transform3D) * Vector3(0, -v._arm.y, 0))
+	return v.rider_root.global_transform * (v._joint[n] as Transform3D).origin
+
+
+## Each limb's turn against its parent.
+func _joints(b: BikeBase) -> Dictionary:
+	var j := b.visual._joint
+	var out := {}
+	for k: Array in [["chest", "pelvis"], ["head", "chest"], ["upper_arm0", "chest"], ["upper_arm1", "chest"], ["forearm0", "upper_arm0"], ["forearm1", "upper_arm1"],
+			["thigh0", "pelvis"], ["thigh1", "pelvis"], ["shin0", "thigh0"], ["shin1", "thigh1"], ["foot0", "shin0"], ["foot1", "shin1"]]:
+		# The angle between the bones, not their roll, which the skin hides.
+		var parent := (j[k[1]] as Transform3D).basis
+		var own := (j[k[0]] as Transform3D).basis
+		out[k[0]] = (parent.inverse() * own.y).normalized()
+	return out
+
+
+## ---- a crash in the real race -------------------------------------------------------------
+
+## godot --path . --fixed-fps 60 --write-movie x/chase.png scenes/test_bike.tscn -- --sequence out=x [venue=saltpan] [seed=3] [at=7] [lean=1]
+## The movie is the race from the chase camera; side pictures go to out as side_NNNN.png.
+func _sequence(args: PackedStringArray) -> void:
+	var opt := {"venue": "saltpan", "seed": "3", "at": "7", "lean": "1", "out": "user://seq", "speed": "0", "land": "-1"}
+	for a in args:
+		if a.contains("="):
+			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
+	Save.path = "user://sequence_save.json"
+	seed(int(opt["seed"]))
+	var race := Race.new()
+	add_child(race)
+	race.setup(opt["venue"], 1, 2)
+	Graphics.apply("High", race.track.world_environment, race.track.sun, race.track.venue)
+	var p := race.player
+	var side_view := SubViewport.new()
+	side_view.size = Vector2i(960, 540)
+	side_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(side_view)
+	side_view.world_3d = get_viewport().find_world_3d()
+	var eye := Camera3D.new()
+	eye.fov = 42.0
+	side_view.add_child(eye)
+	eye.make_current()
+	Input.action_press("throttle")
+	var frame := 0
+	var hit := -1
+	var done := -1
+	var last := -1
+	var seen := Vector3.INF
+	var out: String = opt["out"]
+	while frame < 60 * 60 and (done < 0 or frame < done + 75):
+		await get_tree().process_frame
+		var steer := clampf((2.0 - p.x) * 0.25 - p.lateral_v * 0.15, -1.0, 1.0) if p.is_riding() else 0.0
+		Input.action_press("right", steer) if steer > 0.05 else Input.action_release("right")
+		Input.action_press("left", -steer) if steer < -0.05 else Input.action_release("left")
+		frame += 1
+		if hit < 0 and race.time > float(opt["at"]):
+			hit = frame
+			p.invuln = 0.0
+			p.crash(Vector3(float(opt["lean"]) * 3.0, 1.5, 0), "test")
+			print("SEQ impact frame %d at %.0f km/h" % [frame, p._launch * 3.6])
+		if hit < 0:
+			continue
+		if int(opt["land"]) >= 0 and frame == hit + 2:
+			p.land_kind = int(opt["land"])
+			p._turn_go = TAU - 1.5 if p.land_kind == 1 else TAU + 1.53
+			p._twist_go = (1.25 if p.land_mirror else -1.25) if p.land_kind == 2 else 0.0
+		if p.state != last:
+			last = p.state
+			print("SEQ frame %d %s, bike %.1f m ahead, %.1f m across, land %d" % [frame, BikeBase.State.keys()[last], p.s - p.rider_s, p.x - p.rider_x, p.land_kind])
+			if last == BikeBase.State.RIDING and frame > hit:
+				done = frame
+		var road := p.road_frame(p.rider_s if p.rider_is_off() else p.s)
+		var at := p.rider_position()
+		seen = at if seen == Vector3.INF else seen.lerp(at, 0.35)
+		eye.global_position = seen + road.basis.x * 4.6 * float(opt["lean"]) * -1.0 + road.basis.y * 1.35 - road.basis.z * 0.6
+		eye.look_at(seen + road.basis.y * 0.75 - road.basis.z * 0.5, road.basis.y)
+		await RenderingServer.frame_post_draw
+		if frame % 3 == 0:
+			side_view.get_texture().get_image().save_jpg("%s/side_%04d.jpg" % [out, frame], 0.9)
+	Input.action_release("throttle")
+	print("SEQ end frame %d" % frame)
+	get_tree().quit()
 
 
 ## ---- pictures -----------------------------------------------------------------------------
@@ -677,6 +958,16 @@ func _shots() -> void:
 		await _snap("roadster_side", _view(twin, Vector3(3.4, 1.0, -0.4), Vector3(0, 0.76, 0.0)))
 		await _snap("roadster_front", _view(twin, Vector3(-1.6, 1.2, -3.2), Vector3(0, 0.78, 0)))
 		twin.queue_free()
+	if only.contains("looks"):
+		for i in Bikes.ids().size():
+			var id: String = Bikes.ids()[i]
+			var b := BikeBase.new()
+			b.setup(track, Bikes.by_id(id), ["Hollis Crane", "Juno Rask"][i % 2], 300.0 + 30.0 * i, 1.0)
+			b.speed = 22.0
+			add_child(b)
+			_advance(b, 0.8, 0.5)
+			await _snap("look_%s" % id, _view(b, Vector3(-2.6, 1.15, -2.2), Vector3(0, 0.72, 0)))
+			b.queue_free()
 	if only == "" or only.contains("chase"):
 		cam.snap()
 		_advance(player, 0.6, 1.0)

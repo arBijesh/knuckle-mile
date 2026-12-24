@@ -22,10 +22,19 @@ var _kick := 0.0               # vertical spring for landings
 var _kick_v := 0.0
 var _phase := 0.0
 var _hop := 0.0
-var _orbit := 0.0              # 0 = behind along the road, PI = facing back to the bike
-var _off_bike := 0.0           # 0 = chase framing, 1 = crash framing
+var _orbit := 0.0              # angle round the rider: 0 = behind along the road, + = from his right
+var _orbit_v := 0.0
+var _off := false              # last frame's framing
+var _err_pos := Vector3.ZERO   # what is left of the previous framing; dies away smoothly
+var _err_pos_v := Vector3.ZERO
+var _err_look := Vector3.ZERO
+var _err_look_v := Vector3.ZERO
+var _soft := 3.5               # 1/s, how quickly it dies away
 var _pos := Vector3.ZERO
 var _look := Vector3.ZERO
+var _pos_v := Vector3.ZERO
+var _look_v := Vector3.ZERO
+var _close := 0.0              # nearer while the bike is picked up
 var _fresh := true
 
 
@@ -55,6 +64,10 @@ func snap() -> void:
 	_trauma = 0.0
 	_kick = 0.0
 	_kick_v = 0.0
+	_err_pos = Vector3.ZERO
+	_err_pos_v = Vector3.ZERO
+	_err_look = Vector3.ZERO
+	_err_look_v = Vector3.ZERO
 	step(0.001)
 	_fresh = false
 
@@ -80,7 +93,7 @@ func step(dt: float) -> void:
 	_trail = lerpf(_trail, 4.1 + 0.5 * fast + clampf(target.accel_g * 0.03, -0.25, 0.3), _k(4.0, dt))
 	_height = lerpf(_height, lerpf(2.2, 1.6, fast), _k(4.0, dt))
 	_cam_x = lerpf(_cam_x, target.x, _k(9.0, dt))
-	_hop = lerpf(_hop, target.h, _k(7.0, dt))
+	_hop = lerpf(_hop, target.rider_h if target.rider_is_off() else target.h, _k(7.0, dt))
 	_roll = lerpf(_roll, 0.0 if back or off else -target.lean * 0.30, _k(8.0, dt))
 	fov = lerpf(fov, 74.0 if off else lerpf(fov_slow, fov_fast, fast) + target.slipstream * 3.0,
 		_k(1.0 / 0.3, dt))
@@ -89,24 +102,19 @@ func step(dt: float) -> void:
 	var look: Vector3
 	var up: Vector3
 	if off:
-		var on_foot := target.rider_is_off()
-		var body := target.body_state()
-		var frame := target.road_frame(target.rider_s if on_foot else target.s)
-		var rider := target.rider_position()
+		var rider := target.rider_s if target.rider_is_off() else target.s
+		var across := target.rider_x if target.rider_is_off() else target.x
+		var frame := target.road_frame(rider)
 		up = frame.basis.y.normalized()
-		# Tumbling: stay behind along the road. On foot: from behind the rider, facing the bike.
-		var facing := target.foot_dir if body == BikeBase.State.ON_FOOT \
-			or body == BikeBase.State.REMOUNTING else 1.0
-		if target.state == BikeBase.State.REMOUNTING and target.remount01() > 0.08:
-			facing = 1.0
-		_orbit = lerpf(_orbit, 0.0 if facing > 0.0 else PI, _k(5.5, dt))
+		_turn(dt)
 		var ahead := -frame.basis.z.rotated(up, _orbit)
-		pos = rider - ahead * 5.6 + up * 2.5
-		look = rider + up * 0.8 + ahead * 1.5
-		if body == BikeBase.State.ON_FOOT:
-			look = look.lerp(target.global_position + up * 0.5, 0.35)
+		var at := frame.origin + frame.basis.x * across
+		var near := _lift01()
+		pos = at - ahead * lerpf(5.4, 4.5, near) + up * (lerpf(2.3, 1.9, near) + _hop * 0.4)
+		look = at + up * (0.75 + _hop * 0.5) + ahead * 1.6
 	else:
 		_orbit = 0.0
+		_orbit_v = 0.0
 		var frame := target.road_frame(target.s + (_trail if back else -_trail))
 		up = frame.basis.y
 		pos = frame.origin + frame.basis.x * _cam_x + up * (_height + _hop * 0.75)
@@ -114,19 +122,27 @@ func step(dt: float) -> void:
 		look = focus.origin + focus.basis.x * lerpf(_cam_x, target.x, 0.6) \
 			+ focus.basis.y * (1.05 + _hop * 0.8)
 
-	var was := _off_bike
-	_off_bike = move_toward(_off_bike, 1.0 if off else 0.0, dt * 2.2)
-	if _fresh:
-		_off_bike = 1.0 if off else 0.0
-	if _fresh or (not off and was <= 0.0):
-		_pos = pos
-		_look = look
-	else:
-		# Glide between framings during a crash and back again afterwards.
-		var rate := lerpf(16.0, 9.0, _off_bike)
-		var carry := _carry() * dt
-		_pos = (_pos + carry).lerp(pos, _k(rate, dt))
-		_look = (_look + carry).lerp(look, _k(rate * 1.3, dt))
+	if off != _off and not _fresh:
+		# New framing: start from the picture on screen, with its speed, and ease over.
+		var now := _subject_velocity()
+		_err_pos = _pos + now * dt - pos
+		_err_look = _look + now * dt - look
+		_err_pos_v = _pos_v - now
+		_err_look_v = _look_v - now
+		# Runs on by two or three metres at most, however hard the rider stops.
+		_soft = maxf(3.2 if off else 2.6, _err_pos_v.length() / 7.0)
+	_off = off
+	_err_pos_v = _settle(_err_pos, _err_pos_v, dt)
+	_err_pos += _err_pos_v * dt
+	_err_look_v = _settle(_err_look, _err_look_v, dt)
+	_err_look += _err_look_v * dt
+	var was_pos := _pos
+	var was_look := _look
+	_pos = pos + _err_pos
+	_look = look + _err_look
+	if not _fresh:
+		_pos_v = (_pos - was_pos) / dt
+		_look_v = (_look - was_look) / dt
 
 	global_position = _pos
 	if _pos.distance_squared_to(_look) > 0.01:
@@ -135,12 +151,38 @@ func step(dt: float) -> void:
 	_shake(dt, v01)
 
 
-## World velocity of the subject, so smoothing never trails far behind it at speed.
-func _carry() -> Vector3:
+## Critically damped return to zero. Returns the new speed.
+func _settle(at: Vector3, v: Vector3, dt: float) -> Vector3:
+	return v + (-at * _soft * _soft - v * 2.0 * _soft) * dt
+
+
+func _subject_velocity() -> Vector3:
 	if target.rider_is_off():
-		var v := target.rider_speed if target.body_state() == BikeBase.State.CRASHED else 0.0
-		return target.road_frame(target.rider_s).basis.z * -v
+		return target.road_frame(target.rider_s).basis.z * -target.rider_speed
 	return target.road_frame(target.s).basis.z * -target.speed
+
+
+## 0 .. 1 while he is at the bike: the view closes in a little to show the pick-up.
+func _lift01() -> float:
+	if target.body_state() != BikeBase.State.REMOUNTING:
+		_close = maxf(0.0, _close - 0.02)
+		return smoothstep(0.0, 1.0, _close)
+	var t := target.remount_time()
+	_close = move_toward(_close, 1.0 if t < 1.5 else 0.0, 0.010)
+	return smoothstep(0.0, 1.0, _close)
+
+
+## Swings gently to the side he works on, and only turns round when the bike lies behind him.
+func _turn(dt: float) -> void:
+	var to := 0.0
+	var body := target.body_state()
+	if target.rider_is_off() and body != BikeBase.State.CRASHED:
+		to = target.crash_side * -0.42 if body == BikeBase.State.REMOUNTING and target.remount_time() < 1.6 else 0.0
+		if body == BikeBase.State.ON_FOOT and target.s < target.rider_s - 2.0:
+			to = PI
+	_orbit_v += ((to - _orbit) * 9.0 - _orbit_v * 6.0) * dt
+	_orbit_v = clampf(_orbit_v, -1.3, 1.3)
+	_orbit += _orbit_v * dt
 
 
 func _shake(dt: float, v01: float) -> void:
