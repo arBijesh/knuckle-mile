@@ -27,18 +27,20 @@ const MAX_LEAN := PI / 4.0
 const LEAN_TAU := 0.15
 const OFF_ROAD_CAP := 0.45     ## of top speed
 const SLIDE_MAX := 25.0
-const RUN_SPEED := 8.0
-const REMOUNT_REACH := 1.3
-const REMOUNT_TIME := 0.8
-const LIE_TIME := 0.2
-const GET_UP_TIME := 0.5
+const RUN_SPEED := 5.6
+const RUN_ACCEL := 9.0
+const RUN_BRAKE := 6.0
+const LIE_TIME := 0.15
+const GET_UP_TIME := 1.2
+const REMOUNT_TIME := 2.4      ## crouch, lift the bike, swing the leg over, sit
+const IDLE_RUN := 1.0          ## seconds without any input before the rider runs back by himself
+const STAND_LAT := 0.55        ## where he stands beside the bike, metres from its tyre line
+const STAND_FWD := 0.05
+const LIFT_FROM := 0.55        ## seconds into the remount: hands take the weight ..
+const LIFT_TO := 1.30          ## .. and the bike is upright
+const LET_GO_BEFORE := 1.55    ## arrested before this he lets the bike down again
 const PROTECT_TIME := 1.5
-const RESPAWN_AFTER := 3.0     ## seconds since the crash before throttle can call the bike back
-const RESPAWN_HOLD := 1.0
-const RESPAWN_FAR := 4.0       ## nearer than this the rider just finishes the run
-const RESPAWN_ANYWHERE := 6.0  ## seconds after which the distance no longer matters
-const PUSH_SPEED := 2.4        ## m/s, walking a wreck off the road
-const RESPAWN_PENALTY := 0.7   ## extra remount seconds
+const PUSH_SPEED := 1.9        ## m/s, walking a wreck off the road
 const DEFAULT_STATS := {
 	"id": "default", "name": "Default", "price": 0, "engine": "twin",
 	"top_speed": 52.8, "accel": 7.2, "brake": 11.0, "handling": 1.0,
@@ -64,6 +66,9 @@ var is_player := false
 var throttle := 0.0
 var brake := 0.0
 var steer := 0.0
+var bend_carry := DRIFT        ## how hard a bend carries the bike wide; the player's is set by "Steering help"
+var straighten := 1.0          ## how quickly the bike settles along the road when the bars are let go
+var bend_lean := 1.0           ## share of the bend's lean that comes without steering
 var gear := 1
 var rpm01 := 0.0
 var attack_anim := ""
@@ -100,6 +105,10 @@ var rider_speed := 0.0         ## m/s along s while tumbling, run speed on foot
 var rider_tumble := 0.0        ## accumulated somersault angle
 var rider_heading := 0.0       ## yaw relative to road forward, 0 = +s
 var foot_dir := -1.0           ## +1 when the bike lies further along s than the rider
+var rider_twist := 0.0         ## roll about his own long axis while tumbling
+var land_kind := 0             ## how he comes to rest: 0 on his front, 1 on his back, 2 on a side
+var land_mirror := false       ## which arm and leg he uses to get up
+var pushing := false           ## walking a wreck to the verge
 var auto_remount := true       ## AI rider runs to the bike by itself; PlayerBike turns it off
 var visual: BikeVisual
 var make_visual := true
@@ -108,19 +117,26 @@ var _vy := 0.0                 # vertical world velocity while airborne
 var _shift := 0.0
 var _shove := 0.0              # sideways speed left over from hits, fades slowly
 var _wobble_phase := 0.0
-var _bike_decel := 18.0
-var _rider_decel := 15.0
 var _rider_vx := 0.0
 var _rider_vh := 0.0
-var _spin_rate := 0.0
-var _tumble_rate := 0.0
+var _planned := false          # the slide is laid out on its first step, see _plan_slide()
+var _launch := 0.0             # bike speed when it went down
+var _slide_t := 0.0
+var _bike_go := Vector3.ZERO   # sideways metres, forward metres, seconds
+var _rider_go := Vector3.ZERO
+var _spin_go := 0.0            # total yaw of the sliding bike
+var _yaw_go := 0.0
+var _turn_go := 0.0            # total somersault and long-axis roll of the rider
+var _twist_go := 0.0
+var _run_v := Vector2.ZERO     # x, s
+var _idle := 0.0
+var _mount_t := 0.0
+var _mount_from := Vector3.ZERO  # lateral, forward, heading in the frame of the bike
 var _still := 0.0
 var _fork_v := 0.0
 var _shock_v := 0.0
-var _hold := 0.0
 var _ended_off := false        # BUSTED or FINISHED while off the bike
 var _ended_body: State = State.ON_FOOT
-var _remount_len := REMOUNT_TIME
 
 
 func _ready() -> void:
@@ -165,7 +181,7 @@ func step(dt: float) -> void:
 		State.ON_FOOT:
 			_run(dt)
 		State.REMOUNTING:
-			_remount()
+			_remount(dt)
 		State.FINISHED when _ended_off:
 			rider_speed = 0.0
 		State.BUSTED when _ended_off:
@@ -178,6 +194,8 @@ func step(dt: float) -> void:
 			h = move_toward(h, 0.0, 6.0 * dt)
 			lean = lerpf(lean, 0.0, 1.0 - exp(-6.0 * dt))
 			rpm01 = move_toward(rpm01, 0.0, dt)
+	if bike_spin != 0.0 and is_riding():
+		_straighten(dt)
 	place()
 
 
@@ -270,33 +288,17 @@ func crash(impulse: Vector3, cause: String) -> void:
 	crash_cause = cause
 	var side := lateral_v + impulse.x
 	crash_side = signf(side) if absf(side) > 0.5 else (signf(lean) if absf(lean) > 0.05 else 1.0)
-	var v0 := maxf(0.0, speed - impulse.z)
-	rider_s = s
-	rider_x = x
-	rider_h = h + 0.9
-	rider_speed = clampf(v0 * 0.72, 2.0, 30.0)
-	var slide := minf(SLIDE_MAX, rider_speed * rider_speed / 24.0 + 1.0)
-	_rider_decel = rider_speed * rider_speed / (2.0 * slide)
-	_rider_vx = clampf(lateral_v * 0.6 + impulse.x * 0.8, -6.0, 6.0)
-	_rider_vh = clampf(3.0 + v0 * 0.05 + impulse.y * 0.6 + maxf(vh, 0.0), 3.0, 8.0)
-	_tumble_rate = clampf(4.0 + v0 * 0.14, 5.0, 11.0)
-	rider_tumble = 0.0
-	rider_heading = 0.0
-	_spin_rate = crash_side * -clampf(speed * 0.12, 1.5, 6.5)
-	bike_spin = heading()
-	bike_health = maxf(0.0, bike_health - (7.0 + speed * 0.22) / maxf(0.3, _stat("toughness")))
-	speed = minf(speed * 0.6, 24.0)
-	_bike_decel = maxf(6.0, speed * speed / (2.0 * minf(slide * 0.55, 14.0)))
-	lateral_v = clampf(lateral_v * 0.5 + impulse.x * 0.35, -5.0, 5.0)
-	vh = minf(vh, 1.0)
+	_start_slide(impulse)
+	bike_health = maxf(0.0, bike_health - (7.0 + _launch * 0.22) / maxf(0.3, _stat("toughness")))
 	wobble = 0.0
 	_shove = 0.0
 	slipstream = 0.0
 	attack_anim = ""
 	attack_t = 0.0
 	_still = 0.0
-	_hold = 0.0
-	_remount_len = REMOUNT_TIME
+	_idle = 0.0
+	pushing = false
+	foot_dir = 1.0
 	down_time = 0.0
 	throttle = 0.0
 	brake = 0.0
@@ -310,9 +312,11 @@ func bust() -> void:
 	attack_anim = ""
 	_ended_off = is_dismounted()
 	if _ended_off:             # arrested on foot: the bike stays where it lies
-		_ended_body = State.CRASHED if state == State.CRASHED else State.ON_FOOT
-		if state == State.REMOUNTING:
-			rider_x = _keep_in(x - crash_side * 0.9, s)   # steps back and lets it drop
+		_ended_body = state
+		if state == State.REMOUNTING and _mount_t < LET_GO_BEFORE:
+			_ended_body = State.ON_FOOT        # lets the bike down again and steps back
+		_run_v = Vector2.ZERO
+		pushing = false
 		if state != State.CRASHED:
 			speed = 0.0
 			lateral_v = 0.0
@@ -402,11 +406,16 @@ func _ride(dt: float, thr: float, brk: float, str_in: float) -> void:
 	var lat_max := minf(speed * 0.55, lerpf(13.0, 10.0, v01)) * handling
 	lat_max *= grip * lerpf(1.0, 1.12, brk)
 	var bend := k * speed * speed * DRIFT
+	if bend_carry > DRIFT:
+		# More steering for the player, but full lock still holds every bend the rivals can hold.
+		bend = signf(k) * clampf(absf(k) * speed * speed * bend_carry, absf(bend), maxf(absf(bend), lat_max * 0.78))
 	_wobble_phase += dt * lerpf(17.0, 26.0, v01)
 	var shimmy := sin(_wobble_phase) * wobble * 2.6 * clampf(speed / 15.0, 0.0, 1.0)
 	_shove = lerpf(_shove, 0.0, 1.0 - exp(-3.2 * dt))
 	var target := str_in * lat_max - bend + shimmy + _shove
 	var response := lerpf(7.5, 4.0, clampf(v01, 0.0, 1.0)) * handling * grip
+	if absf(target) < absf(lateral_v) and absf(str_in) < 0.1:
+		response *= straighten
 	lateral_v = lerpf(lateral_v, target, 1.0 - exp(-response * dt))
 	var over := (absf(bend) - lat_max) / maxf(lat_max, 1.0)
 	var skid := clampf(over * 1.6, 0.0, 1.0) * clampf(speed / 10.0, 0.0, 1.0)
@@ -428,7 +437,7 @@ func _ride(dt: float, thr: float, brk: float, str_in: float) -> void:
 			speed *= 0.94
 		lateral_v = -lateral_v * 0.25
 
-	var want := atan(k * speed * speed / 18.0)
+	var want := atan(k * speed * speed / 18.0) * bend_lean
 	want += str_in * 0.52 * clampf(speed / 12.0, 0.0, 1.0) + shimmy * 0.05
 	want = clampf(want, -MAX_LEAN, MAX_LEAN)
 	lean = lerpf(lean, want, 1.0 - exp(-dt / LEAN_TAU))
@@ -501,64 +510,191 @@ func _fly(dt: float, thr: float, str_in: float) -> void:
 
 
 ## ---- off the bike -------------------------------------------------------------------------
+## Nobody is ever put somewhere: the slide is laid out once so that both come to rest in reach
+## of each other, and everything after that is walked.
+
+## Velocities at the moment of the crash. The caller may still change speed, s and lateral_v
+## (a bike stopped by a truck), so the slide itself is laid out on the next step.
+func _start_slide(impulse: Vector3) -> void:
+	var v0 := maxf(0.0, speed - impulse.z)
+	rider_s = s
+	rider_x = x
+	rider_h = h
+	rider_speed = clampf(v0 * 0.72, 2.0, 30.0)
+	rider_heading = heading() + bike_spin
+	rider_tumble = 0.0
+	rider_twist = 0.0
+	_rider_vx = clampf(lateral_v * 0.6 + impulse.x * 0.8, -6.0, 6.0)
+	_rider_vh = clampf(1.6 + v0 * 0.045 + impulse.y * 0.5 + maxf(vh, 0.0), 1.6, 6.0)
+	bike_spin += heading()
+	_launch = speed
+	speed = minf(speed * 0.75, 40.0)
+	lateral_v = clampf(lateral_v * 0.5 + impulse.x * 0.35, -5.0, 5.0)
+	vh = minf(vh, 1.0)
+	_planned = false
+
+
+## Decides where bike and rider stop: the bike a few metres further on, both on ground he can walk
+## on, clear of posts and trunks, with room beside the bike to pick it up.
+func _plan_slide() -> void:
+	_planned = true
+	_slide_t = 0.0
+	var dice := fposmod(s * 0.7317 + _launch * 0.3713 + absf(x) * 1.37, 1.0)
+	var stopped := _launch > 12.0 and speed < _launch * 0.4      # ran into something solid
+	var v := minf(rider_speed, 13.0) if stopped else rider_speed
+	var fall := (_rider_vh + sqrt(_rider_vh * _rider_vh + 28.0 * maxf(rider_h, 0.0))) / 14.0
+	var far := minf(SLIDE_MAX, v * v / 24.0 + 1.0)
+	var time := maxf(maxf(2.0 * far / v, fall * 1.6), 0.9)
+	var gap := lerpf(3.0, 4.6, dice) * clampf(_launch / 14.0, 0.55, 1.0)
+	var limit := _limit(s)
+	var drift_r := clampf(_rider_vx * time * 0.35, -2.5, 2.5)
+	var drift_b := clampf(lateral_v * time * 0.35, -2.5, 2.5)
+	var best := INF
+	# Toward the roadside if that is within a slide's reach, so the bike is picked up out of the traffic.
+	var out := signf(x + drift_b * 1.5) if absf(x + drift_b) > 0.3 else crash_side
+	var verge := minf(float(track.half_width(s)) + 0.5, limit - 1.4)
+	for k: float in [1.0, 0.88, 1.12, 0.76, 1.24, 0.64, 0.5]:
+		for inward: float in [0.0, 1.2, 2.4, 4.0, -1.0, -2.0, -3.2, -4.4]:
+			var d := far * k
+			var to_r := clampf(_inward(x + drift_r, inward, out), -limit + 0.7, limit - 0.7)
+			var to_b := clampf(_inward(x + drift_b, inward, out), -limit + 1.4, limit - 1.4)
+			if absf(to_b - x) > minf(5.0, d * 0.6 + 1.5):
+				continue
+			to_r = clampf(to_r, to_b - 1.6, to_b + 1.6)
+			var bad := _clutter(Vector2(x, s), Vector2(to_r, s + d), 0.35) + _clutter(Vector2(x, s), Vector2(to_b, s + d + gap), 0.45)
+			bad += 6.0 * (_clutter(Vector2(to_b, s + d + gap), Vector2(to_b, s + d + gap), 1.2) + _clutter(Vector2(to_r, s + d), Vector2(to_b, s + d + gap), 0.4))
+			bad += absf(k - 1.0) * 0.4 + absf(inward) * 0.05 + 0.25 * maxf(0.0, verge - absf(to_b))
+			if bad < best:
+				best = bad
+				_rider_go = Vector3(to_r - x, d, time)
+				_bike_go = Vector3(to_b - x, d + gap, time)
+	# The bike slides no faster than it was going.
+	_bike_go.z = clampf(2.0 * _bike_go.y / maxf(_launch * 0.95, 4.0), time * 0.9, 2.6)
+	var turns := 0.0 if v < 11.0 else 1.0
+	var pick := fposmod(dice * 7.13, 1.0)
+	land_kind = 0 if pick < 0.45 else (1 if pick < 0.72 else 2)
+	land_mirror = fposmod(dice * 13.7, 1.0) < 0.5
+	if land_kind == 1:
+		_turn_go = TAU - 1.5                       # over once, onto his back, feet first
+		_twist_go = 0.0
+	else:
+		_turn_go = TAU * turns + 1.53
+		_twist_go = (1.25 if land_mirror else -1.25) if land_kind == 2 else 0.0
+	_yaw_go = lerpf(-0.3, 0.3, fposmod(dice * 5.31, 1.0)) - rider_heading
+	var rest := -crash_side * lerpf(0.10, 0.26, dice)
+	_spin_go = rest - bike_spin - (crash_side * TAU if _launch > 24.0 else 0.0)
+
+
+## Positive: toward the middle of the road. Negative: outward on the given side.
+static func _inward(at: float, by: float, out: float) -> float:
+	return move_toward(at, 0.0, by) if by >= 0.0 else at - by * out
+
+
+## How badly solid things stand in the way along a line, 0 = clear. Points are (x, s).
+func _clutter(from: Vector2, to: Vector2, room: float) -> float:
+	if not track.has_method("obstacles_near"):
+		return 0.0
+	var worst := 0.0
+	for o: Dictionary in track.obstacles_near((from.y + to.y) * 0.5, absf(to.y - from.y) * 0.5 + 3.0):
+		var at := Vector2(float(o["x"]), float(o["s"]))
+		var near := Geometry2D.get_closest_point_to_segment(at, from, to).distance_to(at)
+		worst = maxf(worst, (float(o["radius"]) + room - near) * (0.4 if o.get("breakable", false) else 1.0))
+	return maxf(0.0, worst)
+
 
 func _tumble(dt: float) -> void:
-	# Bike slides on its side.
-	speed = move_toward(speed, 0.0, _bike_decel * dt)
+	if not _planned:
+		_plan_slide()
+	_slide_t += dt
+	_slide_bike(dt)
+	_slide_rider(dt)
+	if _slide_t < maxf(_bike_go.z, _rider_go.z) or rider_h > 0.0:
+		return
+	_still += dt
+	_idle = 0.0 if throttle > 0.1 or brake > 0.1 or absf(steer) > 0.1 else _idle + dt
+	if _still >= LIE_TIME + GET_UP_TIME:
+		slip = 0.0
+		_run_v = Vector2.ZERO
+		foot_dir = 1.0 if s > rider_s - 1.0 else -1.0
+		if state == State.BUSTED:
+			_ended_body = State.ON_FOOT
+		else:
+			_set_state(State.ON_FOOT)
+
+
+## Bike slides on its side, slowing evenly, and swings round to lie nearly along the road.
+func _slide_bike(dt: float) -> void:
+	var u := clampf(_slide_t / _bike_go.z, 0.0, 1.0)
+	speed = 2.0 * _bike_go.y / _bike_go.z * (1.0 - u)
+	lateral_v = 2.0 * _bike_go.x / _bike_go.z * (1.0 - u)
 	s += speed * dt
-	lateral_v = move_toward(lateral_v, 0.0, 6.0 * dt)
-	x = _keep_in(x + lateral_v * dt, s)
-	bike_spin += _spin_rate * clampf(speed / 12.0, 0.0, 1.0) * dt
+	x += lateral_v * dt
+	bike_spin += 2.0 * _spin_go / _bike_go.z * (1.0 - u) * dt if u < 1.0 else 0.0
+	if u >= 1.0:
+		bike_spin = wrapf(bike_spin, -PI, PI)
 	vh -= AIR_GRAVITY * dt
 	h += vh * dt
 	if h <= 0.0:
 		h = 0.0
 		vh = -vh * 0.25 if vh < -3.0 else 0.0
-	lean = lerpf(lean, crash_side * 1.42, 1.0 - exp(-9.0 * dt))
-	rpm01 = lerpf(rpm01, 0.0, 1.0 - exp(-3.0 * dt))
+	_let_go(dt)
 	slip = clampf(speed / 20.0, 0.0, 1.0)
 
-	# Rider bounces and slides.
+
+## Nobody holds the bike: it lies on its side, engine dying, springs relaxed.
+func _let_go(dt: float) -> void:
+	lean = lerpf(lean, crash_side * 1.42, 1.0 - exp(-9.0 * dt))
+	rpm01 = lerpf(rpm01, 0.0, 1.0 - exp(-3.0 * dt))
+	fork = lerpf(fork, 0.0, 1.0 - exp(-8.0 * dt))
+	shock = lerpf(shock, 0.0, 1.0 - exp(-8.0 * dt))
+	pitch = lerpf(pitch, 0.0, 1.0 - exp(-8.0 * dt))
+	_fork_v = 0.0
+	_shock_v = 0.0
+
+
+## Rider is thrown, lands, rolls and slides to a stop lying flat, head or feet first.
+func _slide_rider(dt: float) -> void:
+	var u := clampf(_slide_t / _rider_go.z, 0.0, 1.0)
+	rider_speed = 2.0 * _rider_go.y / _rider_go.z * (1.0 - u)
+	rider_s += rider_speed * dt
+	rider_x += 2.0 * _rider_go.x / _rider_go.z * (1.0 - u) * dt
 	_rider_vh -= 14.0 * dt
 	rider_h += _rider_vh * dt
-	var grounded := false
 	if rider_h <= 0.0:
 		rider_h = 0.0
-		grounded = true
-		if _rider_vh < -2.5:
-			_rider_vh *= -0.34
-			_tumble_rate *= 0.75
-		else:
-			_rider_vh = 0.0
-	rider_speed = move_toward(rider_speed, 0.0, _rider_decel * dt)
-	_rider_vx = move_toward(_rider_vx, 0.0, (6.0 if grounded else 1.0) * dt)
-	rider_s += rider_speed * dt
-	rider_x = _keep_in(rider_x + _rider_vx * dt, rider_s)
-	if grounded:
-		_tumble_rate = move_toward(_tumble_rate, minf(rider_speed * 0.9, 10.0), 18.0 * dt)
-	rider_tumble += _tumble_rate * dt
-	if speed <= 0.0 and rider_speed <= 0.0 and rider_h <= 0.0:
-		_tumble_rate = 0.0
-		_still += dt
-		if _still >= LIE_TIME + GET_UP_TIME:
-			foot_dir = 1.0 if s > rider_s else -1.0
-			slip = 0.0
-			if state == State.BUSTED:
-				_ended_body = State.ON_FOOT
-			else:
-				_set_state(State.ON_FOOT)
+		_rider_vh = _rider_vh * -0.3 if _rider_vh < -2.0 and u < 0.7 else 0.0
+	# The rolling ends before the sliding does.
+	var r := clampf(u / 0.8, 0.0, 1.0)
+	rider_tumble = _turn_go * (1.0 - (1.0 - r) * (1.0 - r))
+	rider_twist = _twist_go * smoothstep(0.1, 0.9, r)
+	rider_heading += _yaw_go * 2.0 / _rider_go.z * (1.0 - u) * dt if u < 1.0 else 0.0
 
 
-## Arrested off the bike: finish the slide and stand up, then wait there beside the fallen bike.
+## 0..1 progress of the slide of the rider.
+func slide01() -> float:
+	return clampf(_slide_t / maxf(_rider_go.z, 0.01), 0.0, 1.0) if _planned else 0.0
+
+
+## Arrested off the bike: finish what cannot be stopped, then wait beside the fallen bike.
 func _stay_down(dt: float) -> void:
 	if _ended_body == State.CRASHED:
 		_tumble(dt)
 		return
-	rider_speed = 0.0
+	if _ended_body == State.REMOUNTING:
+		_remount(dt)
+		return
 	rider_h = 0.0
 	h = move_toward(h, 0.0, 6.0 * dt)
-	lean = lerpf(lean, crash_side * 1.42, 1.0 - exp(-9.0 * dt))
-	rpm01 = move_toward(rpm01, 0.0, dt)
+	_let_go(dt)
+	# Give the falling bike room, walking.
+	var at := to_bike(Vector2(rider_x, rider_s))
+	var clear := STAND_LAT + 0.25
+	var back := -at.x * crash_side
+	if absf(at.y) < 1.2 and back < clear and back > -0.2:
+		_run_v = _run_v.move_toward(bike_point(-crash_side, 0.0) - bike_point(0.0, 0.0), 6.0 * dt)
+	else:
+		_run_v = _run_v.move_toward(Vector2.ZERO, RUN_ACCEL * dt)
+	_walk(dt)
 
 
 ## 0..1 progress of the rider standing up at the end of CRASHED.
@@ -568,94 +704,188 @@ func get_up01() -> float:
 	return clampf((_still - LIE_TIME) / GET_UP_TIME, 0.0, 1.0)
 
 
-## On foot the view faces the bike: throttle runs toward it, brake backs off, steer is
-## screen-relative. Holding throttle long enough calls the bike back for a small penalty.
+## Road position (x, s) of a point beside the bike: lat metres to its right, fwd ahead.
+func bike_point(lat: float, fwd: float) -> Vector2:
+	return Vector2(x + lat * cos(bike_spin) - fwd * sin(bike_spin), s + lat * sin(bike_spin) + fwd * cos(bike_spin))
+
+
+## The reverse: (lat, fwd) of a road position (x, s) as seen from the bike.
+func to_bike(at: Vector2) -> Vector2:
+	var d := at - Vector2(x, s)
+	return Vector2(d.x * cos(bike_spin) + d.y * sin(bike_spin), d.y * cos(bike_spin) - d.x * sin(bike_spin))
+
+
+## On foot. Throttle, or no input for a second, runs him to the bike by himself; steering bends the
+## way there or walks him sideways, and the brake makes him wait.
 func _run(dt: float) -> void:
-	var ds := s - rider_s
-	var dx := x - rider_x
-	if absf(ds) > 2.5:
-		foot_dir = signf(ds)
-	var want := Vector2.ZERO   # x across road, y along road
-	if auto_remount:
-		if bike_health <= 0.0 and _leave_wreck(dt):
-			return
-		want = Vector2(dx, ds).normalized()
-	elif throttle > brake and absf(steer) < 0.1:
-		# Throttle alone runs straight to the bike, also when it lies off to one side.
-		want = Vector2(dx, ds).normalized() * (throttle - brake)
-	else:
-		want = Vector2(steer * foot_dir, (throttle - brake) * foot_dir).limit_length(1.0)
-	rider_speed = move_toward(rider_speed, RUN_SPEED * want.length(), 30.0 * dt)
-	if want.length() > 0.05:
-		var dir := want.normalized()
-		rider_heading = lerp_angle(rider_heading, -atan2(dir.x, dir.y), 1.0 - exp(-12.0 * dt))
-		rider_s += dir.y * rider_speed * dt
-		rider_x = _keep_in(rider_x + dir.x * rider_speed * dt, rider_s)
 	rider_h = 0.0
-	if bike_health <= 0.0:
+	if pushing:
+		_push_wreck(dt)
 		return
-	if Vector2(dx, ds).length() < REMOUNT_REACH:
-		_begin_remount(REMOUNT_TIME)
-		return
-	var far := Vector2(dx, ds).length() > RESPAWN_FAR
-	if throttle <= 0.5:
-		_hold = 0.0
-	elif down_time > RESPAWN_AFTER and (far or down_time > RESPAWN_ANYWHERE):
-		_hold += dt
-	if _hold >= RESPAWN_HOLD:
-		_begin_remount(REMOUNT_TIME + RESPAWN_PENALTY)
+	var me := Vector2(rider_x, rider_s)
+	var goal := bike_point(-crash_side * STAND_LAT, STAND_FWD)
+	var left := me.distance_to(goal)
+	_idle = 0.0 if throttle > 0.1 or brake > 0.1 or absf(steer) > 0.1 else _idle + dt
+	var go := auto_remount or throttle > maxf(0.1, brake) or _idle >= IDLE_RUN
+	var want := Vector2.ZERO
+	var top := RUN_SPEED
+	if brake > maxf(0.1, throttle):
+		go = false
+	elif go:
+		if left < 0.12 and _run_v.length() < 1.6:
+			_run_v = Vector2.ZERO
+			rider_speed = 0.0
+			if is_player and bike_health <= 0.0:
+				return             # the race is ending; just stand by the bike
+			_begin_remount()
+			return
+		var way := _way_to(me, goal)
+		want = (way - me).normalized()
+		top = minf(RUN_SPEED, sqrt(2.0 * RUN_BRAKE * maxf(left - 0.05, 0.0)) + 0.12)
+		if way != goal:            # slow enough to turn the corner
+			top = minf(top, sqrt(2.0 * RUN_BRAKE * me.distance_to(way)) + 1.6)
+			if me.distance_to(way) < 0.25:
+				want = (goal - me).normalized()
+	if absf(steer) > 0.1 and not auto_remount and brake <= 0.1 and (not go or (left > 1.4 and state_time < 5.0)):
+		want.x += steer * (0.55 if go else 0.8)
+	want = _round_posts(me, want.limit_length(1.0), left)
+	_run_v = _run_v.move_toward(want * top, RUN_ACCEL * dt)
+	if go and left < 1.2:
+		_run_v = _run_v.limit_length(top)
+	_walk(dt)
 
 
-## A wrecked bike cannot be ridden on. Its rider walks it to the nearest verge and retires there.
-## FINISHED takes both out of play: traffic no longer stops for them. True once at the bike.
-func _leave_wreck(dt: float) -> bool:
-	if Vector2(x - rider_x, s - rider_s).length() > REMOUNT_REACH:
-		return false
-	if is_player:              # the race is ending; just stand by the bike
-		rider_speed = 0.0
-		return true
-	var side := 1.0 if x >= 0.0 else -1.0
-	var limit: float = float(track.half_width(s)) + float(track.shoulder(s))
-	var bike_to := side * (limit - 0.95)
-	rider_s = move_toward(rider_s, s, PUSH_SPEED * dt)
-	rider_x = move_toward(rider_x, _keep_in(x + side * 0.75, s), PUSH_SPEED * 1.5 * dt)
-	lean = lerpf(lean, side * 0.16, 1.0 - exp(-5.0 * dt))
-	bike_spin = lerp_angle(bike_spin, 0.0, 1.0 - exp(-4.0 * dt))
-	x = move_toward(x, bike_to, PUSH_SPEED * dt)
-	rider_speed = PUSH_SPEED
-	rider_heading = lerp_angle(rider_heading, -side * PI * 0.5, 1.0 - exp(-10.0 * dt))
-	if is_equal_approx(x, bike_to) and absf(lean) < 0.2:
-		rider_speed = 0.0
-		_ended_off = true
-		_ended_body = State.ON_FOOT
-		_set_state(State.FINISHED)
+func _walk(dt: float) -> void:
+	rider_speed = _run_v.length()
+	rider_s += _run_v.y * dt
+	var to := rider_x + _run_v.x * dt
+	var edge := maxf(_limit(rider_s) - 0.3, absf(rider_x))
+	rider_x = clampf(to, -edge, edge)
+	if rider_speed > 0.4 and not (state == State.BUSTED):
+		var face := -atan2(_run_v.x, _run_v.y)
+		rider_heading = rotate_toward(rider_heading, face, minf(7.0, 14.0 * absf(angle_difference(rider_heading, face))) * dt)
+
+
+## Next point on the way: straight to the goal, or round the tail or nose of the fallen bike.
+func _way_to(me: Vector2, goal: Vector2) -> Vector2:
+	if _clear_of_bike(me, goal):
+		return goal
+	var at := to_bike(me)
+	var end := 1.0 if at.y > 0.3 else -1.0
+	var corner := bike_point(-crash_side * 0.62, end * 1.45)
+	if _clear_of_bike(me, corner):
+		return corner
+	return bike_point(crash_side * 1.55, end * 1.6)
+
+
+func _clear_of_bike(a: Vector2, b: Vector2) -> bool:
+	for i in 13:
+		var p := to_bike(a.lerp(b, i / 12.0))
+		if absf(p.y) < 1.2 and p.x * crash_side > -0.25 and p.x * crash_side < 1.3:
+			return false
 	return true
 
 
-func _begin_remount(seconds: float) -> void:
-	_remount_len = seconds
+## Bends the wanted direction round posts and trunks.
+func _round_posts(me: Vector2, want: Vector2, left: float) -> Vector2:
+	if want.length() < 0.05 or not track.has_method("obstacles_near"):
+		return want
+	var dir := want.normalized()
+	for o: Dictionary in track.obstacles_near(me.y, 4.0):
+		var d := Vector2(float(o["x"]), float(o["s"])) - me
+		var room := float(o["radius"]) + 0.42
+		var ahead := d.dot(dir)
+		var off := d.dot(dir.orthogonal())
+		if ahead > -0.1 and ahead < minf(2.2, left) + room and absf(off) < room:
+			# Pass on the side nearer the road.
+			var turn := -signf(off) if absf(off) > 0.08 else signf(dir.orthogonal().dot(Vector2(-me.x, 0.0)) + 0.01)
+			want = (dir + dir.orthogonal() * turn * 1.6).normalized() * want.length()
+			dir = want.normalized()
+	return want
+
+
+## A wrecked bike cannot be ridden on. Its rider picks it up, walks it to the nearest verge and
+## retires there. FINISHED takes both out of play: traffic no longer stops for them.
+func _push_wreck(dt: float) -> void:
+	var side := 1.0 if x >= 0.0 else -1.0
+	var bike_to := side * (_limit(s) - 1.05)
+	var off := bike_to - x
+	if absf(x) > absf(bike_to):
+		off = 0.0
+	var yaw := -clampf(off * 1.2, -0.95, 0.95)
+	bike_spin = rotate_toward(bike_spin, yaw, 1.1 * dt)
+	var there := absf(off) < 0.12 and absf(bike_spin) < 0.12
+	rider_speed = move_toward(rider_speed, 0.0 if there else PUSH_SPEED, 2.5 * dt)
+	s += cos(bike_spin) * rider_speed * dt
+	x += -sin(bike_spin) * rider_speed * dt
+	lean = move_toward(lean, -0.13 if there else 0.0, 0.3 * dt)
+	var at := bike_point(-crash_side * STAND_LAT, 0.0)
+	rider_x = at.x
+	rider_s = at.y
+	rider_heading = bike_spin
+	if there and rider_speed <= 0.0 and is_equal_approx(lean, -0.13):
+		pushing = false
+		_run_v = Vector2.ZERO
+		_ended_off = true
+		_ended_body = State.ON_FOOT
+		_set_state(State.FINISHED)
+
+
+func _begin_remount() -> void:
+	var at := to_bike(Vector2(rider_x, rider_s))
+	_mount_from = Vector3(at.x, at.y, angle_difference(bike_spin, rider_heading))
+	_mount_t = 0.0
 	rider_speed = 0.0
-	rider_s = s
-	rider_x = x
 	_set_state(State.REMOUNTING)
 
 
-func _remount() -> void:
-	var p := remount01()
-	lean = crash_side * 1.42 * (1.0 - smoothstep(0.05, 0.75, p))
-	bike_spin = lerp_angle(bike_spin, 0.0, smoothstep(0.1, 1.0, p) * 0.15)
-	rpm01 = lerpf(0.0, 0.25, p)
-	if p < 1.0:
+## Seconds: 0 step in and crouch, LIFT_FROM lift, LIFT_TO upright, then the leg goes over.
+## The rider is walked from where he stopped; the bike turns about its tyres as he lifts.
+func _remount(dt: float) -> void:
+	_mount_t += dt
+	var t := _mount_t
+	var high := -crash_side
+	var face := high * PI * 0.5                  # looking at the bike
+	var lift := smoothstep(0.0, 1.0, pow(clampf((t - LIFT_FROM) / (LIFT_TO - LIFT_FROM), 0.0, 1.0), 1.3))
+	lean = crash_side * 1.42 * (1.0 - lift)
+	if t > LIFT_TO:                              # rocks once against his hands
+		lean = -crash_side * 0.035 * sin((t - LIFT_TO) * 12.0) * exp(-(t - LIFT_TO) * 6.0)
+	rpm01 = lerpf(0.0, 0.22, smoothstep(1.9, 2.3, t))
+	# Weight comes onto the springs with the bike, then with the rider.
+	var load := 0.012 * smoothstep(0.8, 1.0, lift) + 0.028 * smoothstep(1.95, 2.15, t)
+	_fork_v += ((load - fork) * 220.0 - _fork_v * 15.0) * dt
+	_shock_v += ((load * 1.2 - shock) * 200.0 - _shock_v * 14.0) * dt
+	fork = clampf(fork + _fork_v * dt, -0.05, 0.10)
+	shock = clampf(shock + _shock_v * dt, -0.05, 0.09)
+	# Where he stands, in the frame of the bike.
+	var lat := lerpf(_mount_from.x, high * 0.10, smoothstep(0.0, 0.42, t))
+	lat = lerpf(lat, high * 0.52, smoothstep(0.62, 1.22, t))
+	lat = lerpf(lat, 0.0, smoothstep(1.62, 2.2, t))
+	var fwd := lerpf(_mount_from.y, 0.06, smoothstep(0.0, 0.42, t))
+	fwd = lerpf(fwd, 0.18, smoothstep(1.1, 1.6, t))
+	fwd = lerpf(fwd, 0.0, smoothstep(1.62, 2.2, t))
+	var turn := _mount_from.z + angle_difference(_mount_from.z, face) * smoothstep(0.0, 0.42, t) if t < 0.42 else face
+	turn = lerpf(turn, 0.0, smoothstep(1.2, 1.62, t))
+	var at := bike_point(lat, fwd)
+	rider_x = at.x
+	rider_s = at.y
+	rider_heading = bike_spin + turn
+	if bike_health <= 0.0 and t >= LET_GO_BEFORE + 0.1 and state == State.REMOUNTING:
+		pushing = true                           # nothing to ride: walks it away
+		rider_speed = 0.0
+		_set_state(State.ON_FOOT)
 		return
-	speed = 2.0
-	fork = 0.0
-	shock = 0.0
-	pitch = 0.0
-	slip = 0.0
+	if t < REMOUNT_TIME:
+		return
 	lateral_v = 0.0
+	slip = 0.0
 	lean = 0.0
-	bike_spin = 0.0
 	gear = 1
+	if state == State.BUSTED:                    # was already climbing on: arrested in the saddle
+		_ended_off = false
+		speed = 0.0
+		return
+	speed = 1.0
 	health = maxf(health, 60.0)
 	invuln = PROTECT_TIME
 	_set_state(State.RIDING)
@@ -663,7 +893,23 @@ func _remount() -> void:
 
 
 func remount01() -> float:
-	return clampf(state_time / _remount_len, 0.0, 1.0)
+	return clampf(_mount_t / REMOUNT_TIME, 0.0, 1.0)
+
+
+func remount_time() -> float:
+	return _mount_t
+
+
+## Rides out of the angle the bike lay at, instead of snapping it straight.
+func _straighten(dt: float) -> void:
+	x = _keep_in(x - speed * sin(bike_spin) * dt, s)
+	bike_spin *= exp(-0.45 * speed * dt)
+	if absf(bike_spin) < 0.002:
+		bike_spin = 0.0
+
+
+func _limit(at_s: float) -> float:
+	return float(track.half_width(at_s)) + float(track.shoulder(at_s))
 
 
 func _keep_in(px: float, at_s: float) -> float:

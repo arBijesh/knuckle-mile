@@ -2,10 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://8rxe3t3f01pg"
+path.s3tc="res://.godot/imported/hatchback_lod2_perfCream.jpg-907d2c544405b96aecef025798a41eb0.s3tc.ctex"
+path.etc2="res://.godot/imported/hatchback_lod2_perfCream.jpg-907d2c544405b96aecef025798a41eb0.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/models/traffic/hatchback_lod2_perfCream.jpg"
+dest_files=["res://.godot/imported/hatchback_lod2_perfCream.jpg-907d2c544405b96aecef025798a41eb0.s3tc.ctex", "res://.godot/imported/hatchback_lod2_perfCream.jpg-907d2c544405b96aecef025798a41eb0.etc2.ctex"]
 
 [params]
 

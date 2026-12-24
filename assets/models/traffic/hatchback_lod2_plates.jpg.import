@@ -2,10 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://w3r4a58rryhh"
+path.s3tc="res://.godot/imported/hatchback_lod2_plates.jpg-a017eff88a9d4836030f8d545bad505a.s3tc.ctex"
+path.etc2="res://.godot/imported/hatchback_lod2_plates.jpg-a017eff88a9d4836030f8d545bad505a.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/models/traffic/hatchback_lod2_plates.jpg"
+dest_files=["res://.godot/imported/hatchback_lod2_plates.jpg-a017eff88a9d4836030f8d545bad505a.s3tc.ctex", "res://.godot/imported/hatchback_lod2_plates.jpg-a017eff88a9d4836030f8d545bad505a.etc2.ctex"]
 
 [params]
 

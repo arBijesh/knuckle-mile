@@ -2,10 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://r3knjfds8p1m"
+path.s3tc="res://.godot/imported/km_rider_female_lod2_km_seat_r.png-f1ea7bfd2bdb9651798f4f78476a23ce.s3tc.ctex"
+path.etc2="res://.godot/imported/km_rider_female_lod2_km_seat_r.png-f1ea7bfd2bdb9651798f4f78476a23ce.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/models/riders/km_rider_female_lod2_km_seat_r.png"
+dest_files=["res://.godot/imported/km_rider_female_lod2_km_seat_r.png-f1ea7bfd2bdb9651798f4f78476a23ce.s3tc.ctex", "res://.godot/imported/km_rider_female_lod2_km_seat_r.png-f1ea7bfd2bdb9651798f4f78476a23ce.etc2.ctex"]
 
 [params]
 

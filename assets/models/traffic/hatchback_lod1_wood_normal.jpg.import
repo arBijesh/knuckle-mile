@@ -2,10 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://1v8yrm0x5dfr"
+path.s3tc="res://.godot/imported/hatchback_lod1_wood_normal.jpg-fc425203a2e1bb26f88b0e2b83a1006b.s3tc.ctex"
+path.etc2="res://.godot/imported/hatchback_lod1_wood_normal.jpg-fc425203a2e1bb26f88b0e2b83a1006b.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/models/traffic/hatchback_lod1_wood_normal.jpg"
+dest_files=["res://.godot/imported/hatchback_lod1_wood_normal.jpg-fc425203a2e1bb26f88b0e2b83a1006b.s3tc.ctex", "res://.godot/imported/hatchback_lod1_wood_normal.jpg-fc425203a2e1bb26f88b0e2b83a1006b.etc2.ctex"]
 
 [params]
 

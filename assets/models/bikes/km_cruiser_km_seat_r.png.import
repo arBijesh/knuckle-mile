@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dehqvg38p8rwa"
-path="res://.godot/imported/km_cruiser_km_seat_r.png-ee93b80a354de745b4b50939047a54d4.ctex"
+path.bptc="res://.godot/imported/km_cruiser_km_seat_r.png-ee93b80a354de745b4b50939047a54d4.bptc.ctex"
+path.astc="res://.godot/imported/km_cruiser_km_seat_r.png-ee93b80a354de745b4b50939047a54d4.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "675625b31df9181c4c606252609efe4b"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/bikes/km_cruiser_km_seat_r.png"
-dest_files=["res://.godot/imported/km_cruiser_km_seat_r.png-ee93b80a354de745b4b50939047a54d4.ctex"]
+dest_files=["res://.godot/imported/km_cruiser_km_seat_r.png-ee93b80a354de745b4b50939047a54d4.bptc.ctex", "res://.godot/imported/km_cruiser_km_seat_r.png-ee93b80a354de745b4b50939047a54d4.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

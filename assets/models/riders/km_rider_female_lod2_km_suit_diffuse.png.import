@@ -2,10 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://f58msx0cxrr4"
+path.s3tc="res://.godot/imported/km_rider_female_lod2_km_suit_diffuse.png-c73add782c473711843d8a4b4abb8bce.s3tc.ctex"
+path.etc2="res://.godot/imported/km_rider_female_lod2_km_suit_diffuse.png-c73add782c473711843d8a4b4abb8bce.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/models/riders/km_rider_female_lod2_km_suit_diffuse.png"
+dest_files=["res://.godot/imported/km_rider_female_lod2_km_suit_diffuse.png-c73add782c473711843d8a4b4abb8bce.s3tc.ctex", "res://.godot/imported/km_rider_female_lod2_km_suit_diffuse.png-c73add782c473711843d8a4b4abb8bce.etc2.ctex"]
 
 [params]
 

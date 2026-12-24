@@ -12,6 +12,15 @@ var look_back := false
 func _init() -> void:
 	is_player = true
 	auto_remount = false
+	apply_steering_help("low")
+
+
+## "high" follows the road almost by itself, "low" needs steering through every bend, "off" gives no help.
+func apply_steering_help(level: String) -> void:
+	var v: Array = {"off": [0.95, 0.30, 0.25], "low": [0.72, 0.45, 0.40], "high": [DRIFT, 1.0, 1.0]}.get(level, [0.72, 0.45, 0.40])
+	bend_carry = v[0]
+	straighten = v[1]
+	bend_lean = v[2]
 
 
 func step(dt: float) -> void:

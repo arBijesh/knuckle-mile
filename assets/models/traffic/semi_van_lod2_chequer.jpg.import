@@ -2,10 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://nb2y7d0hf6ye"
+path.s3tc="res://.godot/imported/semi_van_lod2_chequer.jpg-669a10728c3501dda95e7c159e623b3d.s3tc.ctex"
+path.etc2="res://.godot/imported/semi_van_lod2_chequer.jpg-669a10728c3501dda95e7c159e623b3d.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/models/traffic/semi_van_lod2_chequer.jpg"
+dest_files=["res://.godot/imported/semi_van_lod2_chequer.jpg-669a10728c3501dda95e7c159e623b3d.s3tc.ctex", "res://.godot/imported/semi_van_lod2_chequer.jpg-669a10728c3501dda95e7c159e623b3d.etc2.ctex"]
 
 [params]
 

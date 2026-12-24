@@ -2,6 +2,10 @@
 # heavy.sh <command...>: queue for Godot, Blender and other heavy jobs. At most 3 run at once,
 # and only one project import. Waits for a free slot, then runs the command and returns its exit code.
 # A job that already holds a slot runs its own heavy.sh calls at once; waiting for a second slot would block forever.
+# While build/slots/no_windows exists the user is working: no job may open a window.
+if [[ -e "${0:A:h}/../build/slots/no_windows" && "${(L)*}" == *godot* && " $* " != *" --headless "* && " $* " != *" --export"* ]]; then
+  print -u2 "heavy.sh: the user is working on this Mac. Run godot with --headless; window tests are off for now."; exit 75
+fi
 [[ -n "$HEAVY_HELD" ]] && exec "$@"
 export HEAVY_HELD=1
 dir="${0:A:h}/../build/slots"; mkdir -p "$dir"

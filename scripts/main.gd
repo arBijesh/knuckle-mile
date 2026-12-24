@@ -156,6 +156,8 @@ func _apply_settings(settings: Dictionary) -> void:
 	if race == null or race.track == null:
 		return
 	race.camera.shake_scale = settings["camera_shake"]
+	if race.player is PlayerBike:
+		(race.player as PlayerBike).apply_steering_help(settings["steering_help"])
 	# Changing the volume must not rebuild the sky.
 	var wanted := [settings["graphics"], settings["render_scale"], settings["dynamic_scale"], settings["motion_blur"]]
 	if wanted == _applied:

@@ -24,6 +24,7 @@ func build() -> void:
 	a.add_child(UIKit.label("Riding", 32, UIKit.BONE, "display"))
 	_level(a, "Camera shake", "camera_shake", "Lower this if the camera makes you uncomfortable. 0% turns it off.")
 	_pick(a, "Difficulty", "difficulty", ["Easy", "Normal", "Hard"], "How hard rivals ride and how hard they hit.")
+	_pick(a, "Steering help", "steering_help", ["Off", "Low", "High"], "High turns with the road for you. Off leaves every bend to you.")
 	var b := _column(cols, "Picture")
 	_toggle(b, "Fullscreen", "fullscreen", "Fill the whole display.")
 	_pick(b, "Graphics", "graphics", ["Medium", "High", "Ultra"], "High is made for 60 frames a second. Ultra trades speed for detail.")

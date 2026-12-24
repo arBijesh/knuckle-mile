@@ -2,10 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://0qpubc3ne7vg"
+path.s3tc="res://.godot/imported/hatchback_lod1_sq.png-23be22209d31679defe3fb55e5808ce9.s3tc.ctex"
+path.etc2="res://.godot/imported/hatchback_lod1_sq.png-23be22209d31679defe3fb55e5808ce9.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/models/traffic/hatchback_lod1_sq.png"
+dest_files=["res://.godot/imported/hatchback_lod1_sq.png-23be22209d31679defe3fb55e5808ce9.s3tc.ctex", "res://.godot/imported/hatchback_lod1_sq.png-23be22209d31679defe3fb55e5808ce9.etc2.ctex"]
 
 [params]
 

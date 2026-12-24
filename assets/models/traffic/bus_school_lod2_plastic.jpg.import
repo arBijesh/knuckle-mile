@@ -2,10 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dxf57eap8jxi"
+path.s3tc="res://.godot/imported/bus_school_lod2_plastic.jpg-9b2c6415de613206320c93bdfc50c390.s3tc.ctex"
+path.etc2="res://.godot/imported/bus_school_lod2_plastic.jpg-9b2c6415de613206320c93bdfc50c390.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/models/traffic/bus_school_lod2_plastic.jpg"
+dest_files=["res://.godot/imported/bus_school_lod2_plastic.jpg-9b2c6415de613206320c93bdfc50c390.s3tc.ctex", "res://.godot/imported/bus_school_lod2_plastic.jpg-9b2c6415de613206320c93bdfc50c390.etc2.ctex"]
 
 [params]
 

@@ -22,13 +22,14 @@ const TIER_LENGTH_KM: Array[int] = [5, 7, 9]
 
 const DEFAULT_SETTINGS := {
 	"master": 0.9, "sfx": 0.9, "engine": 0.8, "music": 0.7,
-	"fullscreen": true, "camera_shake": 1.0, "difficulty": "normal",
+	"fullscreen": true, "camera_shake": 1.0, "difficulty": "normal", "steering_help": "low",
 	"graphics": "high", "render_scale": 1.0, "motion_blur": 0.5,
 	"frame_rate": "vsync", "dynamic_scale": false, "perf_overlay": false,
 }
 ## Allowed values for the settings that are words.
 const CHOICES := {
 	"difficulty": ["easy", "normal", "hard"],
+	"steering_help": ["off", "low", "high"],
 	"graphics": ["medium", "high", "ultra"],
 	"frame_rate": ["vsync", "60", "120", "uncapped"],
 }
