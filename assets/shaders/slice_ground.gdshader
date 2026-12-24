@@ -92,7 +92,7 @@ void fragment() {
 
 	ALBEDO = clamp(col * mix(0.78, 1.16, nA.g), vec3(0.0), vec3(0.75));
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.25, 0.5, wet);
+	SPECULAR = mix(mix(0.22, 0.04, smoothstep(20.0, 90.0, dist)), 0.5, wet);
 	AO = mix(1.0, smoothstep(0.05, 0.55, h), 0.25 * (1.0 - far));
 	AO_LIGHT_AFFECT = 0.35;
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);

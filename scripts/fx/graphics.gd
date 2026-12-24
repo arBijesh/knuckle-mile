@@ -59,11 +59,11 @@ const LIGHTING := {
 			"cloud_lit": Color(0.92, 0.94, 0.96), "cloud_dark": Color(0.56, 0.60, 0.65), "cover": 0.95, "energy": 0.95,
 			"cloud_soft": 0.55, "glow_power": 3.0, "sun_disc": 0.0},
 	},
-	"gullcoast": { # sun on the sea horizon: weak orange key, broad cool sky
-		"sun_az": -58.0, "sun_el": 6.0, "sun_color": Color(1.0, 0.60, 0.36), "sun_energy": 1.15, "sun_size": 0.8,
-		"sky_mean": 0.48, "exposure": 0.86, "contrast": 1.46, "saturation": 1.12, "sky_view": 0.60, "balance": Vector3(0.90, 1.0, 1.0), "ground": Color(0.13, 0.12, 0.10),
-		"fog_color": Color(0.58, 0.52, 0.56), "fog_density": 0.00075, "fog_scatter": 0.15, "fog_height": 0.0, "fog_height_density": 0.0015,
-		"haze": 0.0, "wetness": 0.25, "glow": 0.20, "vol": 0.004, "hdri": ["qwantani_dusk", "dusk", "coast", "sea"],
+	"gullcoast": { # one strong low sun under an evening sky (values from the art test)
+		"sun_az": -58.0, "sun_el": 9.5, "keep_sun_el": true, "sun_color": Color(1.0, 0.80, 0.58), "sun_energy": 4.6, "sun_size": 0.6,
+		"sky_mean": 0.50, "exposure": 0.90, "contrast": 1.30, "saturation": 1.0, "ground": Color(0.13, 0.12, 0.10),
+		"fog_color": Color(0.70, 0.60, 0.55), "fog_density": 0.00034, "fog_scatter": 0.07, "fog_height": -10.0, "fog_height_density": 0.0022,
+		"haze": 0.0, "wetness": 0.0, "glow": 0.10, "vol": 0.004, "hdri": ["golden", "dusk", "coast", "sea"],
 		"ridge": {"height": 0.030, "mesa": 0.0, "haze": 0.85, "albedo": Color(0.07, 0.075, 0.07)},
 		"sky": {"zenith": Color(0.17, 0.24, 0.42), "horizon": Color(0.86, 0.60, 0.48), "sun_glow": Color(1.0, 0.45, 0.20),
 			"cloud_lit": Color(1.0, 0.64, 0.50), "cloud_dark": Color(0.33, 0.32, 0.43), "cover": 0.42, "energy": 0.75, "cloud_soft": 0.42},
@@ -260,8 +260,10 @@ static func _apply_sun(sun: DirectionalLight3D, light: Dictionary, q: Dictionary
 	# Moonlight is far below the street lamps, so its shadows cost about 3 ms and change nothing.
 	var casts: bool = float(light["sun_energy"]) > 0.15
 	sun.shadow_enabled = casts
-	sun.shadow_bias = 0.03
-	sun.shadow_normal_bias = 1.3
+	# A sun this low draws stripes on a flat road with the normal bias.
+	var low: bool = float(light["sun_el"]) < 12.0
+	sun.shadow_bias = 0.09 if low else 0.03
+	sun.shadow_normal_bias = 3.2 if low else 1.3
 	sun.shadow_blur = clampf(0.8 + float(light["sun_size"]) * 0.35, 0.8, 2.6)
 	sun.shadow_opacity = 1.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q["splits"] == 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -428,7 +430,8 @@ static func _apply_sky(env: WorldEnvironment, sun: DirectionalLight3D, venue: Di
 		if bool(info["has_sun"]):
 			# Turn the picture so its sun sits where the venue wants it, and take the sun height from the picture.
 			mat.set_shader_parameter("yaw", deg_to_rad(float(light["sun_az"]) - float(info["sun_az"])))
-			light["sun_el"] = clampf(float(info["sun_el"]), 3.0, 80.0)
+			if not bool(light.get("keep_sun_el", false)):
+				light["sun_el"] = clampf(float(info["sun_el"]), 3.0, 80.0)
 		else:
 			mat.set_shader_parameter("yaw", deg_to_rad(float(light.get("hdri_yaw", 0.0))))
 	else:

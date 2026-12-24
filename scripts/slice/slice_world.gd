@@ -305,12 +305,12 @@ func _define_kinds() -> void:
 	var a: ShaderMaterial = _leaf("shrub04", Color(0.78, 0.86, 0.60), Color(1.0, 0.92, 0.66), 0.0, 0.42, 0.50, 0.05)
 	var b: ShaderMaterial = _leaf("shrub02", Color(0.92, 0.98, 0.80), Color(1.05, 0.98, 0.78), 0.0, 0.40, 0.62, 0.07)
 	for i: int in 3:
-		_kind("bushA%d" % i, ["bushA%d_l0" % i, "bushA%d_l1" % i, "bushA%d_l2" % i, "bushA%d_l3" % i], [a], [9.0, 26.0, 85.0, 300.0], 2)
+		_kind("bushA%d" % i, ["bushA%d_l0" % i, "bushA%d_l1" % i, "bushA%d_l2" % i, "bushA%d_l3" % i], [a], [9.0, 26.0, 70.0, 300.0], 3)
 	for i: int in 2:
-		_kind("bushB%d" % i, ["bushB%d_l0" % i, "bushB%d_l1" % i, "bushB%d_l2" % i, "bushB%d_l3" % i], [b], [9.0, 24.0, 75.0, 240.0], 2)
+		_kind("bushB%d" % i, ["bushB%d_l0" % i, "bushB%d_l1" % i, "bushB%d_l2" % i, "bushB%d_l3" % i], [b], [9.0, 24.0, 60.0, 240.0], 3)
 	var heath: ShaderMaterial = _leaf("heath", Color(0.82, 1.0, 0.66), Color(0.95, 1.05, 0.62), 0.55, 0.38, 0.75, 0.05)
 	for i: int in 3:
-		_kind("heath%d" % i, ["heath%d_l0" % i, "heath%d_l1" % i, "heath%d_l2" % i], [heath], [9.0, 26.0, 150.0], 1)
+		_kind("heath%d" % i, ["heath%d_l0" % i, "heath%d_l1" % i, "heath%d_l2" % i], [heath], [7.0, 18.0, 90.0], 2)
 	_kind("weedA", ["weedA0_l0", "weedA0_l1"], [_leaf("shrub03", Color(0.80, 0.78, 0.55), Color(0.80, 0.82, 0.48), 0.5, 0.42, 0.6, 0.05)], [12.0, 60.0], -1)
 	_kind("weedB", ["weedB0_l0", "weedB0_l1"], [_leaf("weed2", w, Color(1.2, 1.0, 0.7), 0.4, 0.5, 0.55, 0.02)], [12.0, 50.0], -1)
 	var bark: ShaderMaterial = _solid("trunk", Color(1.0, 0.95, 0.88), 0.5, 1.5, 0.0)
@@ -396,11 +396,11 @@ func _plants() -> void:
 		if _rng.randf() < 0.55:
 			var dt: float = _rng.randf_range(15.0, 95.0)
 			_put("tree", _stand(s, -dt, _rng.randf_range(0.26, 0.48), 0.1, 0.12), chunk)
-		for i: int in 5: # low scrub down the seaward slope to the tide line
+		for i: int in 14: # low scrub down the seaward slope to the tide line
 			var dx: float = _rng.randf_range(24.0, 210.0)
 			var gx: Vector3 = track.ground_point(s, dx)
 			if gx.y > sea_y + 1.8 and _noise.get_noise_2d(gx.x * 0.016, gx.z * 0.016) > _rng.randf_range(-0.30, 0.18):
-				_put("thicket%d" % i if i < 3 else "thicket0", _stand(s + _rng.randf() * 6.0, dx, _rng.randf_range(0.9, 2.4), 0.5, 0.15), int(floorf(s / 96.0)) + 7000)
+				_put("thicket%d" % (i % 3), _stand(s + _rng.randf() * 6.0, dx, _rng.randf_range(0.9, 2.4), 0.5, 0.15), int(floorf(s / 96.0)) + 7000)
 		if _rng.randf() < 0.07:
 			_put("tree", _stand(s, _rng.randf_range(16.0, 30.0), _rng.randf_range(0.20, 0.30), 0.1, 0.12), chunk)
 		s += 6.0
@@ -467,7 +467,7 @@ func _flush() -> void:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				start = float(kind["ends"][l])
 			else: # one cheap mesh casts for every LOD
-				mi.visibility_range_end = 110.0
+				mi.visibility_range_end = 45.0 if k.begins_with("heath") else 100.0
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			mi.add_to_group("slice_" + k.get_slice("|", 0).rstrip("0123456789") + ("" if n < count else "_shadow"))
 			add_child(mi)
