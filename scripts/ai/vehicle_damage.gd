@@ -78,8 +78,14 @@ func add(size: Vector3, mass: float, local: Vector3, end_on: bool, closing: floa
 				return null
 			dents.erase(old)
 			break
-	if dents.size() >= MAX_DENTS:
-		dents.pop_front()
+	if dents.size() >= MAX_DENTS:           # the lightest mark gives way, never a deeper one
+		var least := 0
+		for i: int in dents.size():
+			if dents[i].depth < dents[least].depth:
+				least = i
+		if d.depth <= dents[least].depth:
+			return null
+		dents.remove_at(least)
 	dents.append(d)
 	version += 1
 	return d

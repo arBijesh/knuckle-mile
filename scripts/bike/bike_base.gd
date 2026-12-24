@@ -912,6 +912,8 @@ func _remount(dt: float) -> void:
 		speed = 0.0
 		return
 	speed = 1.0
+	_gap = 0.0                     # nothing left of the climb he crashed on
+	_vy = float(track.grade(s)) * speed
 	health = maxf(health, 60.0)
 	invuln = PROTECT_TIME
 	_set_state(State.RIDING)

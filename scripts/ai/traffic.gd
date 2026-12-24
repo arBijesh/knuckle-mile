@@ -227,6 +227,9 @@ func spread_around(at_s: float) -> void:
 			v.hold = 0.0
 			v.speed = v.cruise
 			v.x = _lane_x(v)
+		list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.s < b.s)
+		for j: int in range(1, list.size()):
+			list[j].s = maxf(list[j].s, list[j - 1].s + list[j - 1].half_len + list[j].half_len + 15.0)
 	_rebin()
 	if visuals_enabled:
 		_show_wait = 0.0

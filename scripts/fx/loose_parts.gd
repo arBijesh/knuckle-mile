@@ -82,6 +82,11 @@ func throw(mesh: Mesh, mats: Array[Material], at: Transform3D, s: float, x: floa
 	set_physics_process(true)
 
 
+static func clear_all() -> void:
+	if is_instance_valid(_self):
+		_self.clear()
+
+
 func clear() -> void:
 	for p in _pieces:
 		p.age = INF

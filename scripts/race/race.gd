@@ -393,7 +393,7 @@ func _tick_roam(dt: float) -> void:
 func _reset_road(lap: bool) -> void:
 	var v := player.speed if lap else 12.0
 	var at := ROAM_START if lap or player.s > track.length - ROAM_TURN - 200.0 else player.s
-	var bike_left := player.bike_health if lap else 100.0
+	var bike_left := player.bike_health if lap and player.bike_health > 0.0 else 100.0
 	var health_left := player.health if lap else 100.0
 	_put(player, at, clampf(player.x, 1.0, 4.5) if lap else 2.5, v)
 	player.bike_health = bike_left
@@ -401,6 +401,7 @@ func _reset_road(lap: bool) -> void:
 	player.invuln = 2.5
 	police.start_over()
 	traffic.spread_around(at)
+	LooseParts.clear_all()
 	if lap:
 		while not combat.pickups.is_empty():
 			combat._remove_pickup(0)

@@ -66,6 +66,7 @@ const TUNING := {
 	"amb_forest_birds_loop": {"db": -15.0}, "amb_night_crickets_loop": {"db": -24.0}, "amb_rain_loop": {"db": -7.0},
 	"bike_slide": {"db": -4.0, "max": 3, "gap": 0.2}, "metal_debris": {"max": 3, "gap": 0.08},
 	"whoosh": {"db": -2.0, "var": 0.08}, "finish_bell": {"var": 0.0},
+	"body_fall": {"gap": 0.0},   # a knockout plays the blow and the fall in the same step
 	"ui_move": {"db": -8.0}, "ui_back": {"db": -4.0},
 }
 ## The dip starts below the floor of -8 dB, so it holds about 0.12 s and is gone after 0.5 s.
