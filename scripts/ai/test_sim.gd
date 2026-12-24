@@ -69,12 +69,66 @@ func _ready() -> void:
 	for a: String in OS.get_cmdline_user_args():
 		if a.contains("="):
 			args[a.get_slice("=", 0)] = a.get_slice("=", 1)
+	if args.has("blows"):       # blows=kick: how often the player's kicks land with the throttle held
+		_blows(args["blows"])
+		get_tree().quit()
+		return
 	var rows: Array[Dictionary] = []
 	for i: int in int(args["seeds"]):
 		for v: Dictionary in _venues():
 			rows.append(_race(v, 1000 + i * 37))
 	_summary(rows)
 	get_tree().quit()
+
+
+## The player presses once at a rider who is passing or being passed, throttle held all the time.
+func _blows(kind: String) -> void:
+	InputSetup.register()
+	Input.action_press("throttle")
+	var sfx: Node = get_node("/root/Sfx")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var road := StubTrack.new()
+	road.make(5000.0, 3)
+	add_child(road)
+	var heard: Array[int] = [0]
+	var got: Array[int] = [0]
+	var moved: float = 0.0
+	for n: int in 400:
+		var world := Node3D.new()
+		add_child(world)
+		var me := PlayerBike.new()
+		var other := BikeBase.new()
+		var bikes: Array[BikeBase] = [me, other]
+		for b: BikeBase in bikes:
+			b.make_visual = false
+			world.add_child(b)
+			b.setup(road, Bikes.by_id("ditchdog"), "a", 400.0, 0.0)
+		var combat := Combat.new()
+		world.add_child(combat)
+		combat.setup(bikes, road)
+		me.speed = rng.randf_range(25.0, 42.0)
+		other.speed = me.speed + rng.randf_range(-5.0, 5.0)
+		other.s = me.s + rng.randf_range(-2.4, 2.4)
+		other.x = (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(0.9, 2.3)
+		other.throttle = 0.8
+		var x0: float = other.x
+		var before: int = got[0]
+		combat.landed.connect(func(_a: BikeBase, _v: BikeBase, k: String, pos: Vector3) -> void:
+			got[0] += 1
+			(sfx.get("_last_start") as Dictionary).clear()
+			sfx.call("blow", k, pos, true)
+			heard[0] += 0 if (sfx.get("_last_start") as Dictionary).is_empty() else 1)
+		combat.try_attack(me, kind, 0)
+		for i: int in 108:
+			me.step(DT)
+			other.step(DT)
+			combat.tick(DT)
+		if got[0] > before:
+			moved += absf(other.x - x0)
+		remove_child(world)
+		world.free()
+	print("BLOWS %s: %d of 400 landed, sound started for %d, victim moved %.2f m on average" % [kind, got[0], heard[0], moved / maxf(1.0, got[0])])
 
 
 func _venues() -> Array:

@@ -22,6 +22,7 @@ var _kick := 0.0               # vertical spring for landings
 var _kick_v := 0.0
 var _phase := 0.0
 var _hop := 0.0
+var _hop_v := 0.0
 var _orbit := 0.0              # angle round the rider: 0 = behind along the road, + = from his right
 var _orbit_v := 0.0
 var _off := false              # last frame's framing
@@ -93,7 +94,9 @@ func step(dt: float) -> void:
 	_trail = lerpf(_trail, 4.1 + 0.5 * fast + clampf(target.accel_g * 0.03, -0.25, 0.3), _k(4.0, dt))
 	_height = lerpf(_height, lerpf(2.2, 1.6, fast), _k(4.0, dt))
 	_cam_x = lerpf(_cam_x, target.x, _k(9.0, dt))
-	_hop = lerpf(_hop, target.rider_h if target.rider_is_off() else target.h, _k(7.0, dt))
+	var hop_to := target.rider_h if target.rider_is_off() else target.h
+	_hop_v = 0.0 if _fresh else _hop_v + ((hop_to - _hop) * 144.0 - _hop_v * 24.0) * dt
+	_hop = hop_to if _fresh else _hop + _hop_v * dt
 	_roll = lerpf(_roll, 0.0 if back or off else -target.lean * 0.30, _k(8.0, dt))
 	fov = lerpf(fov, 74.0 if off else lerpf(fov_slow, fov_fast, fast) + target.slipstream * 3.0,
 		_k(1.0 / 0.3, dt))

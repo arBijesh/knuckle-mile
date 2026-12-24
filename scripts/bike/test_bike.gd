@@ -1,6 +1,7 @@
 extends Node3D
 ## Test bench for scripts/bike.
 ##   godot --headless --path . scenes/test_bike.tscn -- --sim       numbers
+##   godot --headless --path . scenes/test_bike.tscn -- --jumps     air time and landings on every venue
 ##   godot --path . scenes/test_bike.tscn -- --shots [--tag v1]     PNGs in previews/bike
 ##   godot --headless --path . scenes/test_bike.tscn -- --continuity [venue=x] [n=40] [seed=1] [rider=male|female|fallback]
 ##   godot --path . scenes/test_bike.tscn                            ride it
@@ -114,6 +115,10 @@ func _ready() -> void:
 		tag = args[args.find("--tag") + 1]
 	if args.has("--real"):
 		_real_road()
+		get_tree().quit()
+		return
+	if args.has("--jumps"):
+		_jumps()
 		get_tree().quit()
 		return
 	if args.has("--faults"):
@@ -346,6 +351,53 @@ func _real_road() -> void:
 			bad = bad or not b.global_position.is_finite() or b.global_position.distance_to(road.sample(b.s).origin) > 25.0
 		print("ROAD %s: 3 km in %.0f s, average %.0f km/h, top %.0f, jumps %d, longest air %.2f s, hardest landing %.1f, off road %.1f s, sliding %.1f s, bad positions %s" % [venue.get("id"), t, 2.95 / t * 3600.0, top * 3.6, jumps[0], air, jumps[1], off, slid, bad])
 		b.free()
+		road.free()
+
+
+## Every crest of the tier 1 roads at three speeds. "attitude" is the pitch to the road at touchdown
+## (+ = rear tyre first); "blips" are flights shorter than 0.1 s.
+func _jumps() -> void:
+	for venue: Dictionary in Venues.all():
+		var road := RoadTrack.new()
+		road.create_atmosphere = false
+		add_child(road)
+		road.build(venue, Venues.length_for_tier(0), Venues.seed_for(venue["id"], 0))
+		for ride: Array in [["ditchdog", 42.0], ["hairpin", 54.0], ["nightjar", 68.0]]:
+			var b := BikeBase.new()
+			b.make_visual = false
+			b.setup(road, Bikes.by_id(ride[0]), "", 5.0, 2.0)
+			add_child(b)
+			var airs: Array[float] = []
+			var tops: Array[float] = []
+			var falls: Array[float] = []
+			var m := {"lo": 9.0, "hi": -9.0, "top": 0.0}
+			b.landed.connect(func(f: float) -> void:
+				airs.append(b.air_time)
+				tops.append(m["top"])
+				falls.append(f)
+				m["lo"] = minf(m["lo"], b.pitch)
+				m["hi"] = maxf(m["hi"], b.pitch)
+				m["top"] = 0.0)
+			var t := 0.0
+			var off := 0.0
+			while b.s < road.length and t < 400.0:
+				var k: float = road.curvature(b.s + b.speed * 0.6)
+				b.steer = clampf((2.0 - b.x) * 0.35 - b.lateral_v * 0.08 + k * b.speed * b.speed * 0.028, -1.0, 1.0)
+				b.throttle = 1.0 if b.speed < float(ride[1]) else 0.3
+				b.step(DT)
+				t += DT
+				m["top"] = maxf(m["top"], b.h)
+				off += DT if b.off_road > 0.1 else 0.0
+			for a: Array in [airs, tops, falls]:
+				a.sort()
+			var n := airs.size()
+			var head := "JUMPS %s %s %.0f km/h: %d on %d crests" % [venue["id"], ride[0], float(ride[1]) * 3.6, n, road.crests.size()]
+			if n > 0:
+				var blips := airs.filter(func(a: float) -> bool: return a < 0.1).size()
+				head += " (%d blips), air %.2f max %.2f s, height %.2f max %.2f m, landing %.1f max %.1f m/s, attitude %+.2f..%+.2f" % [
+					blips, airs[n / 2], airs[-1], tops[n / 2], tops[-1], falls[n / 2], falls[-1], m["lo"], m["hi"]]
+			print(head, ", off road %.1f s" % off)
+			b.free()
 		road.free()
 
 

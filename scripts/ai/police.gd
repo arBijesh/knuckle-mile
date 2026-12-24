@@ -241,3 +241,38 @@ func _tick_bust(dt: float) -> void:
 		_done = true
 		player.bust()
 		busted.emit(player)
+
+
+## Free roam: sirens off, and one post further up the road for each officer.
+func start_over() -> void:
+	_done = false
+	bust_progress = 0.0
+	for o: Officer in officers:
+		if o.duty == Officer.Duty.CHASING:
+			siren.emit(o, false)
+		var at: float = player.s + randf_range(1800.0, 4200.0)
+		combat._end_swing(o)
+		o.target = null
+		o.siren_time = 0.0
+		o.chase_time = 0.0
+		o.turned = 0.0
+		o.may_fight = true
+		o.health = 100.0
+		o.bike_health = 100.0
+		for key: String in ["speed", "h", "vh", "lateral_v", "lean", "wobble", "bike_spin", "rider_speed"]:
+			o.set(key, 0.0)
+		o.pushing = false
+		o.set("_ended_off", false)
+		o._set_state(BikeBase.State.RIDING)
+		var fits: bool = at < track.length - 400.0
+		o.duty = Officer.Duty.WAITING if fits else Officer.Duty.OFF
+		o.visible = fits
+		o.post_s = at
+		o.s = at if fits else -400.0
+		o.x = track.half_width(at) + 1.0
+		o.flash(0.0, false)
+		o.place()
+		if traffic_ref != null:
+			traffic_ref.bikes.erase(o)
+			if fits:
+				traffic_ref.add_bike(o)

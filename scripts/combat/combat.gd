@@ -28,7 +28,12 @@ const GRAB_RADIUS := 1.3
 const MAX_PICKUPS := 14
 const REGEN_DELAY := 4.0
 const REGEN_RATE := 6.0
-const LIGHT_STOP := 0.04
+const LIGHT_STOP := 0.06
+## The player's blows are more forgiving. The extra time comes out of the cooldown, so the animation still fits.
+const PLAYER_REACH := 0.35
+const PLAYER_REACH_S := 0.6
+const PLAYER_ACTIVE := 0.10
+const PLAYER_KICK_PUSH := 1.4
 const HEAVY_STOP := 0.11
 const ALONGSIDE_BLEND := 0.25
 
@@ -157,9 +162,10 @@ func tick(dt: float) -> void:
 			continue
 		w.t += dt
 		b.attack_t = clampf(w.t / w.total(), 0.0, 1.0)
-		if not w.hit and w.t >= w.windup and w.t < w.windup + w.active:
+		var until: float = w.windup + w.active + (PLAYER_ACTIVE if b.is_player else 0.0)
+		if not w.hit and w.t >= w.windup and w.t < until:
 			_resolve(b, w)
-		elif not w.hit and not w.reported and w.t >= w.windup + w.active:
+		elif not w.hit and not w.reported and w.t >= until:
 			w.reported = true
 			missed.emit(b, w.kind)
 		if w.t >= w.total():
@@ -212,7 +218,8 @@ func _nearest(a: BikeBase, side: int, reach_x: float, reach_s: float) -> BikeBas
 
 func _resolve(a: BikeBase, w: Swing) -> void:
 	var m: Dictionary = MOVES[w.kind]
-	var v: BikeBase = _nearest(a, w.side, m["reach"], REACH_S)
+	var v: BikeBase = _nearest(a, w.side, float(m["reach"]) + (PLAYER_REACH if a.is_player else 0.0),
+			REACH_S + (PLAYER_REACH_S if a.is_player else 0.0))
 	if v == null:
 		return
 	w.hit = true
@@ -242,10 +249,11 @@ func _resolve(a: BikeBase, w: Swing) -> void:
 	stats["hits"] += 1
 	# Announced first so that a knockdown caused by this hit is credited to it.
 	landed.emit(a, v, w.kind, pos)
-	v.hit(dmg, dir * float(m["push"]) * mass, a, w.kind)
+	var push: float = float(m["push"]) * (PLAYER_KICK_PUSH if a.is_player and w.kind == "kick" else 1.0)
+	v.hit(dmg, dir * push * mass, a, w.kind)
 	impact.emit("bump" if heavy else "hit", pos, normal, clampf(dmg / 16.0, 0.2, 1.0))
 	hit_stop.emit(HEAVY_STOP if heavy else LIGHT_STOP, pos)
-	shake.emit(0.8 if heavy else 0.35, pos)
+	shake.emit(0.8 if heavy else 0.45, pos)
 
 
 func _tick_health(dt: float) -> void:
@@ -262,13 +270,15 @@ func _tick_alongside(dt: float) -> void:
 	for a: BikeBase in bikes:
 		if a.state != BikeBase.State.RIDING:
 			continue
-		if a.is_player and (a.throttle > 0.1 or a.brake > 0.1):
+		# Until his blow has landed the player stays level with his man, even on the throttle.
+		var reaching: bool = a.is_player and _swings.has(a) and not (_swings[a] as Swing).hit and not (_swings[a] as Swing).reported
+		if a.is_player and (a.brake > 0.1 or (a.throttle > 0.1 and not reaching)):
 			continue
 		if not a.is_player and not _swings.has(a):
 			continue
 		var o: BikeBase = _nearest(a, 0, 2.6, 2.5)
 		if o != null and absf(o.speed - a.speed) < 8.0:
-			a.speed += (o.speed - a.speed) * (1.0 - pow(1.0 - ALONGSIDE_BLEND, dt * 10.0))
+			a.speed += (o.speed - a.speed) * (1.0 - pow(1.0 - (0.6 if reaching else ALONGSIDE_BLEND), dt * 10.0))
 
 
 func _tick_pickups(dt: float) -> void:

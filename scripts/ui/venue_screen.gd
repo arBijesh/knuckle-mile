@@ -3,6 +3,7 @@ extends UIScreen
 ## Pick a tier and a venue. Five stops, left to right, with progress for the chosen tier.
 
 var tier := 1
+var roam := false              ## picks a road for free roam instead of a race
 var _tabs: Array[RoadButton] = []
 var _cards: Array[VenueCard] = []
 var _name: Label
@@ -13,6 +14,9 @@ var _meter: DashMeter
 
 
 func build() -> void:
+	if roam:
+		_build_roam()
+		return
 	if not Save.tier_open(tier):
 		tier = Save.tier
 	frame("The season", UIKit.NIGHT, true)
@@ -58,6 +62,22 @@ func build() -> void:
 	set_tier(tier)
 	first_focus = _cards[_next_stop()]
 	_describe(VenueInfo.ORDER[_next_stop()])
+
+
+func _build_roam() -> void:
+	frame("Free roam")
+	body.add_child(UIKit.label("Pick one of the five roads and ride. No race and no finish: each road loops back to its start.", 28, UIKit.MUTED))
+	var row := UIKit.hbox(20)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for id in VenueInfo.ORDER:
+		var c := VenueCard.make(id, tier)
+		c.roam = true
+		c.pressed.connect(func() -> void: ui.start_roam.emit(id))
+		_cards.append(c)
+		row.add_child(c)
+	body.add_child(row)
+	footer(true)
+	first_focus = _cards[0]
 
 
 func _bike_name() -> String:
@@ -109,7 +129,7 @@ func _go(id: String) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if ui.dialog_open():
+	if roam or ui.dialog_open():
 		return
 	var step := 0
 	if e is InputEventKey and e.pressed and not e.echo:

@@ -302,6 +302,9 @@ func _text(l: Label, t: String) -> void:
 func bind(p_race: Object) -> void:
 	race = p_race
 	_counting = false
+	if bool(race.get("roaming")):
+		for c: Control in [_place, _of, _time, _strip, _togo]:
+			c.visible = false
 	hide_countdown()
 	message("")
 

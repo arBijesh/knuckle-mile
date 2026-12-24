@@ -4,6 +4,7 @@ extends BaseButton
 
 var venue := ""
 var tier := 1
+var roam := false              ## free roam: no locks or places
 
 
 static func make(id: String, p_tier: int) -> VenueCard:
@@ -37,6 +38,10 @@ func _draw() -> void:
 	var f := UIKit.font("display")
 	var g := UIKit.font("body")
 	draw_string(f, Vector2(22, size.y - 82), VenueInfo.title(venue), HORIZONTAL_ALIGNMENT_LEFT, size.x - 40, 34, ink)
+	if roam:
+		draw_string(g, Vector2(22, size.y - 34), "%d km, open" % Save.TIER_LENGTH_KM[-1], HORIZONTAL_ALIGNMENT_LEFT, size.x - 40, 24,
+			ink if on else UIKit.MUTED)
+		return
 	var place := Save.place_at(venue, tier)
 	var status := "Locked"
 	if open:

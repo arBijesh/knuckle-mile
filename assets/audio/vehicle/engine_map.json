@@ -1,74 +1,406 @@
 {
- "_comment": "gain_db levels every loop to -18 LUFS. rpm = measured crank speed of the recording. Left out on purpose: engine_i4_6 and _7 (under 1 s and overdriven at source) and engine_vtwin_5 (0.5 s), which could buzz when held; the longer loop below is pitched up instead.",
- "engines": {
-  "four": {
-   "rpm_idle": 1270,
-   "rpm_max": 10200,
-   "rival_loop": 3,
-   "loops": [
+ "_comment": "Bands are recorded engine cycles (CC0 rides and revs, see licenses/vehicle_audio.csv) near one crank rpm: 'on' pulling, 'off' overrun. rpm = crank speed of the recording, all bands start at the same crank angle. bikes: rpm range the game's 0..1 signal covers, trim = fixed pitch factor, eq = dB for 31 62 125 250 500 1k 2k 4k 8k 16k.",
+ "banks": {
+  "twin": {
+   "on": [
     {
-     "file": "engine_i4_1_idle_loop.wav",
-     "rpm": 1270,
-     "gain_db": -1.4
+     "file": "on_1300.res",
+     "rpm": 1300.0
     },
     {
-     "file": "engine_i4_2_low_loop.wav",
-     "rpm": 2400,
-     "gain_db": -3.8
+     "file": "on_1456.res",
+     "rpm": 1456.0
     },
     {
-     "file": "engine_i4_3_midlow_loop.wav",
-     "rpm": 3204,
-     "gain_db": -4.8
+     "file": "on_1631.res",
+     "rpm": 1630.72
     },
     {
-     "file": "engine_i4_4_mid_loop.wav",
-     "rpm": 4488,
-     "gain_db": -5.0
+     "file": "on_1826.res",
+     "rpm": 1826.41
     },
     {
-     "file": "engine_i4_5_high_loop.wav",
-     "rpm": 6030,
-     "gain_db": -5.9
+     "file": "on_2046.res",
+     "rpm": 2045.58
+    },
+    {
+     "file": "on_2291.res",
+     "rpm": 2291.04
+    },
+    {
+     "file": "on_2566.res",
+     "rpm": 2565.98
+    },
+    {
+     "file": "on_2874.res",
+     "rpm": 2873.89
+    },
+    {
+     "file": "on_3219.res",
+     "rpm": 3218.76
+    },
+    {
+     "file": "on_3605.res",
+     "rpm": 3605.0
+    },
+    {
+     "file": "on_4038.res",
+     "rpm": 4037.6
+    },
+    {
+     "file": "on_4522.res",
+     "rpm": 4522.11
+    },
+    {
+     "file": "on_5065.res",
+     "rpm": 5064.76
+    },
+    {
+     "file": "on_5673.res",
+     "rpm": 5672.54
+    },
+    {
+     "file": "on_6353.res",
+     "rpm": 6353.26
+    }
+   ],
+   "off": [
+    {
+     "file": "off_1300.res",
+     "rpm": 1300.0
+    },
+    {
+     "file": "off_1456.res",
+     "rpm": 1456.0
+    },
+    {
+     "file": "off_1631.res",
+     "rpm": 1630.72
+    },
+    {
+     "file": "off_1826.res",
+     "rpm": 1826.41
+    },
+    {
+     "file": "off_2046.res",
+     "rpm": 2045.57
+    },
+    {
+     "file": "off_2291.res",
+     "rpm": 2291.04
+    },
+    {
+     "file": "off_2566.res",
+     "rpm": 2565.97
+    },
+    {
+     "file": "off_2874.res",
+     "rpm": 2873.89
+    },
+    {
+     "file": "off_3219.res",
+     "rpm": 3218.76
+    },
+    {
+     "file": "off_3605.res",
+     "rpm": 3605.0
+    },
+    {
+     "file": "off_4038.res",
+     "rpm": 4037.61
+    },
+    {
+     "file": "off_4522.res",
+     "rpm": 4522.11
+    },
+    {
+     "file": "off_5065.res",
+     "rpm": 5064.78
+    },
+    {
+     "file": "off_5673.res",
+     "rpm": 5672.53
+    },
+    {
+     "file": "off_6353.res",
+     "rpm": 6353.26
     }
    ]
   },
-  "twin": {
-   "rpm_idle": 1307,
-   "rpm_max": 7800,
-   "rival_loop": 2,
-   "loops": [
+  "four": {
+   "on": [
     {
-     "file": "engine_vtwin_1_idle_loop.wav",
-     "rpm": 1307,
-     "gain_db": -0.7
+     "file": "on_1280.res",
+     "rpm": 1280.0
     },
     {
-     "file": "engine_vtwin_2_low_loop.wav",
-     "rpm": 3162,
-     "gain_db": -3.0
+     "file": "on_1434.res",
+     "rpm": 1433.6
     },
     {
-     "file": "engine_vtwin_3_mid_loop.wav",
-     "rpm": 4295,
-     "gain_db": -3.8
+     "file": "on_1606.res",
+     "rpm": 1605.63
     },
     {
-     "file": "engine_vtwin_4_high_loop.wav",
-     "rpm": 4978,
-     "gain_db": -3.4
+     "file": "on_1798.res",
+     "rpm": 1798.31
+    },
+    {
+     "file": "on_2014.res",
+     "rpm": 2014.11
+    },
+    {
+     "file": "on_2256.res",
+     "rpm": 2255.8
+    },
+    {
+     "file": "on_2526.res",
+     "rpm": 2526.5
+    },
+    {
+     "file": "on_2830.res",
+     "rpm": 2829.68
+    },
+    {
+     "file": "on_3169.res",
+     "rpm": 3169.24
+    },
+    {
+     "file": "on_3550.res",
+     "rpm": 3549.54
+    },
+    {
+     "file": "on_3975.res",
+     "rpm": 3975.49
+    },
+    {
+     "file": "on_4453.res",
+     "rpm": 4452.55
+    },
+    {
+     "file": "on_4987.res",
+     "rpm": 4986.84
+    },
+    {
+     "file": "on_5585.res",
+     "rpm": 5585.26
+    },
+    {
+     "file": "on_6256.res",
+     "rpm": 6255.52
+    },
+    {
+     "file": "on_7006.res",
+     "rpm": 7006.16
+    },
+    {
+     "file": "on_7847.res",
+     "rpm": 7846.9
+    }
+   ],
+   "off": [
+    {
+     "file": "off_1280.res",
+     "rpm": 1280.0
+    },
+    {
+     "file": "off_1434.res",
+     "rpm": 1433.6
+    },
+    {
+     "file": "off_1606.res",
+     "rpm": 1605.63
+    },
+    {
+     "file": "off_1798.res",
+     "rpm": 1798.31
+    },
+    {
+     "file": "off_2014.res",
+     "rpm": 2014.11
+    },
+    {
+     "file": "off_2256.res",
+     "rpm": 2255.8
+    },
+    {
+     "file": "off_2526.res",
+     "rpm": 2526.49
+    },
+    {
+     "file": "off_2830.res",
+     "rpm": 2829.68
+    },
+    {
+     "file": "off_3169.res",
+     "rpm": 3169.24
+    },
+    {
+     "file": "off_3550.res",
+     "rpm": 3549.54
+    },
+    {
+     "file": "off_3975.res",
+     "rpm": 3975.48
+    },
+    {
+     "file": "off_4453.res",
+     "rpm": 4452.53
+    },
+    {
+     "file": "off_4987.res",
+     "rpm": 4986.84
+    },
+    {
+     "file": "off_5585.res",
+     "rpm": 5585.26
+    },
+    {
+     "file": "off_6256.res",
+     "rpm": 6255.52
+    },
+    {
+     "file": "off_7006.res",
+     "rpm": 7006.18
+    },
+    {
+     "file": "off_7847.res",
+     "rpm": 7846.93
+    }
+   ]
+  },
+  "cruiser": {
+   "on": [
+    {
+     "file": "on_1074.res",
+     "rpm": 1074.0
+    },
+    {
+     "file": "on_1203.res",
+     "rpm": 1202.88
+    },
+    {
+     "file": "on_1347.res",
+     "rpm": 1347.23
+    },
+    {
+     "file": "on_1509.res",
+     "rpm": 1508.89
+    },
+    {
+     "file": "on_1893.res",
+     "rpm": 1892.76
+    },
+    {
+     "file": "on_2120.res",
+     "rpm": 2119.88
+    },
+    {
+     "file": "on_2374.res",
+     "rpm": 2374.28
+    },
+    {
+     "file": "on_2659.res",
+     "rpm": 2659.19
+    },
+    {
+     "file": "on_2978.res",
+     "rpm": 2978.28
+    },
+    {
+     "file": "on_3336.res",
+     "rpm": 3335.68
+    },
+    {
+     "file": "on_3736.res",
+     "rpm": 3735.97
+    },
+    {
+     "file": "on_4184.res",
+     "rpm": 4184.27
+    }
+   ],
+   "off": [
+    {
+     "file": "off_1074.res",
+     "rpm": 1074.0
+    },
+    {
+     "file": "off_1203.res",
+     "rpm": 1202.88
+    },
+    {
+     "file": "off_1347.res",
+     "rpm": 1347.22
+    },
+    {
+     "file": "off_1509.res",
+     "rpm": 1508.9
+    },
+    {
+     "file": "off_1690.res",
+     "rpm": 1689.96
+    },
+    {
+     "file": "off_1893.res",
+     "rpm": 1892.75
+    },
+    {
+     "file": "off_2120.res",
+     "rpm": 2119.89
+    },
+    {
+     "file": "off_2374.res",
+     "rpm": 2374.28
+    },
+    {
+     "file": "off_2659.res",
+     "rpm": 2659.18
+    },
+    {
+     "file": "off_2978.res",
+     "rpm": 2978.28
+    },
+    {
+     "file": "off_3336.res",
+     "rpm": 3335.69
+    },
+    {
+     "file": "off_3736.res",
+     "rpm": 3735.97
+    },
+    {
+     "file": "off_4184.res",
+     "rpm": 4184.27
     }
    ]
   }
  },
+ "clicks": [
+  "shift_click_01.res",
+  "shift_click_02.res",
+  "shift_click_03.res",
+  "shift_click_04.res",
+  "shift_click_05.res",
+  "shift_click_06.res",
+  "shift_click_07.res",
+  "shift_click_08.res"
+ ],
+ "pops": [
+  "exhaust_pop_01.res",
+  "exhaust_pop_02.res",
+  "exhaust_pop_03.res",
+  "exhaust_pop_04.res",
+  "exhaust_pop_05.res"
+ ],
  "layers": {
   "wind": {
    "file": "vehicle/wind_rush_loop.ogg",
-   "gain_db": -3.0
+   "gain_db": -7.0
   },
   "buffet": {
    "file": "vehicle/wind_buffet_loop.ogg",
-   "gain_db": 4.0
+   "gain_db": 0.0
   },
   "offroad": {
    "file": "vehicle/tyre_gravel_loop.ogg",
@@ -77,6 +409,217 @@
   "skid": {
    "file": "vehicle/tyre_skid_loop.ogg",
    "gain_db": -8.0
+  }
+ },
+ "bikes": {
+  "ditchdog": {
+   "bank": "twin",
+   "rpm_idle": 1330,
+   "rpm_max": 6700,
+   "trim": 1.06,
+   "gain_db": 0,
+   "eq": [
+    -9,
+    -7,
+    -4,
+    -1,
+    0,
+    1.5,
+    3,
+    3.5,
+    2,
+    0
+   ]
+  },
+  "plainsman": {
+   "bank": "cruiser",
+   "rpm_idle": 1150,
+   "rpm_max": 4350,
+   "trim": 1.08,
+   "gain_db": 0,
+   "eq": [
+    -4,
+    -1,
+    0,
+    1,
+    1,
+    0.5,
+    0,
+    0,
+    -1,
+    0
+   ]
+  },
+  "mudlark": {
+   "bank": "twin",
+   "rpm_idle": 1300,
+   "rpm_max": 6950,
+   "trim": 1.0,
+   "gain_db": 0,
+   "eq": [
+    -4,
+    -1,
+    0,
+    0.5,
+    1,
+    1,
+    1,
+    0.5,
+    0,
+    0
+   ]
+  },
+  "bellwether": {
+   "bank": "cruiser",
+   "rpm_idle": 1074,
+   "rpm_max": 4600,
+   "trim": 0.97,
+   "gain_db": 1,
+   "eq": [
+    1,
+    3,
+    3,
+    1,
+    0,
+    0,
+    -0.5,
+    -1,
+    -2,
+    -2
+   ]
+  },
+  "pinwheel": {
+   "bank": "four",
+   "rpm_idle": 1350,
+   "rpm_max": 8100,
+   "trim": 1.08,
+   "gain_db": 0,
+   "eq": [
+    -9,
+    -6,
+    -3,
+    -1,
+    0,
+    1,
+    2.5,
+    3,
+    2,
+    0
+   ]
+  },
+  "hairpin": {
+   "bank": "four",
+   "rpm_idle": 1300,
+   "rpm_max": 8650,
+   "trim": 1.0,
+   "gain_db": 0.5,
+   "eq": [
+    -6,
+    -3,
+    -1,
+    0,
+    1,
+    2,
+    2.5,
+    1.5,
+    0,
+    0
+   ]
+  },
+  "lightkeeper": {
+   "bank": "four",
+   "rpm_idle": 1280,
+   "rpm_max": 8700,
+   "trim": 0.93,
+   "gain_db": 1,
+   "eq": [
+    -3,
+    0,
+    1.5,
+    1.5,
+    1,
+    1,
+    1,
+    0,
+    -1,
+    0
+   ]
+  },
+  "nightjar": {
+   "bank": "four",
+   "rpm_idle": 1280,
+   "rpm_max": 8700,
+   "trim": 0.89,
+   "gain_db": 1.5,
+   "eq": [
+    -1,
+    2.5,
+    3,
+    2,
+    1,
+    1,
+    0,
+    -0.5,
+    -1,
+    0
+   ]
+  },
+  "default_twin": {
+   "bank": "twin",
+   "rpm_idle": 1300,
+   "rpm_max": 6950,
+   "trim": 1.0,
+   "gain_db": 0,
+   "eq": [
+    -4,
+    -1,
+    0,
+    0.5,
+    1,
+    1,
+    1,
+    0.5,
+    0,
+    0
+   ]
+  },
+  "default_four": {
+   "bank": "four",
+   "rpm_idle": 1300,
+   "rpm_max": 8650,
+   "trim": 1.0,
+   "gain_db": 0.5,
+   "eq": [
+    -6,
+    -3,
+    -1,
+    0,
+    1,
+    2,
+    2.5,
+    1.5,
+    0,
+    0
+   ]
+  },
+  "patrol": {
+   "bank": "four",
+   "rpm_idle": 1280,
+   "rpm_max": 8700,
+   "trim": 0.96,
+   "gain_db": 0.5,
+   "eq": [
+    -3,
+    0,
+    1.5,
+    1.5,
+    1,
+    1,
+    1,
+    0,
+    -1,
+    0
+   ]
   }
  }
 }

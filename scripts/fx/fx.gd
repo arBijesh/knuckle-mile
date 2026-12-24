@@ -37,6 +37,7 @@ const COMBOS := {
 	&"scrape": [[&"sparks", 0.35]],
 	&"landing": [[&"dust", 0.6], [&"smoke", 0.5]],
 	&"hit": [[&"dust", 0.12]],
+	&"blow": [[&"dust", 0.9], [&"gravel", 0.9], [&"debris", 0.25]],   # grit and dust knocked off the leathers
 	&"dirt": [[&"dust", 0.5], [&"gravel", 0.6]],
 	&"bump": [[&"sparks", 0.25], [&"debris", 0.2], [&"dust", 0.15]],
 	&"skid": [[&"smoke", 0.7]],
@@ -88,7 +89,9 @@ static func spawn(kind: StringName, pos: Vector3, normal: Vector3 = Vector3.UP, 
 		return
 	if COMBOS.has(kind):
 		for part: Array in COMBOS[kind]:
-			_self._emit(part[0], pos, normal, strength * float(part[1]), velocity, color if part[0] == &"dust" else NO_COLOR)
+			# A blow happens between two moving riders: its dust starts at their full speed.
+			var carried: Vector3 = velocity / float(KINDS[part[0]]["inherit"]) if kind == &"blow" else velocity
+			_self._emit(part[0], pos, normal, strength * float(part[1]), carried, color if part[0] == &"dust" else NO_COLOR)
 	elif KINDS.has(kind):
 		_self._emit(kind, pos, normal, strength, velocity, color)
 	elif not _warned.has(kind):

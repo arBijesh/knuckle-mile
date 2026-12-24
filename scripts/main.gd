@@ -7,6 +7,7 @@ var race: Race
 var overlay: PerfOverlay
 var _venue := ""
 var _tier := 1
+var _roam := false
 var _loading := false
 var _testing := false
 var _keep_3d := false
@@ -21,7 +22,12 @@ func _ready() -> void:
 	overlay = PerfOverlay.new()
 	add_child(overlay)
 	ui.start_race.connect(start_race)
-	ui.restart.connect(func() -> void: start_race(_venue, _tier))
+	ui.start_roam.connect(start_roam)
+	ui.restart.connect(func() -> void:
+		if _roam:
+			start_roam(_venue)
+		else:
+			start_race(_venue, _tier))
 	ui.pause_requested.connect(_pause)
 	ui.resume.connect(func() -> void: get_tree().paused = false)
 	ui.quit_to_menu.connect(_to_menu)
@@ -46,13 +52,19 @@ func _process(_delta: float) -> void:
 		_pause()
 
 
-func start_race(venue_id: String, tier: int, autopilot := false) -> void:
+## The longest version of a road, with no race on it.
+func start_roam(venue_id: String, autopilot := false) -> void:
+	await start_race(venue_id, Save.TIERS, autopilot, true)
+
+
+func start_race(venue_id: String, tier: int, autopilot := false, roam := false) -> void:
 	if _loading:
 		return
 	_loading = true
 	_drop_race()
 	_venue = venue_id
 	_tier = tier
+	_roam = roam
 	Music.stop(0.6)
 	var cover := _cover()
 	# Two frames so the loading message is on screen before the road is built.
@@ -61,10 +73,11 @@ func start_race(venue_id: String, tier: int, autopilot := false) -> void:
 	race = Race.new()
 	race.process_mode = Node.PROCESS_MODE_PAUSABLE
 	race.autopilot = autopilot
+	race.roaming = roam
 	add_child(race)
 	race.set_physics_process(false)
 	var began := Time.get_ticks_msec()
-	race.setup(venue_id, tier, Save.races + 1)
+	race.setup(venue_id, tier, 3 if roam else Save.races + 1)
 	var built := Time.get_ticks_msec()
 	race.finished.connect(_on_finished)
 	race.hud = ui.show_hud(race)
@@ -178,17 +191,31 @@ func _autotest(args: PackedStringArray) -> void:
 	# A test window is rarely in front, and test races must never touch the player's own save.
 	_testing = true
 	Save.path = "user://autotest_save.json"
-	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0"}
+	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0"}
 	for a in args:
 		if a.contains("="):
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	# hands=1 rides the real player bike through the input map instead of the autopilot.
 	var hands: bool = opt["hands"] == "1"
-	await start_race(opt["venue"], int(opt["tier"]), not hands)
+	if opt["roam"] == "1":
+		await start_roam(opt["venue"], not hands)
+	else:
+		await start_race(opt["venue"], int(opt["tier"]), not hands)
+	var cash_before := Save.cash
+	var races_before := Save.races
 	print("AUTOTEST built in %d ms, %d bikes" % [race.track.build_ms, race.bikes.size()])
 	if float(opt["left"]) > 0.0:
 		race.player.s = race.track.length - float(opt["left"])
 	_keep_3d = opt["keep3d"] == "1"
+	if opt["menus"] == "1":
+		await _check_roam_menus()
+	# break=wreck or break=bust: free roam must put the player back on the road by itself.
+	if opt["break"] == "wreck":
+		race.player.bike_health = 0.0
+		race.player.crash(Vector3(1.0, 2.0, 0.0), "wrecked")
+	elif opt["break"] == "bust":
+		race.player.bust()
+		race.police.busted.emit(race.player)
 	var frames: Array[float] = []
 	var slow: Array = []
 	var began := Time.get_ticks_msec()
@@ -229,6 +256,10 @@ func _autotest(args: PackedStringArray) -> void:
 		if opt["shots"] != "":
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/%s_results.png" % [opt["shots"], opt["venue"]])
+	if opt["roam"] == "1":
+		print("AUTOTEST roam: phase %s, s %.0f of %.0f, bike %.0f, cash and races unchanged %s, riders at %s" % [race.phase, race.player.s,
+			race.track.length, race.player.bike_health, Save.cash == cash_before and Save.races == races_before,
+			race.bikes.map(func(b: BikeBase) -> int: return roundi(b.s - race.player.s))])
 	frames.sort()
 	slow.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	for e: Array in slow.slice(0, 12):
@@ -253,3 +284,28 @@ func _ride_by_hand() -> void:
 		Input.action_press("punch")
 	else:
 		Input.action_release("punch")
+
+
+## menus=1: road picker, pause, start again and leave, as the buttons do them.
+func _check_roam_menus() -> void:
+	var words := func() -> Array:
+		return ui.find_children("*", "BaseButton", true, false).filter(func(b: Node) -> bool: return b is RoadButton \
+				and not b.is_queued_for_deletion()).map(func(b: RoadButton) -> String: return b.text)
+	_pause()
+	print("AUTOTEST roam pause: paused %s, %s" % [get_tree().paused, words.call()])
+	ui.resume.emit()
+	print("AUTOTEST roam resume: paused %s, on %s" % [get_tree().paused, ui.screen_name])
+	_pause()
+	ui.restart.emit()
+	while _loading:
+		await get_tree().process_frame
+	print("AUTOTEST roam again: roaming %s, paused %s" % [race.roaming, get_tree().paused])
+	_to_menu()
+	await get_tree().process_frame
+	print("AUTOTEST roam left: on %s, race gone %s, %s" % [ui.screen_name, race == null, words.call()])
+	ui.show_roads()
+	var cards := ui.find_children("*", "BaseButton", true, false).filter(func(b: Node) -> bool: return b is VenueCard)
+	(cards[2] as VenueCard).pressed.emit()
+	while _loading:
+		await get_tree().process_frame
+	print("AUTOTEST roam picked: %s, roaming %s, %d cards" % [_venue, race.roaming, cards.size()])

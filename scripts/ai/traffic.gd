@@ -167,6 +167,29 @@ func struck(v: Vehicle, strength: float) -> void:
 	_sound_horn(v)
 
 
+## Free roam: a fresh spread of vehicles along the road, clear of a rider who starts again at at_s.
+func spread_around(at_s: float) -> void:
+	var ways: Array[Array] = [[], []]
+	for v: Vehicle in vehicles:
+		if v.node != null:
+			_give(v)
+		if v.across == 0:
+			ways[0 if v.dir > 0 else 1].append(v)
+	for list: Array in ways:
+		for j: int in list.size():
+			var v: Vehicle = list[j]
+			v.s = track.length * (j + _rng.randf_range(0.15, 0.85)) / list.size()
+			if v.s > at_s - 60.0 and v.s < at_s + (110.0 if v.dir > 0 else 350.0):
+				v.s = at_s + (130.0 if v.dir > 0 else 400.0) + 45.0 * j
+			v.hold = 0.0
+			v.speed = v.cruise
+			v.x = _lane_x(v)
+	_rebin()
+	if visuals_enabled:
+		_show_wait = 0.0
+		_update_visuals(0.0, 1000)
+
+
 func world_pos(v: Vehicle, up: float = 0.8) -> Vector3:
 	return track.sample(v.s) * Vector3(v.x, up, 0.0)
 

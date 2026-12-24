@@ -26,6 +26,9 @@ resource_name = "ThrottleLoad"
 cutoff_hz = 16000.0
 resonance = 0.3
 
+[sub_resource type="AudioEffectEQ10" id="tone_eq"]
+resource_name = "BikeTone"
+
 [resource]
 bus/0/name = &"Master"
 bus/0/solo = false
@@ -83,3 +86,5 @@ bus/7/volume_db = 0.0
 bus/7/send = &"Engine"
 bus/7/effect/0/effect = SubResource("load_lpf")
 bus/7/effect/0/enabled = true
+bus/7/effect/1/effect = SubResource("tone_eq")
+bus/7/effect/1/enabled = true

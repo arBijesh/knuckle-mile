@@ -41,7 +41,7 @@ func _ready() -> void:
 	cam.current = true
 	_test_buses()
 	await _test_one_shots()
-	for type: String in EngineAudio.engine_map().get("engines", {}):
+	for type: String in ["twin", "four"]:
 		await _record_sweep(type)
 	await _test_bike()
 	await _record_pass()
@@ -170,7 +170,7 @@ func _test_bike() -> void:
 	b.speed = 50.0
 	await wait(1.0)
 	b.gear_changed.emit(3)
-	check(e._shift > 0.0, "gear_changed signal reaches the engine")
+	check(e._since_shift < 1.0, "gear_changed signal reaches the engine")
 	check(e._level > 0.9 and e.rpm > e._rpm_idle, "engine follows the bike")
 	b.state = 2
 	await wait(1.0)
@@ -191,7 +191,7 @@ func _test_bike() -> void:
 	for r: Node3D in pack:
 		for p: Node in r.get_child(0).get_children():
 			playing += 1 if p.get("playing") else 0
-	check(playing <= EngineAudio.FULL_RIVALS * 2 + 2, "rival engines limited (%d loops playing)" % playing)
+	check(playing <= EngineAudio.FULL_RIVALS * 5 + 4, "rival engines limited (%d loops playing)" % playing)
 	for r: Node3D in pack:
 		r.queue_free()
 	await wait(0.2)

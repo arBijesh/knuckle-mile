@@ -1,79 +1,97 @@
 class_name EngineAudio
 extends Node3D
-## Motorcycle engine from recorded steady-RPM loops. Add as a child of a bike and call setup().
-## It then reads the bike every frame; drive() can feed it by hand instead (tests, garage revving).
-## Player: crossfaded loops plus wind, road, skid and off-road layers and post whooshes.
-## Rivals: positional with Doppler. The nearest 3 crossfade their loops, 2 more use one loop.
+## Motorcycle engine made from real rides. Every band under assets/audio/vehicle/engine/ is a string of
+## recorded engine cycles near one rpm, either pulling ("on") or on the overrun ("off"). All bands share
+## one crank phase, so voices start in step and crossfade without beating. Mixing happens on the audio
+## thread: a slow frame cannot cause a gap.
+## Add as a child of a bike and call setup(). drive() can feed it by hand instead (tests, garage).
 
 const SfxScript := preload("res://scripts/audio/sfx.gd")
 const MAP_PATH := "res://assets/audio/vehicle/engine_map.json"
+const BANK_DIR := "res://assets/audio/vehicle/engine/"
 const FULL_RIVALS := 3
 const MAX_RIVALS := 5
 const RIVAL_RANGE := 140.0
-const RPM_SMOOTH := 0.05
-const SHIFT_TIME := 0.12
-const BLEND_WIDTH := 0.6  # share of the gap between two loops over which they crossfade
+const SIGNAL_LAG := 0.055      ## s, part of the lag in bike.rpm01 that is taken back out
+const TAU_UP := 0.045          ## crank inertia, s: pulling
+const TAU_DOWN := 0.10         ## falling on a closed throttle
+const TAU_CUT := 0.030         ## falling into the next gear
+const CUT_TIME := 0.075        ## ignition cut on an upshift
+const BLIP_TIME := 0.15        ## throttle blip on a downshift
+const SHIFT_GAP := 0.35        ## no two shift sounds closer than this
+const FADE := 0.07             ## s, voice crossfade
 const LAYER_IDS := {
-	"wind": ["wind_rush_loop", "wind_loop", "wind"],
-	"buffet": ["wind_buffet_loop"],
-	"road": ["tyre_road_loop", "tire_road_loop", "road_loop", "tyre_roll"],
-	"skid": ["tyre_skid_loop", "skid_loop", "tyre_skid", "tire_skid", "skid"],
-	"offroad": ["tyre_gravel_loop", "gravel_loop", "offroad_loop", "gravel", "dirt"],
+	"wind": ["wind_rush_loop"], "buffet": ["wind_buffet_loop"],
+	"skid": ["tyre_skid_loop"], "offroad": ["tyre_gravel_loop"],
 }
 
-class Loop:
+
+class Voice:
 	var player: Node  # AudioStreamPlayer or AudioStreamPlayer3D
-	var rpm: float = 1000.0
-	var gain_db: float = 0.0
-	var idle_for: float = 0.0
+	var key: int = -1        ## band index, +1000 for off-load; -1 = free
+	var rpm: float = 1000.0  ## recorded rpm of the band
+	var fade: float = 0.0
+	var ending: bool = false
+	var left: float = 0.0    ## s until it is swapped for a fresh stretch of the same band
+
 
 static var _map: Dictionary = {}
-static var _map_loaded: bool = false
-static var _streams: Dictionary = {}  # path -> looped AudioStream, shared by all bikes
+static var _streams: Dictionary = {}
 static var _rivals: Array[EngineAudio] = []
-static var _warned_layers: Dictionary = {}
 static var _rank_frame: int = -1
+static var _warned: Dictionary = {}
 
 var bike: Node
 var engine_type: String = "twin"
 var detailed: bool = true
 var volume_db: float = 0.0
-var pitch_trim: float = 1.0
 ## Optional overrides: set to 0..1 to force, leave at -1 to derive from the bike.
 var skid_override: float = -1.0
 var offroad_override: float = -1.0
-var rpm: float = 1000.0
+var rpm: float = 1000.0        ## what the engine is doing now
+var engine_load: float = 0.0   ## 0 overrun .. 1 full pull
 
-var _rpm_idle: float = 1000.0
-var _rpm_max: float = 9000.0
-var _loops: Array[Loop] = []
-var _single: int = 0
-var _layers: Dictionary = {}  # name -> AudioStreamPlayer
+var _rpm_idle: float = 1300.0
+var _rpm_max: float = 7000.0
+var _trim: float = 1.0
+var _gain_db: float = 0.0
+var _eq_base: Array = []
+var _on: Array = []            # [{stream, rpm}], rising rpm
+var _off: Array = []
+var _voices: Array[Voice] = []
+var _fx: Array[AudioStreamPlayer] = []
+var _clicks: Array[AudioStream] = []
+var _pops: Array[AudioStream] = []
+var _last_click: int = -1
+var _layers: Dictionary = {}
 var _layer_level: Dictionary = {}
 var _layer_trim: Dictionary = {}
 var _dop: SfxScript.Doppler = SfxScript.Doppler.new()
-var _load: float = 0.0
 var _level: float = 0.0
-var _shift: float = 0.0
+var _cut: float = 0.0
+var _blip: float = 0.0
+var _since_shift: float = 9.0
+var _raw_prev: float = 0.0
+var _wander: float = 0.0
 var _rank: int = MAX_RIVALS
 var _distance: float = 0.0
 var _prev_s: float = NAN
 var _manual: bool = false
 var _in: Dictionary = {}
 var _lpf: AudioEffectLowPassFilter
+var _eq: AudioEffectEQ10
 
 
 func setup(for_bike: Node, type: String = "", is_detailed: bool = true) -> void:
 	bike = for_bike
 	detailed = is_detailed
-	var stats: Variant = bike.get("stats") if bike != null else null
-	if type != "":
-		engine_type = type
-	elif stats is Dictionary:
-		engine_type = str((stats as Dictionary).get("engine", "twin"))
+	var stats: Dictionary = {}
+	if bike != null and bike.get("stats") is Dictionary:
+		stats = bike.get("stats")
+	engine_type = type if type != "" else str(stats.get("engine", "twin"))
 	if bike != null and bike.has_signal("gear_changed") and not bike.is_connected("gear_changed", _on_gear_changed):
 		bike.connect("gear_changed", _on_gear_changed)
-	_build()
+	_build("" if type != "" else str(stats.get("id", "")))
 
 
 ## Feed values by hand. Stops reading the bike until setup() is called again.
@@ -83,15 +101,32 @@ func drive(rpm01: float, throttle: float, speed: float, skid: float = 0.0, offro
 		"level": 1.0, "ground": 1.0}
 
 
-func shift() -> void:
-	_shift = SHIFT_TIME
+## up = true: ignition cut. up = false: throttle blip.
+func shift(up: bool = true) -> void:
+	if _since_shift < SHIFT_GAP:
+		return
+	_since_shift = 0.0
+	if up:
+		_cut = CUT_TIME
+	else:
+		_blip = BLIP_TIME
+	if not detailed:
+		return
+	var rev01: float = _rev01()
+	if not _clicks.is_empty():
+		_last_click = (_last_click + 1 + randi() % maxi(_clicks.size() - 1, 1)) % _clicks.size()
+		_play_fx(0, _clicks[_last_click], -20.0 + 4.0 * rev01, randf_range(0.92, 1.08))
+	if up and rev01 > 0.8 and engine_load > 0.85 and not _pops.is_empty() and randf() < 0.65:
+		_play_fx(1, _pops[randi() % _pops.size()], randf_range(-16.0, -11.0), randf_range(0.9, 1.1))
 
 
-func _on_gear_changed(_gear: int) -> void:
-	shift()
-	var sfx: Node = get_node_or_null("/root/Sfx")
-	if detailed and sfx != null and sfx.call("has_sound", "gear_shift"):
-		sfx.call("play", "gear_shift", Vector3.INF, -8.0)
+var _gear: int = 1
+func _on_gear_changed(gear: int) -> void:
+	var up: bool = gear > _gear
+	var from: int = _gear
+	_gear = gear
+	if gear != from and int(_num("state", 0.0)) == 0 and float(_in.get("speed", 0.0)) > 3.0:
+		shift(up)
 
 
 func _exit_tree() -> void:
@@ -99,112 +134,127 @@ func _exit_tree() -> void:
 
 
 func _enter_tree() -> void:
-	if not detailed and not _loops.is_empty() and not _rivals.has(self):
+	if not detailed and not _on.is_empty() and not _rivals.has(self):
 		_rivals.append(self)
+
+
+func _rev01() -> float:
+	return clampf((rpm - _rpm_idle) / (_rpm_max - _rpm_idle), 0.0, 1.0)
 
 
 # --- building ------------------------------------------------------------------
 
 static func engine_map() -> Dictionary:
-	if not _map_loaded:
-		_map_loaded = true
-		if FileAccess.file_exists(MAP_PATH):
-			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MAP_PATH))
-			if parsed is Dictionary:
-				_map = parsed
-			else:
-				push_warning("EngineAudio: %s is not valid JSON" % MAP_PATH)
+	if _map.is_empty() and FileAccess.file_exists(MAP_PATH):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MAP_PATH))
+		if parsed is Dictionary:
+			_map = parsed
+		else:
+			push_warning("EngineAudio: %s is not valid JSON" % MAP_PATH)
 	return _map
 
 
-func _build() -> void:
+static func _load(path: String) -> AudioStream:
+	if not _streams.has(path):
+		_streams[path] = load(path) as AudioStream if ResourceLoader.exists(path) else null
+		if _streams[path] == null:
+			_warn("missing recording " + path)
+	return _streams[path]
+
+
+static func _warn(text: String) -> void:
+	if not _warned.has(text):
+		_warned[text] = true
+		push_warning("EngineAudio: " + text)
+
+
+func _build(bike_id: String) -> void:
 	for c: Node in get_children():
 		c.queue_free()
-	_loops.clear()
+	_voices.clear()
+	_fx.clear()
 	_layers.clear()
+	_clicks.clear()
+	_pops.clear()
+	_on.clear()
+	_off.clear()
 	_manual = false
 	_in = {"rpm01": 0.0, "throttle": 0.0, "speed": 0.0, "skid": 0.0, "offroad": 0.0, "level": 1.0, "ground": 1.0}
 	_rivals.erase(self)
-	var types: Dictionary = engine_map().get("engines", {})
-	if not types.has(engine_type) and not types.is_empty():
-		push_warning("EngineAudio: no '%s' engine loops; using another recorded engine" % engine_type)
-		engine_type = types.keys()[0]
-	var cfg: Dictionary = types.get(engine_type, {})
-	_rpm_idle = float(cfg.get("rpm_idle", 1000.0))
-	_rpm_max = float(cfg.get("rpm_max", 9000.0))
+	var map: Dictionary = engine_map()
+	var bikes: Dictionary = map.get("bikes", {})
+	var cfg: Dictionary = bikes.get(bike_id, bikes.get("default_" + engine_type, {}))
+	if cfg.is_empty():
+		_warn("no engine set up for '%s'; silent" % engine_type)
+		return
+	_rpm_idle = float(cfg["rpm_idle"])
+	_rpm_max = float(cfg["rpm_max"])
+	_trim = float(cfg.get("trim", 1.0))
+	_gain_db = float(cfg.get("gain_db", 0.0))
+	_eq_base = cfg.get("eq", [])
 	rpm = _rpm_idle
-	for e: Dictionary in cfg.get("loops", []):
-		var s: AudioStream = _looped("res://assets/audio/vehicle/" + str(e["file"]))
-		if s == null:
-			continue
-		var l := Loop.new()
-		l.rpm = float(e["rpm"])
-		l.gain_db = float(e.get("gain_db", 0.0))
-		l.player = _make_player(s)
-		_loops.append(l)
-	_loops.sort_custom(func(a: Loop, b: Loop) -> bool: return a.rpm < b.rpm)
-	_single = clampi(int(cfg.get("rival_loop", _loops.size() / 2)), 0, maxi(_loops.size() - 1, 0))
-	if _loops.is_empty():
-		push_warning("EngineAudio: no recorded loops for '%s'; engine is silent" % engine_type)
+	var bank: Dictionary = (map.get("banks", {}) as Dictionary).get(cfg["bank"], {})
+	for side: String in ["on", "off"]:
+		var list: Array = _on if side == "on" else _off
+		for band: Dictionary in bank.get(side, []):
+			var s: AudioStream = _load(BANK_DIR + str(cfg["bank"]) + "/" + str(band["file"]))
+			if s != null:
+				list.append({"stream": s, "rpm": float(band["rpm"])})
 	if detailed:
-		_build_layers()
+		for f: String in map.get("clicks", []):
+			_clicks.append(_load(BANK_DIR + "extra/" + f))
+		for f: String in map.get("pops", []):
+			_pops.append(_load(BANK_DIR + "extra/" + f))
+		for i: int in 2:
+			_fx.append(_make_player() as AudioStreamPlayer)
+		_build_layers(map.get("layers", {}))
 		var bus: int = AudioServer.get_bus_index(&"EnginePlayer")
-		if bus >= 0 and AudioServer.get_bus_effect_count(bus) > 0:
-			_lpf = AudioServer.get_bus_effect(bus, 0) as AudioEffectLowPassFilter
+		for i: int in (AudioServer.get_bus_effect_count(bus) if bus >= 0 else 0):
+			var fx: AudioEffect = AudioServer.get_bus_effect(bus, i)
+			if fx is AudioEffectLowPassFilter:
+				_lpf = fx
+			elif fx is AudioEffectEQ10:
+				_eq = fx
 	else:
 		_rivals.append(self)
 
 
-func _make_player(s: AudioStream) -> Node:
+func _make_player() -> Node:
 	if detailed:
 		var p := AudioStreamPlayer.new()
-		p.stream = s
 		p.bus = SfxScript.bus_or_master(&"EnginePlayer")
 		p.volume_db = -80.0
 		add_child(p)
 		return p
 	var p3 := AudioStreamPlayer3D.new()
-	p3.stream = s
 	p3.bus = SfxScript.bus_or_master(&"Engine")
 	p3.volume_db = -80.0
 	p3.unit_size = 6.0
 	p3.max_distance = RIVAL_RANGE
-	p3.attenuation_filter_cutoff_hz = 7000.0
+	p3.attenuation_filter_cutoff_hz = 8000.0
 	add_child(p3)
 	return p3
 
 
-static func _looped(path: String) -> AudioStream:
-	if not _streams.has(path):
-		_streams[path] = SfxScript.as_loop(SfxScript.load_stream(path))
-	return _streams[path]
+func _play_fx(slot: int, s: AudioStream, db: float, pitch: float) -> void:
+	if s == null:
+		return
+	_fx[slot].stream = s
+	_fx[slot].volume_db = db + volume_db + _gain_db
+	_fx[slot].pitch_scale = pitch
+	_fx[slot].play()
 
 
-func _build_layers() -> void:
-	var files: Array[String] = []
-	for folder: String in ["vehicle", "ambience"]:
-		files.append_array(SfxScript.list_audio(SfxScript.ROOT + folder))
-	var custom: Dictionary = engine_map().get("layers", {})
+func _build_layers(custom: Dictionary) -> void:
 	for layer: String in LAYER_IDS:
-		var path: String = ""
 		var entry: Dictionary = custom.get(layer, {})
-		if entry.has("file"):
-			path = SfxScript.ROOT + str(entry["file"])
-		else:
-			for id: String in LAYER_IDS[layer]:
-				for f: String in files:
-					if path == "" and SfxScript.group_of(f) == id:
-						path = f
-		if path == "":
-			if not _warned_layers.has(layer):
-				_warned_layers[layer] = true
-				push_warning("EngineAudio: no recording for the '%s' layer; staying silent" % layer)
-			continue
-		var s: AudioStream = _looped(path)
-		if s == null:
+		var path: String = SfxScript.ROOT + str(entry.get("file", "vehicle/%s.ogg" % LAYER_IDS[layer][0]))
+		if not _streams.has(path):
+			_streams[path] = SfxScript.as_loop(SfxScript.load_stream(path))
+		if _streams[path] == null:
 			continue
 		var p := AudioStreamPlayer.new()
-		p.stream = s
+		p.stream = _streams[path]
 		p.bus = SfxScript.bus_or_master(&"SFX")
 		p.volume_db = -80.0
 		add_child(p)
@@ -216,74 +266,173 @@ func _build_layers() -> void:
 # --- running -------------------------------------------------------------------
 
 func _process(dt: float) -> void:
-	if _in.is_empty():
+	if _in.is_empty() or dt <= 0.0:
 		return
 	if not _manual:
 		_read_bike()
 	if not detailed:
 		_rank_rivals()
-	var shifting: float = clampf(_shift / SHIFT_TIME, 0.0, 1.0)
-	_shift = maxf(_shift - dt, 0.0)
-	var goal: float = lerpf(_rpm_idle, _rpm_max, clampf(float(_in["rpm01"]), 0.0, 1.05))
-	rpm = lerpf(rpm, goal, 1.0 - exp(-dt / RPM_SMOOTH))
-	_load = lerpf(_load, clampf(float(_in["throttle"]), 0.0, 1.0), 1.0 - exp(-dt / 0.07))
+	_crank(dt)
 	_level = move_toward(_level, float(_in["level"]), dt * 3.0)
-	var rev01: float = clampf((rpm - _rpm_idle) / (_rpm_max - _rpm_idle), 0.0, 1.0)
-	# Closed throttle is quieter and duller; a shift cuts drive for a moment.
-	var db: float = volume_db + lerpf(-6.0, 0.0, _load) + lerpf(-4.0, 0.0, rev01) - 8.0 * sin(shifting * PI)
-	var pitch: float = pitch_trim
+	_mix(dt)
 	if detailed:
-		if _lpf != null:
-			_lpf.cutoff_hz = lerpf(lerpf(2500.0, 5000.0, rev01), 16000.0, _load * (1.0 - 0.6 * shifting))
+		_tone(dt)
 		_mix_layers(dt)
-	else:
+
+
+## The bike's rev signal turned into a crankshaft: inertia, ignition cuts, blips, wheelspin.
+func _crank(dt: float) -> void:
+	_since_shift += dt
+	_cut = maxf(_cut - dt, 0.0)
+	_blip = maxf(_blip - dt, 0.0)
+	var raw: float = clampf(float(_in["rpm01"]), 0.0, 1.05)
+	var lead: float = clampf((raw - _raw_prev) / dt * SIGNAL_LAG, -0.25, 0.25)
+	_raw_prev = raw
+	var thr: float = clampf(float(_in["throttle"]), 0.0, 1.0)
+	var aim: float = clampf(raw + lead, 0.0, 1.05)
+	aim += 0.07 * clampf(float(_in["skid"]), 0.0, 1.0) * thr  # the rear tyre lets go
+	if _blip > 0.0:
+		aim += 0.05
+	_wander = lerpf(_wander, randf_range(-1.0, 1.0), 1.0 - exp(-dt / 0.12))
+	var goal: float = lerpf(_rpm_idle, _rpm_max, aim) * (1.0 + 0.006 * _wander)
+	var tau: float = TAU_CUT if _cut > 0.0 else (TAU_UP if goal > rpm else lerpf(TAU_DOWN, 0.05, thr))
+	rpm = lerpf(rpm, goal, 1.0 - exp(-dt / tau))
+	var pull: float = pow(thr, 0.6)
+	if _cut > 0.0:
+		pull = 0.0
+	elif _blip > 0.04:
+		pull = maxf(pull, 0.9)
+	var load_tau: float = 0.010 if _cut > 0.0 else (0.030 if pull > engine_load else 0.060)
+	engine_load = lerpf(engine_load, pull, 1.0 - exp(-dt / load_tau))
+
+
+func _mix(dt: float) -> void:
+	if _on.is_empty():
+		return
+	var db: float = volume_db + _gain_db
+	if _cut > 0.0:
+		db -= 7.0  # nothing is firing: only the overrun is left
+	var pitch: float = _trim
+	var want: Dictionary = {}  # key -> gain
+	if detailed or _rank < FULL_RIVALS:
+		var amount: float = clampf(engine_load, 0.0, 1.0)
+		if not detailed:
+			amount = 1.0 if amount > 0.45 else 0.0
+		_want_side(want, _on, 0, sin(amount * PI * 0.5))
+		_want_side(want, _off, 1000, cos(amount * PI * 0.5))
+	elif _rank < MAX_RIVALS:
+		var best: int = 0
+		for i: int in _on.size():
+			if absf(log(rpm / float(_on[i]["rpm"]))) < absf(log(rpm / float(_on[best]["rpm"]))):
+				best = i
+		want[best] = 1.0
+	if _level < 0.002:
+		want.clear()
+	if not detailed:
 		db -= 2.0
 		pitch *= _dop.update(self, dt)
-	var gains: PackedFloat32Array = blend_gains(rpm)
-	if not detailed and _rank >= FULL_RIVALS:
-		gains.fill(0.0)
-		if _rank < MAX_RIVALS and not _loops.is_empty():
-			gains[_single] = 1.0
-	for i: int in _loops.size():
-		_apply(_loops[i], gains[i], db, clampf(rpm / _loops[i].rpm, 0.35, 2.5) * pitch, dt)
+	AudioServer.lock()  # all voices change speed in the same mix, so they stay in step
+	var lead: Voice = null
+	for v: Voice in _voices:
+		if v.key >= 0 and (lead == null or v.fade > lead.fade):
+			lead = v
+	var phase: float = randf()
+	if lead != null:
+		phase = fposmod(float(lead.player.call("get_playback_position")) * lead.rpm / 120.0, 1.0)
+	var alive: Dictionary = {}
+	for v: Voice in _voices:
+		if v.key < 0:
+			continue
+		v.left -= dt
+		if not v.ending and (not want.has(v.key) or v.left <= 0.0):
+			v.ending = true
+		if not v.ending:
+			alive[v.key] = true
+	for key: int in want:
+		if not alive.has(key) and float(want[key]) > 0.03:
+			_start_voice(key, phase, pitch)
+	for v: Voice in _voices:
+		if v.key < 0:
+			continue
+		v.fade = move_toward(v.fade, 0.0 if v.ending else 1.0, dt / FADE)
+		if v.ending and v.fade <= 0.0:
+			v.player.set("volume_db", -80.0)
+			v.player.call("stop")
+			v.key = -1
+			continue
+		var gain: float = float(want.get(v.key, 0.0)) if want.has(v.key) else 0.0
+		if v.ending and not want.has(v.key):
+			gain = 0.05
+		gain *= sin(v.fade * PI * 0.5) * _level
+		v.player.set("volume_db", db + linear_to_db(maxf(gain, 0.0001)))
+		v.player.set("pitch_scale", clampf(rpm / v.rpm * pitch, 0.4, 2.5))
+	AudioServer.unlock()
 
 
-## Equal-power gain per loop; at most two are non-zero.
-func blend_gains(at_rpm: float) -> PackedFloat32Array:
-	var g := PackedFloat32Array()
-	g.resize(_loops.size())
-	if _loops.is_empty():
-		return g
-	if at_rpm <= _loops[0].rpm:
-		g[0] = 1.0
-		return g
-	for i: int in _loops.size() - 1:
-		var a: float = _loops[i].rpm
-		var b: float = _loops[i + 1].rpm
-		if at_rpm <= b:
-			var t: float = log(at_rpm / a) / log(b / a)
-			t = clampf((t - 0.5) / BLEND_WIDTH + 0.5, 0.0, 1.0)
-			g[i] = cos(t * PI * 0.5)
-			g[i + 1] = sin(t * PI * 0.5)
-			return g
-	g[_loops.size() - 1] = 1.0
-	return g
-
-
-## Volume changes are ramped by the mixer. A loop is stopped only after it has been silent for a while.
-func _apply(l: Loop, gain: float, db: float, pitch: float, dt: float) -> void:
-	var amount: float = gain * _level
-	if amount < 0.002:
-		l.player.set("volume_db", -80.0)
-		l.idle_for += dt
-		if l.idle_for > 0.5 and l.player.get("playing"):
-			l.player.call("stop")
+## The two bands either side of the current rpm, equal power.
+func _want_side(want: Dictionary, bands: Array, base: int, gain: float) -> void:
+	if gain < 0.02 or bands.is_empty():
 		return
-	l.idle_for = 0.0
-	l.player.set("volume_db", db + l.gain_db + linear_to_db(amount))
-	l.player.set("pitch_scale", clampf(pitch, 0.1, 4.0))
-	if not l.player.get("playing"):
-		l.player.call("play", randf() * (l.player.get("stream") as AudioStream).get_length() * 0.9)
+	var n: int = bands.size()
+	var i: int = 0
+	while i < n - 1 and rpm > float(bands[i + 1]["rpm"]):
+		i += 1
+	if i == n - 1 or rpm <= float(bands[0]["rpm"]):
+		want[base + (i if i == n - 1 else 0)] = gain
+		return
+	var a: float = float(bands[i]["rpm"])
+	var t: float = clampf(log(rpm / a) / log(float(bands[i + 1]["rpm"]) / a), 0.0, 1.0)
+	t = smoothstep(0.12, 0.88, t)
+	if t < 0.999:
+		want[base + i] = gain * cos(t * PI * 0.5)
+	if t > 0.001:
+		want[base + i + 1] = gain * sin(t * PI * 0.5)
+
+
+## Starts a band at the crank angle the others are at, on a random engine cycle.
+func _start_voice(key: int, phase: float, pitch: float) -> void:
+	var v: Voice = null
+	for u: Voice in _voices:
+		if u.key < 0:
+			v = u
+			break
+	if v == null:
+		if _voices.size() >= (12 if detailed else 5):
+			return
+		v = Voice.new()
+		v.player = _make_player()
+		_voices.append(v)
+	var band: Dictionary = _off[key - 1000] if key >= 1000 else _on[key]
+	var s: AudioStream = band["stream"]
+	v.key = key
+	v.rpm = float(band["rpm"])
+	v.fade = 0.0
+	v.ending = false
+	v.left = randf_range(1.6, 3.2)
+	var cycles: int = maxi(int(s.get_length() * v.rpm / 120.0) - 1, 1)
+	v.player.set("stream", s)
+	v.player.set("volume_db", -80.0)
+	v.player.set("pitch_scale", clampf(rpm / v.rpm * pitch, 0.4, 2.5))
+	v.player.call("play", (float(randi() % cycles) + phase) * 120.0 / v.rpm)
+
+
+## Exhaust and airbox: each bike's own balance, with more intake bark when it pulls.
+## The equaliser applies new gains in one step, so they glide: a jump of 1 dB or more is heard as a tick.
+var _tone_load: float = 0.0
+var _tone_rev: float = 0.0
+func _tone(dt: float) -> void:
+	_tone_load = move_toward(_tone_load, engine_load, dt * 2.5)
+	_tone_rev = move_toward(_tone_rev, _rev01(), dt * 2.5)
+	if _lpf != null:
+		_lpf.cutoff_hz = lerpf(lerpf(5500.0, 9000.0, _tone_rev), 18000.0, _tone_load)
+	if _eq != null:
+		for b: int in 10:
+			var g: float = float(_eq_base[b]) if b < _eq_base.size() else 0.0
+			if b == 4 or b == 5:  # 500 Hz and 1 kHz: induction
+				g += 3.5 * _tone_load * _tone_rev
+			elif b == 1 or b == 2:  # 62 and 125 Hz: exhaust weight low down
+				g += 2.0 * _tone_load * (1.0 - _tone_rev)
+			_eq.set_band_gain_db(b, g)
 
 
 func _mix_layers(dt: float) -> void:
@@ -293,7 +442,6 @@ func _mix_layers(dt: float) -> void:
 	var off: float = clampf(float(_in["offroad"]), 0.0, 1.0)
 	_layer("wind", v01 * v01, 0.8 + 0.5 * v01, dt, 0.25)
 	_layer("buffet", v01 * v01 * v01, 0.9 + 0.2 * v01, dt, 0.3)
-	_layer("road", (1.0 - off) * rolling * (0.15 + 0.5 * v01), 0.75 + 0.5 * v01, dt, 0.12)
 	_layer("offroad", off * rolling * (0.4 + 0.6 * v01), 0.8 + 0.4 * v01, dt, 0.08)
 	_layer("skid", clampf(float(_in["skid"]), 0.0, 1.0) * rolling * (1.0 - 0.7 * off), 0.92 + 0.16 * v01, dt, 0.05)
 

@@ -16,9 +16,9 @@ signal wrecked
 
 enum State { RIDING, AIRBORNE, CRASHED, ON_FOOT, REMOUNTING, BUSTED, FINISHED }
 
-const AIR_GRAVITY := 22.0
-const LAUNCH_G := 9.0          ## crest acceleration (m/s^2) at which the tyres leave the road
-const MAX_AIR := 0.65          ## after this long the bike is pulled down harder
+const AIR_GRAVITY := 9.81      ## real gravity: the roads are full size, so anything stronger looks like a toy
+const MAX_CLIMB := 0.5         ## m/s; when climbing faster the rider soaks up the ramp until nearer the top
+const DROOP := 0.10            ## metres the suspension and the rider's legs follow a falling road
 const MAX_SINK := 15.0         ## m/s toward the road, keeps landings on steep hills fair
 const GEAR_TOP: Array[float] = [0.24, 0.38, 0.53, 0.69, 0.85, 1.04]
 const GEAR_PULL: Array[float] = [1.12, 1.02, 0.86, 0.71, 0.58, 0.47]
@@ -113,7 +113,8 @@ var auto_remount := true       ## AI rider runs to the bike by itself; PlayerBik
 var visual: BikeVisual
 var make_visual := true
 
-var _vy := 0.0                 # vertical world velocity while airborne
+var _vy := 0.0                 # vertical world velocity
+var _gap := 0.0                # how far the road has dropped away, before the tyres lift
 var _shift := 0.0
 var _shove := 0.0              # sideways speed left over from hits, fades slowly
 var _wobble_phase := 0.0
@@ -351,15 +352,19 @@ func _suspend(dt: float, thr: float, brk: float, str_in: float) -> void:
 	load_front = 0.0 if flying else clampf(0.5 - accel_g * 0.03, 0.08, 0.95)
 	var bump := (sin(s * 1.7) + sin(s * 0.53 + 1.0)) * 0.0016 * v01
 	bump += sin(s * 2.9) * 0.013 * off_road * clampf(speed / 10.0, 0.0, 1.0)
-	var fork_to := -0.05 if flying else (load_front - 0.5) * 0.14 + absf(lean) * 0.012 + bump
-	var shock_to := -0.05 if flying else (0.5 - load_front) * 0.10 + absf(lean) * 0.012 + sin((s - 1.41) * 1.7) * 0.0016 * v01
+	var reach := minf(_gap * 0.6, 0.05)
+	var fork_to := -0.05 if flying else -reach + (load_front - 0.5) * 0.14 + absf(lean) * 0.012 + bump
+	var shock_to := -0.05 if flying else -reach + (0.5 - load_front) * 0.10 + absf(lean) * 0.012 + sin((s - 1.41) * 1.7) * 0.0016 * v01
 	_fork_v += ((fork_to - fork) * 300.0 - _fork_v * 21.0) * dt
 	_shock_v += ((shock_to - shock) * 260.0 - _shock_v * 20.0) * dt
 	fork = clampf(fork + _fork_v * dt, -0.05, 0.10)
 	shock = clampf(shock + _shock_v * dt, -0.05, 0.09)
 	var want := 0.0
 	if flying:
-		want = clampf(0.10 + vh * 0.016, -0.09, 0.20)
+		# Points along the flight path, and is brought level with the road, rear tyre first, to land.
+		var path := atan(_vy / maxf(speed, 5.0)) - atan(float(track.grade(s)))
+		var near := 1.0 - smoothstep(0.15, 0.55, h / maxf(-vh, 0.01)) if vh < 0.0 else 0.0
+		want = lerpf(clampf(path + 0.02, -0.10, 0.25), 0.05, near) + thr * 0.02 - brk * 0.03
 	elif gear == 1 and thr > 0.9 and speed > 3.0:
 		want = clampf((accel_g - 6.0) * 0.035, 0.0, 0.16)          # strong bikes lift the front
 	elif brk > 0.9 and speed > 12.0 and off_road < 0.1:
@@ -442,7 +447,7 @@ func _ride(dt: float, thr: float, brk: float, str_in: float) -> void:
 	want = clampf(want, -MAX_LEAN, MAX_LEAN)
 	lean = lerpf(lean, want, 1.0 - exp(-dt / LEAN_TAU))
 
-	_check_launch()
+	_check_launch(dt)
 
 
 func _update_gearbox(dt: float, thr: float) -> void:
@@ -463,24 +468,32 @@ func _update_gearbox(dt: float, thr: float) -> void:
 	rpm01 = lerpf(rpm01, clampf(want, 0.08, 1.0), 1.0 - exp(-14.0 * dt))
 
 
-func _check_launch() -> void:
-	if state != State.RIDING or speed < 14.0:
+## The tyres stay down as long as the road falls away no faster than the bike does. Past that a gap
+## opens; fork, shock and the rider's legs reach after the road first, so ripples never lift the bike.
+func _check_launch(dt: float) -> void:
+	var climb := float(track.grade(s)) * speed
+	if state != State.RIDING or climb > MAX_CLIMB:
+		_gap = 0.0
+		_vy = climb
 		return
-	var g0: float = track.grade(maxf(0.0, s - 1.5))
-	var g1: float = track.grade(s + 1.5)
-	var fall := -(g1 - g0) / 3.0 * speed * speed   # downward acceleration the road asks for
-	if fall < LAUNCH_G:
+	_vy -= AIR_GRAVITY * dt
+	_gap += (_vy - climb) * dt
+	if _gap <= 0.0:
+		_gap = 0.0
+		_vy = climb
 		return
-	vh = clampf(3.6 + (fall - LAUNCH_G) * 0.13, 3.6, 5.6)
-	_vy = float(track.grade(s)) * speed + vh
-	h = 0.01
+	if _gap < DROOP:
+		return
+	_gap = 0.0
+	vh = _vy - climb
+	h = maxf(vh * dt, 0.001)
 	air_time = 0.0
 	_set_state(State.AIRBORNE)
 
 
 func _fly(dt: float, thr: float, str_in: float) -> void:
 	air_time += dt
-	_vy -= AIR_GRAVITY * (1.0 if air_time < MAX_AIR else 3.5) * dt
+	_vy -= AIR_GRAVITY * dt
 	var climb := float(track.grade(s)) * speed
 	_vy = maxf(_vy, climb - MAX_SINK)
 	vh = _vy - climb

@@ -266,6 +266,8 @@ func _pair(a: BikeBase, b: BikeBase, dt: float) -> void:
 
 
 func _on_landed(fall: float, b: BikeBase) -> void:
+	if fall < 1.2:                       # set down so gently that nobody hears or feels it
+		return
 	var twist: float = absf(b.lateral_v) * 1.1 + b.wobble * 4.0
 	(stats["landings"] as Array).append(Vector2(fall, twist))
 	var f: Transform3D = track.sample(b.s)

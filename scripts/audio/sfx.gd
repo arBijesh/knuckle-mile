@@ -68,6 +68,9 @@ const TUNING := {
 	"whoosh": {"db": -2.0, "var": 0.08}, "finish_bell": {"var": 0.0},
 	"ui_move": {"db": -8.0}, "ui_back": {"db": -4.0},
 }
+## The dip starts below the floor of -8 dB, so it holds about 0.12 s and is gone after 0.5 s.
+const DUCK_DB := -10.5
+const DUCK_BACK := 21.0
 const DEFAULT_TUNING := {"db": 0.0, "var": 0.05, "max": 4, "gap": 0.04}
 ## Venue -> ambience recordings played together. Levels are in TUNING.
 const VENUE_AMBIENCE := {
@@ -202,6 +205,7 @@ var _ambience: Array[OverlapLoop] = []
 var _venue: String = ""
 var _world: Node
 var _clock: float = 0.0
+var _duck: float = 0.0
 
 
 func _ready() -> void:
@@ -231,6 +235,7 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	_clock += dt
+	_tick_duck(dt)
 	_check_traffic()
 	if not _warm.is_empty():  # one file a frame, so the first punch does not hitch
 		var path: String = _warm.pop_back()
@@ -291,6 +296,41 @@ func play(id: String, pos: Vector3 = Vector3.INF, volume_db: float = 0.0, pitch:
 	if WITH.has(id) and volume_db >= float(WITH[id]["min_db"]):
 		play(WITH[id]["id"], pos, volume_db + float(WITH[id]["db"]))
 	return v.player
+
+
+
+## A blow that lands. mine: the player gave or took it.
+func blow(kind: String, pos: Vector3, mine: bool) -> void:
+	var at: Vector3 = Vector3.INF if mine else pos   # his own blows stay with him, not on the road behind
+	var up: float = 5.0 if mine else 2.0
+	var id: String = {"pipe": "metal_hit", "chain": "chain"}.get(kind, kind)
+	play(id, at, up)
+	if kind == "kick":
+		play("body_fall", at, up + 3.0, 1.25)        # the boot in the ribs
+		play("punch", at, up - 2.0, 0.75)            # slap of leather
+	else:
+		play("body_fall", at, up, 1.45)
+	if mine:
+		_duck = DUCK_DB
+
+
+## Own engine dips for a moment so the blow is heard.
+func _tick_duck(dt: float) -> void:
+	if _duck >= 0.0:
+		return
+	_duck = minf(0.0, _duck + dt * DUCK_BACK)
+	var bus: int = AudioServer.get_bus_index(&"EnginePlayer")
+	if bus >= 0:
+		AudioServer.set_bus_volume_db(bus, maxf(_duck, -8.0))
+
+
+## Tyres and suspension coming down. strength 0..1.
+func land(pos: Vector3, strength: float) -> void:
+	var db: float = linear_to_db(clampf(strength, 0.15, 1.0))
+	play("body_fall", pos, db + 2.0, 0.7)            # weight on the springs
+	if strength > 0.35:
+		play("skid", pos, db - 12.0, 1.2)            # tyres chirp
+
 
 
 ## Air rush of something passing close. closing_speed is the speed difference in m/s.

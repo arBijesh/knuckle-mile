@@ -4,6 +4,7 @@ extends CanvasLayer
 ## game through the signals below. It never pauses the tree or changes scene itself.
 
 signal start_race(venue_id: String, tier: int)
+signal start_roam(venue_id: String)     ## free roam on one road
 signal restart                 ## from pause or results: run the same venue and tier again
 signal pause_requested         ## Esc or Start during a race: pause the tree, then call show_pause()
 signal resume                  ## unpause; the HUD is already showing again
@@ -66,6 +67,17 @@ func show_venues(tier: int = 0) -> void:
 	var s := VenueScreen.new()
 	s.tier = tier if tier > 0 else Save.tier
 	_open(s, "venues")
+
+
+func show_roads() -> void:
+	_drop_hud()
+	var s := VenueScreen.new()
+	s.roam = true
+	_open(s, "roads")
+
+
+func roaming() -> bool:
+	return is_instance_valid(hud) and hud.race != null and is_instance_valid(hud.race) and bool(hud.race.get("roaming"))
 
 
 func show_garage() -> void:

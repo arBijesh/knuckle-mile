@@ -6,6 +6,8 @@ signal finished(result: Dictionary)   ## {place, time, prize, busted, wrecked, b
 
 const COUNTDOWN := 3.0
 const RIVALS := 7
+const ROAM_START := 70.0        ## just past the start gantry
+const ROAM_TURN := 250.0        ## metres before the end of the course where a lap ends
 
 var bikes: Array[BikeBase] = []
 var player: BikeBase
@@ -23,6 +25,7 @@ var combat: Combat
 var crashes: CrashSystem
 var police: Police
 var hud: RaceHud
+var roaming := false                 ## free roam: no countdown, places, finish or result. Set before setup()
 var autopilot := false               ## a rival brain rides the player's bike, for tests
 
 var _times: Dictionary = {}
@@ -34,12 +37,16 @@ var _result: Dictionary = {}
 var _beep := 4
 var _stop_until := 0
 var _sirens: Dictionary = {}
+var _fade: ColorRect
+var _fade_to := 0.0
+var _after_fade := ""                ## "lap" or "ride": what happens once the picture is black
+var _wait := -1.0                    ## seconds until a busted or wrecked rider gets a fresh bike
 
 
 func setup(p_venue: String, p_tier: int, race_number: int) -> void:
 	venue_id = p_venue
 	tier = p_tier
-	var first := race_number == 1
+	var first := race_number == 1 and not roaming
 	var seed_value := randi()
 	track = RoadTrack.new()
 	add_child(track)
@@ -52,6 +59,10 @@ func setup(p_venue: String, p_tier: int, race_number: int) -> void:
 	for n: Node in [traffic, combat, crashes, police]:
 		add_child(n)
 	_line_up(seed_value, first)
+	if roaming:
+		phase = "racing"
+		countdown = 0.0
+		_open_road()
 	traffic.night = Graphics.is_night(track.venue)
 	traffic.wetness = Graphics.wetness_for(track.venue)
 	traffic.setup(track, bikes, tier, seed_value, 3.0 if first else -1.0)
@@ -80,6 +91,9 @@ func setup(p_venue: String, p_tier: int, race_number: int) -> void:
 	camera.follow(player)
 	camera.make_current()
 	_connect_all()
+	if roaming:
+		_make_fade()
+		_spread_riders()
 
 
 func _line_up(seed_value: int, first: bool) -> void:
@@ -101,8 +115,8 @@ func _line_up(seed_value: int, first: bool) -> void:
 		if b is Rival:
 			var r := b as Rival
 			r.set("difficulty", Save.settings["difficulty"])
-			r.setup_ai(profile, tier, Save.grudge(profile["name"]), seed_value + i)
-			r.use_help = not mine
+			r.setup_ai(profile, tier, 0.0 if roaming else Save.grudge(profile["name"]), seed_value + i)
+			r.use_help = not mine and not roaming
 			r.pace_scale = 0.96 if first and not mine else 1.0
 		b.place()
 		VehicleFlag.attach(b, "bike")
@@ -113,7 +127,7 @@ func _line_up(seed_value: int, first: bool) -> void:
 		bikes.append(b)
 	if player is PlayerBike:
 		(player as PlayerBike).combat = combat
-		(player as PlayerBike).input_enabled = false
+		(player as PlayerBike).input_enabled = roaming
 
 
 func _connect_all() -> void:
@@ -143,8 +157,16 @@ func _connect_all() -> void:
 		Sfx.play("truck_horn" if v != null and v.mass_kg > 6000.0 else "car_horn", pos))
 	traffic.braking_hard.connect(func(_v: Variant, pos: Vector3) -> void: Sfx.play("skid", pos, -6.0))
 	police.siren.connect(_on_siren)
-	police.busted.connect(func(_p: BikeBase) -> void: _end(true, false))
-	player.wrecked.connect(func() -> void: _end(false, true))
+	police.busted.connect(func(_p: BikeBase) -> void:
+		if roaming:
+			_fresh_bike_soon("Busted. They let you off with a warning")
+		else:
+			_end(true, false))
+	player.wrecked.connect(func() -> void:
+		if roaming:
+			_fresh_bike_soon("Bike wrecked. A repaired one is on its way")
+		else:
+			_end(false, true))
 	for b in bikes:
 		b.crashed.connect(_on_crashed.bind(b))
 		if b is Rival and b != player:
@@ -171,6 +193,8 @@ func _physics_process(dt: float) -> void:
 				time += dt
 			_clock += dt
 			_tick_race(dt)
+			if roaming:
+				_tick_roam(dt)
 			if _end_in >= 0.0:
 				_end_in -= dt
 				if _end_in < 0.0:
@@ -186,7 +210,7 @@ func _tick_race(dt: float) -> void:
 		elif b.is_riding():
 			b.set_slipstream(Rival.wake_of(b, bikes))
 		b.step(dt)
-		if b.s >= track.length and b.is_riding() and not _times.has(b):
+		if not roaming and b.s >= track.length and b.is_riding() and not _times.has(b):
 			_times[b] = _clock
 			_ranks[b] = _ranks.size()
 			b.set("finish_time", _clock)
@@ -250,6 +274,8 @@ func _end(was_busted: bool, was_wrecked: bool) -> void:
 
 
 func _on_impact(kind: String, pos: Vector3, normal: Vector3, strength: float) -> void:
+	if kind == "hit":                    # drawn and heard in _on_hit_landed, which knows who was hit
+		return
 	Fx.spawn(StringName(kind), pos, normal, strength)
 	if kind == "crash":
 		Sfx.play("crash", pos, linear_to_db(clampf(strength, 0.3, 1.0)))
@@ -260,12 +286,16 @@ func _on_impact(kind: String, pos: Vector3, normal: Vector3, strength: float) ->
 	elif kind == "bump":
 		Sfx.play("metal_hit", pos, linear_to_db(clampf(strength, 0.1, 1.0)) - 6.0, 0.8)
 	elif kind == "landing":
-		Sfx.play("kick", pos, linear_to_db(clampf(strength, 0.15, 1.0)) - 3.0, 0.6)
+		Sfx.land(pos, strength)
 
 
 func _on_hit_landed(a: BikeBase, victim: BikeBase, kind: String, pos: Vector3) -> void:
 	_last_hit = [a, victim]
-	Sfx.play({"pipe": "metal_hit", "chain": "chain"}.get(kind, kind), pos)
+	var mine := a == player or victim == player
+	Sfx.blow(kind, pos, mine)
+	# Carried along at road speed, or it would be left behind before anyone could see it.
+	var along := -track.sample(victim.s).basis.z * victim.speed
+	Fx.spawn(&"blow", pos, (victim.global_position - a.global_position).normalized(), 1.0 if mine else 0.5, along)
 	if randf() < 0.6:
 		Sfx.grunt(victim)
 
@@ -308,3 +338,122 @@ func _exit_tree() -> void:
 func _say(text: String, seconds := 2.5) -> void:
 	if is_instance_valid(hud):
 		hud.message(text, seconds)
+
+
+# --- Free roam ---------------------------------------------------------------------------------
+
+## No finish line or finish sign on the road.
+func _open_road() -> void:
+	player.s = ROAM_START
+	player.place()
+	for l: Label3D in track.find_children("*", "Label3D", true, false):
+		if l.text == "FINISH" and l.get_parent() is MeshInstance3D:
+			(l.get_parent() as MeshInstance3D).visible = false
+	var road: Variant = track.get("_road_mat")
+	if road is ShaderMaterial:
+		(road as ShaderMaterial).set_shader_parameter("finish_s", -100000.0)
+
+
+func _make_fade() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 5                  # over the road, under the display
+	_fade = ColorRect.new()
+	_fade.color = Color(0.0, 0.0, 0.0, 0.0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_fade)
+	add_child(layer)
+
+
+func _fresh_bike_soon(text: String) -> void:
+	if _wait < 0.0 and _after_fade == "":
+		_wait = 3.0
+		_say(text, 3.5)
+
+
+func _tick_roam(dt: float) -> void:
+	if _wait >= 0.0:
+		_wait -= dt
+		if _wait < 0.0:
+			_after_fade = "ride"
+	elif _after_fade == "" and player.s >= track.length - ROAM_TURN and player.is_riding():
+		_after_fade = "lap"
+	_fade_to = 1.0 if _after_fade != "" else 0.0
+	_fade.color.a = move_toward(_fade.color.a, _fade_to, dt / 0.4)
+	if _after_fade != "" and _fade.color.a >= 1.0:
+		var lap := _after_fade == "lap"
+		_after_fade = ""
+		_reset_road(lap)
+	for b in bikes:
+		if b != player:
+			_keep_company(b)
+
+
+## Behind a black picture: player, riders, traffic, police and camera all start clean together.
+func _reset_road(lap: bool) -> void:
+	var v := player.speed if lap else 12.0
+	var at := ROAM_START if lap or player.s > track.length - ROAM_TURN - 200.0 else player.s
+	var bike_left := player.bike_health if lap else 100.0
+	var health_left := player.health if lap else 100.0
+	_put(player, at, clampf(player.x, 1.0, 4.5) if lap else 2.5, v)
+	player.bike_health = bike_left
+	player.health = health_left
+	player.invuln = 2.5
+	police.start_over()
+	traffic.spread_around(at)
+	if lap:
+		while not combat.pickups.is_empty():
+			combat._remove_pickup(0)
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		combat.scatter_pickups(track.length, rng)
+		_say("A new lap of the same road", 3.0)
+	_spread_riders()
+	for i in bikes.size():
+		Fx.skid_end(i)
+	camera.snap()
+
+
+## Puts a bike upright on the road, repaired, whatever state it was in.
+func _put(b: BikeBase, s: float, x: float, speed: float) -> void:
+	combat._end_swing(b)
+	b.s = s
+	b.x = x
+	b.speed = speed
+	b.health = 100.0
+	b.bike_health = 100.0
+	b.invuln = 1.5
+	for key: String in ["h", "vh", "lateral_v", "lean", "wobble", "slip", "pitch", "bike_spin", "down_time", "_shove", "_vy", "_idle", "_still", "rider_speed", "rider_h"]:
+		b.set(key, 0.0)
+	b.pushing = false
+	b.set("_ended_off", false)
+	b.call("_set_state", BikeBase.State.RIDING)
+	b.place()
+	if b.visual != null:
+		b.visual.set("_fresh", true)
+
+
+func _spread_riders() -> void:
+	var spots: Array[float] = [45.0, 130.0, 260.0, 420.0, 640.0, -90.0, -220.0]
+	for i in RIVALS:
+		var b := bikes[i]
+		var at := clampf(player.s + spots[i], -300.0, track.length + 300.0)
+		_put(b, at, 1.6 if i % 2 == 0 else 4.4, 25.0)
+
+
+## Riders wait up ahead and catch up from behind. One left far off comes back where nobody sees it.
+func _keep_company(b: BikeBase) -> void:
+	var gap := b.s - player.s
+	var r := b as Rival
+	r.pace_scale = 0.55 if gap > 110.0 else (0.95 if gap < -40.0 else 0.8)
+	var gone := b.state == BikeBase.State.FINISHED or b.state == BikeBase.State.BUSTED
+	if gap > -480.0 and gap < 1300.0 and not (gone and absf(gap) > 480.0):
+		return
+	var ahead := gap < 0.0 and player.speed > 15.0
+	var to := player.s + (randf_range(950.0, 1150.0) if ahead else randf_range(-440.0, -340.0))
+	if to < -300.0 or to > track.length + 300.0 or not traffic.between(to - 30.0, to + 40.0).is_empty():
+		return
+	for o in bikes:
+		if o != b and absf(o.s - to) < 60.0:
+			return
+	_put(b, to, 2.5, 25.0)

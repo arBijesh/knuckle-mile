@@ -70,6 +70,10 @@ var _headlight := false
 
 var _spin := 0.0
 var _heave := 0.0
+var _rise := 0.0               # 0 seated .. 1 standing on the pegs
+var _rise_v := 0.0
+var _flew := false
+var _sink := 0.0
 var _lying := 0.0
 var _ride_ready := false            # _pose holds a riding pose
 var _clock := 0.0
@@ -612,7 +616,10 @@ func _animate_bike(dt: float) -> void:
 		Vector3(0, 0.20 * fall, 0))
 	# Pitch turns about whichever tyre is still on the ground, or the middle in the air.
 	var pivot := Vector3(0, 0, 0.0 if bike.h > 0.0 else (AXLE_Z.y if tip > 0.0 else -AXLE_Z.x))
-	_tilt.transform = Transform3D(Basis.IDENTITY, pivot) * Transform3D(Basis(Vector3.RIGHT, tip), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -pivot)
+	if bike.h > 0.0:   # the low tyre never dips into the road, and touches down without a step
+		var low := sin(absf(tip)) * (AXLE_Z.y if tip > 0.0 else AXLE_Z.x)
+		pivot.y = maxf(0.0, low - bike.h)
+	_tilt.transform = Transform3D(Basis.IDENTITY, pivot) * Transform3D(Basis(Vector3.RIGHT, tip), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 0, -pivot.z))
 	_sprung.transform = Transform3D(Basis(Vector3.RIGHT, dive), Vector3(0, _heave, 0))
 
 	var steer_angle := -bike.steer * lerpf(0.42, 0.035, smoothstep(0.0, 0.35, v01))
@@ -784,7 +791,16 @@ func _ride_pose() -> void:
 	var v01 := clampf(bike.speed / top, 0.0, 1.0)
 	var over := clampf(bike.lean / BikeBase.MAX_LEAN, -1.0, 1.0)
 	var tuck := smoothstep(0.35, 0.9, v01) * (1.0 - absf(over) * 0.5) * (1.0 - bike.brake * 0.8)
-	var air := 1.0 if bike.state == BikeBase.State.AIRBORNE else 0.0
+	# He rises on the pegs in the air; his weight carries him down again when the tyres land.
+	var flying := bike.state == BikeBase.State.AIRBORNE
+	if _flew and not flying:
+		_rise_v -= clampf(_sink * 0.12, 0.0, 1.0)
+	_flew = flying
+	_sink = maxf(0.0, -bike.vh)
+	var step := minf(_step_dt, 0.033)
+	_rise_v += (((1.0 if flying else 0.0) - _rise) * 80.0 - _rise_v * 15.0) * step
+	_rise = clampf(_rise + _rise_v * step, -0.4, 1.2)
+	var air := _rise
 	var seat := _anchor_in(space, "Seat", Vector3(0, 0.8, 0.3))
 	w.pelvis = seat + Vector3(over * 0.10, 0.105 + air * 0.10 + maxf(0.0, -_heave) * 0.6, 0.03 * tuck - 0.05 * bike.brake + clampf(bike.accel_g, 0.0, 6.0) * 0.004)
 	var stance: Vector3 = STANCE.get(_model, Vector3(0.66, 1.06, 0.18) if _sport else Vector3(0.16, 0.62, 0.18))
