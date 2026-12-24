@@ -5,6 +5,7 @@ extends Node3D
 
 var _track: RoadTrack = null
 var _cam: Camera3D = null
+var _vp: SubViewport = null
 var _args: Dictionary[String, String] = {}
 
 
@@ -24,14 +25,20 @@ func _run() -> void:
 	_cam.fov = 75.0
 	_cam.far = 4000.0
 	_cam.near = 0.1
-	add_child(_cam)
+	# render off screen, so the window can stay small and nothing depends on it being visible
+	_vp = SubViewport.new()
+	_vp.size = Vector2i(1920, 1080)
+	_vp.own_world_3d = true
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_vp)
+	_vp.add_child(_cam)
 	_cam.make_current()
 	for id: String in ids:
 		if _track != null:
 			_track.queue_free()
 			await get_tree().process_frame
 		_track = RoadTrack.new()
-		add_child(_track)
+		_vp.add_child(_track)
 		_track.build(Venues.get_venue(id), length, int(_args.get("seed", str(Venues.seed_for(id)))))
 		print("%s: built in %d ms, %d nodes, %d crests, %d crossings" % [id, _track.build_ms, _track.scenery.get_child_count(), _track.crests.size(), _track.crossings.size()])
 		_check(id)
@@ -41,6 +48,8 @@ func _run() -> void:
 		if gfx != "" and ResourceLoader.exists("res://scripts/fx/graphics.gd"):
 			load("res://scripts/fx/graphics.gd").call("apply", gfx, _track.world_environment, _track.sun, _track.venue)
 		await _shoot(id)
+		if _args.has("prof"):
+			await _profile(id)
 		if _args.has("fps"):
 			await _ride(id)
 	get_tree().quit()
@@ -62,7 +71,7 @@ func _shoot(id: String) -> void:
 		for f: int in 12:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		var img: Image = get_viewport().get_texture().get_image()
+		var img: Image = _vp.get_texture().get_image()
 		var suffix: String = "" if shots.size() == 1 else "_" + ["a", "b", "c", "d", "e", "f"][i % 6]
 		img.save_png(ProjectSettings.globalize_path("%s/%s_%s%s.png" % [dir, id, tag, suffix]))
 		print("  s=%s draws=%d prims=%d objects=%d" % [shots[i], _info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
@@ -76,7 +85,9 @@ func _info(what: RenderingServer.RenderingInfo) -> int:
 ## Rides the road at 60 m/s with V-Sync off and reports frame times.
 func _ride(id: String) -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	RenderingServer.viewport_set_measure_render_time(_vp.get_viewport_rid(), true)
 	var ms: Array[float] = []
+	var gpu: Array[float] = []
 	var s: float = 0.0
 	var worst_draws: int = 0
 	var last: int = Time.get_ticks_usec()
@@ -91,9 +102,12 @@ func _ride(id: String) -> void:
 		_place(s)
 		worst_draws = maxi(worst_draws, _info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 		ms.append(dt)
+		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(_vp.get_viewport_rid()))
 	ms = ms.slice(20)
 	ms.sort()
-	print("  %s ride: median %.2f ms, 1%% low %.2f ms, worst %.2f ms, max draws %d" % [id, ms[ms.size() / 2], ms[int(ms.size() * 0.99)], ms[-1], worst_draws])
+	gpu = gpu.slice(20)
+	gpu.sort()
+	print("  %s ride: median %.2f ms, 1%% low %.2f ms, worst %.2f ms, max draws %d, graphics median %.2f ms" % [id, ms[ms.size() / 2], ms[int(ms.size() * 0.99)], ms[-1], worst_draws, gpu[gpu.size() / 2]])
 
 
 func _check(id: String) -> void:
@@ -151,3 +165,38 @@ func _check(id: String) -> void:
 	for i: int in 20000:
 		_track.sample(i * 0.2)
 	print("  sample(): %.2f us" % ((Time.get_ticks_usec() - t0) / 20000.0))
+
+## prof=1: graphics time (lower quartile) over the same stretch with one group of things hidden at a time.
+func _profile(id: String) -> void:
+	RenderingServer.viewport_set_measure_render_time(_vp.get_viewport_rid(), true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	for mode: String in ["all", "grass", "road_leaf", "road_scan", "road_foliage", "road_facade", "road_ground", "Sea", "Surface", "no shadows", "all"]:
+		var off: Array[Node3D] = []
+		for c: Node in _track.get_children() + _track.scenery.get_children():
+			var hit: bool = c.name == mode
+			var mi := c as MultiMeshInstance3D
+			if mi != null and mi.multimesh != null and mi.multimesh.mesh != null:
+				var mat := mi.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+				hit = mat != null and mat.shader.resource_path.contains("road_grass" if mode == "grass" else mode)
+			if hit:
+				off.append(c as Node3D)
+		for n: Node3D in off:
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+			n.position.y -= 5000.0
+			n.hide()
+		if mode == "grass":
+			_track.scenery.set_process(false)
+		_track.sun.shadow_enabled = mode != "no shadows"
+		var ms: Array[float] = []
+		for f: int in 230:
+			_place(700.0 + f * 1.7)
+			await get_tree().process_frame
+			if f > 30:
+				ms.append(RenderingServer.viewport_get_measured_render_time_gpu(_vp.get_viewport_rid()))
+		ms.sort()
+		print("  %s without %s: %.2f ms (%d hidden)" % [id, mode, ms[ms.size() / 4], off.size()])
+		for n: Node3D in off:
+			n.show()
+			n.position.y += 5000.0
+		_track.scenery.set_process(true)
+	_track.sun.shadow_enabled = true

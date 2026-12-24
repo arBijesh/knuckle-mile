@@ -22,7 +22,14 @@ void tri_grid(vec2 uv, out vec3 w, out vec2 o1, out vec2 o2, out vec2 o3) {
 	w /= w.x + w.y + w.z;
 }
 vec4 tex3(sampler2D t, vec2 uv, vec2 dx, vec2 dy, vec3 w, vec2 o1, vec2 o2, vec2 o3) {
-	return textureGrad(t, uv + o1, dx, dy) * w.x + textureGrad(t, uv + o2, dx, dy) * w.y + textureGrad(t, uv + o3, dx, dy) * w.z;
+	// most pixels lie clearly inside one cell, so weak neighbours are not worth a fetch
+	vec3 k = max(w - 0.10, 0.0);
+	k /= k.x + k.y + k.z;
+	vec4 c = vec4(0.0);
+	if (k.x > 0.0) c += textureGrad(t, uv + o1, dx, dy) * k.x;
+	if (k.y > 0.0) c += textureGrad(t, uv + o2, dx, dy) * k.y;
+	if (k.z > 0.0) c += textureGrad(t, uv + o3, dx, dy) * k.z;
+	return c;
 }
 vec3 unpack_n(vec4 t) { vec2 n = t.rg * 2.0 - 1.0; return vec3(n, sqrt(max(1.0 - dot(n, n), 0.0))); }
 // keeps the brighter (higher) layer on top where two layers meet

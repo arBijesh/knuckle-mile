@@ -4,7 +4,6 @@ render_mode specular_schlick_ggx;
 #include "res://assets/shaders/road_common.gdshaderinc"
 uniform sampler2D asp : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D asp_n : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D asp_r : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grv : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grv_n : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float half_w = 6.0;
@@ -29,22 +28,32 @@ void fragment() {
 	vec3 nA = texture(noise_tex, p * 0.0065).rgb;
 	vec3 nB = texture(noise_tex, p * vec2(0.035, 0.024) + 0.31).rgb;
 	vec3 nC = texture(noise_tex, p * 0.21).rgb;
-	vec3 nD = texture(noise_tex, p * 1.35).rgb;
 	float streak = texture(noise_tex, vec2(x * 0.21, s * 0.0035)).r;
 
 	vec2 uv = p * 0.30;
-	vec3 w; vec2 o1, o2, o3;
-	tri_grid(uv, w, o1, o2, o3);
 	vec2 dx = dFdx(uv), dy = dFdy(uv);
-	vec4 a = tex3(asp, uv, dx, dy, w, o1, o2, o3);
-	vec3 n = unpack_n(tex3(asp_n, uv, dx, dy, w, o1, o2, o3));
-	float r = tex3(asp_r, uv, dx, dy, w, o1, o2, o3).g;
+	vec2 px = dx / 0.30, py = dy / 0.30;
+	bool close = length(VERTEX) < 40.0; // tiling and fine grain show only near by, so only near by pays for them
+	vec3 nD = vec3(0.45), fine = vec3(0.135);
+	vec4 a; vec3 n; float r;
+	if (close) {
+		vec3 w; vec2 o1, o2, o3;
+		tri_grid(uv, w, o1, o2, o3);
+		a = tex3(asp, uv, dx, dy, w, o1, o2, o3);
+		n = unpack_n(tex3(asp_n, uv, dx, dy, w, o1, o2, o3));
+		r = mix(0.80, 0.62, a.a);
+		nD = textureGrad(noise_tex, p * 1.35, px * 1.35, py * 1.35).rgb;
+		fine = textureGrad(asp, p * 1.37 + 0.2, px * 1.37, py * 1.37).rgb;
+	} else {
+		a = textureGrad(asp, uv, dx, dy);
+		n = unpack_n(textureGrad(asp_n, uv, dx, dy));
+		r = 0.7;
+	}
 	float h = a.a;
-	vec3 fine = texture(asp, p * 1.37 + 0.2).rgb;
 	float fl = dot(fine, vec3(0.333));
 
 	// sun-bleached old asphalt: grey-warm, broad value changes from repairs and traffic
-	vec3 col = mix(vec3(dot(a.rgb, vec3(0.333))), a.rgb, 0.35) * (asphalt / 0.135) * 0.62;
+	vec3 col = mix(vec3(dot(a.rgb, vec3(0.333))), a.rgb, 0.35) * (asphalt / 0.135) * 0.62 * vec3(1.02, 1.0, 0.98);
 	col *= mix(0.62, 1.34, clamp(fl * 3.6 - 0.12, 0.0, 1.0));
 	col *= mix(0.74, 1.24, smoothstep(0.30, 0.70, nA.r)) * mix(0.86, 1.12, nB.g) * mix(0.90, 1.10, nC.b);
 	float rough = clamp(r * 0.35 + 0.62, 0.0, 1.0);
@@ -68,30 +77,34 @@ void fragment() {
 		vec2 e = abs(p - c + (nC.rg - 0.5) * 0.16) - hs;
 		float d = max(e.x, e.y);
 		float ins = 1.0 - smoothstep(-aax, aax, d);
-		vec3 fresh = vec3(0.058, 0.058, 0.060) * mix(0.75, 1.5, clamp(fl * 3.0, 0.0, 1.0)) * mix(0.8, 1.3, hash1(pid + 6.0 + k));
-		col = mix(col, fresh, ins * 0.80);
+		vec3 fresh = vec3(0.062, 0.060, 0.058) * mix(0.75, 1.5, clamp(fl * 3.0, 0.0, 1.0)) * mix(0.8, 1.3, hash1(pid + 6.0 + k));
+		col = mix(col, fresh, ins * 0.55);
 		rough = mix(rough, 0.80, ins * 0.6);
 		is_patch = max(is_patch, ins);
 		float seal = band(d, 0.0, 0.035 + 0.03 * nC.r, aax);
 		col = mix(col, vec3(0.017), seal * 0.85);
-		rough = mix(rough, 0.42, seal);
+		rough = mix(rough, 0.80, seal);
 		n = mix(n, vec3(0.0, 0.0, 1.0), seal * 0.7);
 	}
 	// tar-filled cracks: wandering lengthwise joint lines, short thermal cracks across
 	float wob = (texture(noise_tex, vec2(0.13, s * 0.011)).r - 0.5) * 2.4 + (textureLod(noise_tex, vec2(0.7, s * 0.041), 0.0).g - 0.5) * 0.30;
 	float l1 = band(x + wob, 3.05, 0.020 + 0.022 * nC.g, aax) * smoothstep(0.46, 0.54, streak + (nB.b - 0.5) * 0.4);
 	float l2 = band(x - wob * 0.7, -2.9, 0.018 + 0.02 * nC.r, aax) * smoothstep(0.50, 0.56, nA.b * 0.5 + nB.r * 0.5);
-	float tid = floor(s / 13.0);
-	float ty = s - (tid + 0.15 + 0.7 * hash1(tid + 0.5)) * 13.0 - (texture(noise_tex, vec2(x * 0.045, tid * 0.37)).r - 0.5) * 3.0 - (texture(noise_tex, vec2(x * 0.45, tid * 0.71)).b - 0.5) * 0.4;
+	float tid = floor(s / 13.0), tr = 0.0;
+	if (hash1(tid) > 0.42) {
+	float ty = s - (tid + 0.15 + 0.7 * hash1(tid + 0.5)) * 13.0 - (textureLod(noise_tex, vec2(x * 0.045, tid * 0.37), 0.0).r - 0.5) * 3.0 - (textureLod(noise_tex, vec2(x * 0.45, tid * 0.71), 0.0).b - 0.5) * 0.4;
 	float span = step(hash1(tid + 7.0) * 9.0 - 6.0, x) * step(x, hash1(tid + 9.0) * 9.0 + 0.5);
-	float tr = band(ty, 0.0, 0.015 + 0.02 * nC.b, aas) * step(0.42, hash1(tid)) * span;
+	tr = band(ty, 0.0, 0.015 + 0.02 * nC.b, aas) * span;
+	}
 	float tar = clamp(l1 + l2 + tr, 0.0, 1.0) * wear;
 	col = mix(col, vec3(0.020), tar * 0.88);
-	rough = mix(rough, 0.62, tar);
+	rough = mix(rough, 0.88, tar);
 	n = mix(n, vec3(0.0, 0.0, 1.0), tar * 0.6);
 	// open hairline crazing
-	float cz = smoothstep(0.022, 0.0, abs(texture(noise_tex, p * 0.31).g - 0.5)) * smoothstep(0.55, 0.68, nB.g) * (1.0 - is_patch);
+	if (close && nB.g > 0.55) {
+	float cz = smoothstep(0.022, 0.0, abs(textureGrad(noise_tex, p * 0.31, px * 0.31, py * 0.31).g - 0.5)) * smoothstep(0.55, 0.68, nB.g) * (1.0 - is_patch);
 	col *= 1.0 - cz * 0.55 * wear * (1.0 - smoothstep(0.02, 0.09, aax));
+	}
 
 	// braking rubber
 	float sid = floor(s / 83.0), ss = s - (sid + 0.2) * 83.0, sl = 12.0 + hash1(sid + 2.0) * 26.0;
@@ -121,10 +134,15 @@ void fragment() {
 	float paint = clamp(max(white, yellow) + line + fin, 0.0, 1.0);
 
 	// pavement breaks up into gravel; blown grit along the edge
-	float brk = half_w + 0.28 + (texture(noise_tex, vec2(sign(x) * 0.2, s * 0.045)).r - 0.5) * 0.9 + (texture(noise_tex, vec2(sign(x) * 0.5, s * 0.5)).b - 0.5) * 0.30;
-	vec2 gu = p.yx * 0.55;
-	vec4 g = texture(grv, gu) * 0.5 + texture(grv, gu * 0.61 + 0.37) * 0.5;
-	vec3 gn = unpack_n(texture(grv_n, gu));
+	float brk = half_w + 0.28;
+	if (ax > half_w - 0.8 && town < 0.5)
+		brk += (textureLod(noise_tex, vec2(sign(x) * 0.2, s * 0.045), 0.0).r - 0.5) * 0.9 + (textureGrad(noise_tex, vec2(sign(x) * 0.5, s * 0.5), vec2(0.0, px.y * 0.5), vec2(0.0, py.y * 0.5)).b - 0.5) * 0.30;
+	vec2 gu = p.yx * 0.55, gdx = dx.yx * 1.8333, gdy = dy.yx * 1.8333;
+	vec4 g = vec4(grv_mean, 0.5); vec3 gn = vec3(0.0, 0.0, 1.0);
+	if (ax > half_w - 0.4 && town < 0.5) {
+		g = textureGrad(grv, gu, gdx, gdy) * 0.5 + textureGrad(grv, gu * 0.61 + 0.37, gdx * 0.61, gdy * 0.61) * 0.5;
+		gn = unpack_n(textureGrad(grv_n, gu, gdx, gdy));
+	}
 	float to_g = height_mix(smoothstep(brk - 0.10, brk + 0.10, ax), h, g.a, 3.0);
 	vec3 gcol = mix(vec3(dot(g.rgb / grv_mean, vec3(0.333))), g.rgb / grv_mean, 0.8) * shoulder_col * mix(0.72, 1.18, nB.g);
 	float grit = smoothstep(half_w - 1.1, half_w + 0.2, ax + (nB.r - 0.5) * 1.5) * smoothstep(0.42, 0.66, nD.b * 0.6 + nC.g * 0.55) * (1.0 - to_g) * (1.0 - town);
@@ -152,7 +170,8 @@ void fragment() {
 
 	// rain: everything darkens, and water stands in ruts, gutters and low patches
 	float level = nA.g * 0.45 + nB.b * 0.40 + path * 0.07 + town * band(ax, half_w - 0.2, 0.2, 0.3) * 0.14 - paint * 0.01 + (0.5 - h) * 0.05;
-	float puddle = smoothstep(0.53, 0.56, level + wet * 0.10) * smoothstep(0.12, 0.45, wet) * (1.0 - to_g * (1.0 - town * 0.4));
+	level += (nC.g - 0.5) * 0.07 + (nD.b - 0.5) * 0.035;
+	float puddle = smoothstep(0.555, 0.625, level + wet * 0.08) * smoothstep(0.12, 0.45, wet) * (1.0 - to_g * (1.0 - town * 0.4));
 	float damp = wet * mix(0.65, 1.0, smoothstep(0.35, 0.55, level + wet * 0.1));
 	col *= mix(1.0, 0.50, max(damp, puddle));
 	rough = mix(rough, rough * 0.42, damp);
@@ -161,7 +180,7 @@ void fragment() {
 
 	ALBEDO = clamp(col, vec3(0.0), vec3(0.8));
 	ROUGHNESS = clamp(rough, 0.03, 1.0);
-	SPECULAR = 0.42;
+	SPECULAR = mix(0.24, 0.5, max(damp, puddle));
 	NORMAL_MAP = vec3(n.xy * mix(0.40, 0.62, to_g) * 0.5 + 0.5, 1.0);
 	NORMAL_MAP_DEPTH = 1.0;
 	AO = mix(1.0, smoothstep(0.0, 0.5, h), 0.35);

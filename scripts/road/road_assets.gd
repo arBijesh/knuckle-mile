@@ -13,30 +13,10 @@ const MAP_WORDS: Dictionary[String, Array] = {
 	"rough": ["rough", "_arm", "_orm"],
 }
 
-const IMPOSTOR_PATH := "res://assets/textures/impostors/%s_%d.png"
-
-## Real models for each prop kind: files in assets/models/props whose name starts with one of the words.
-## Files are already at real-world scale. "h" rescales a kind that borrows another kind's model.
-const MODELS: Dictionary[String, Dictionary] = {
-	"conifer": {"words": ["pine_tree"], "h": 0.0},
-	"broadleaf": {"words": ["oak_tree"], "h": 0.0},
-	"palm": {"words": ["fan_palm"], "h": 0.0},
-	"cactus": {"words": ["saguaro"], "h": 0.0},
-	"rock": {"words": ["boulder_"], "h": 0.0},
-	"cliff": {"words": ["cliff_"], "h": 0.0},
-	"fern": {"words": ["fern"], "h": 0.0},
-	"scrub": {"words": ["shrub_04", "rooibos"], "h": 0.0},
-	"juniper": {"words": ["shrub_02"], "h": 2.2},
-	"shack": {"words": ["farmhouse"], "h": 0.0},
-	"beach_house": {"words": ["bungalow", "farmhouse"], "h": 0.0},
-	"warehouse": {"words": ["warehouse"], "h": 0.0},
-	"tank": {"words": ["grain_bin"], "h": 0.0},
-}
-
 static var _files: Dictionary[String, PackedStringArray] = {}
 static var _textures: Dictionary[String, Texture2D] = {}
 static var _means: Dictionary[String, Vector3] = {}
-static var _models: Dictionary[String, Array] = {}
+static var _meshes: Dictionary[String, Mesh] = {}
 static var _generated: Dictionary[String, Texture2D] = {}
 
 
@@ -166,7 +146,7 @@ static func layer(m: ShaderMaterial, id: String, slot: String, mean_slot: String
 
 ## A ready-compressed texture from the shared cache, or null.
 static func cached(id: String) -> Texture2D:
-	var path: String = "res://scripts/slice/cache/t_%s.res" % id
+	var path: String = "res://assets/textures/road/%s.res" % id
 	return ResourceLoader.load(path) as Texture2D if ResourceLoader.exists(path) else null
 
 
@@ -187,7 +167,7 @@ static func shader_material(shader_name: String) -> ShaderMaterial:
 		return m
 	m.shader = sh
 	m.set_shader_parameter("noise_tex", noise_rgb() if shader_name in RGB_NOISE else noise())
-	if shader_name in ["road_rock", "road_prop"]:
+	if shader_name == "road_prop":
 		m.set_shader_parameter("grain_nrm", grain_normal())
 	return m
 
@@ -201,42 +181,47 @@ static func font() -> Font:
 	return ThemeDB.fallback_font
 
 
-## Variants of a prop kind, each [{mesh, xform}] with its base at y = 0 and real height. Empty if none.
-static func models(kind: String) -> Array:
-	if _models.has(kind):
-		return _models[kind]
-	var out: Array = []
-	if MODELS.has(kind):
-		var spec: Dictionary = MODELS[kind]
-		for path: String in _scan(MODEL_ROOT):
-			if not (path.get_extension().to_lower() in ["glb", "gltf"]) or not _matches(path.get_file().to_lower(), spec):
-				continue
-			var scene: PackedScene = ResourceLoader.load(path) as PackedScene
-			if scene != null:
-				var parts: Array = _flatten(scene, float(spec["h"]))
-				if not parts.is_empty():
-					parts[0]["file"] = path.get_file().get_basename()
-					out.append(parts)
-		if out.is_empty():
-			push_warning("RoadAssets: no model for '%s', using the procedural mesh" % kind)
-	_models[kind] = out
-	return out
+## A prepared model from assets/models/road (built by road_cache.gd), or null. Plants and rocks come without materials.
+static func model(id: String) -> Mesh:
+	return _mesh_at("res://assets/models/road/%s.res" % id)
 
 
-static func _matches(file: String, spec: Dictionary) -> bool:
-	for w: String in spec["words"]:
-		if file.begins_with(w):
-			return true
-	return false
+static func _mesh_at(path: String) -> Mesh:
+	if not _meshes.has(path):
+		_meshes[path] = ResourceLoader.load(path) as Mesh if ResourceLoader.exists(path) else null
+	return _meshes[path]
 
 
-## Crossed cards showing a tree baked from two sides, for distances where the real mesh is wasted.
-## size is the square the picture covers in metres. Returns null if the pictures are missing.
-static func impostor(file: String, size: float) -> Mesh:
+## Binds the maps of a scan: colour, normal, roughness.
+static func maps(m: ShaderMaterial, id: String, slots: Array) -> void:
+	for i: int in slots.size():
+		var t: Texture2D = cached(id + ["", "_n", "_r"][i])
+		if t != null:
+			m.set_shader_parameter(slots[i], t)
+
+
+static func scan_material(id: String, tint: Color, keep: float, gain: float, dust: float, sea: float) -> ShaderMaterial:
+	var m: ShaderMaterial = shader_material("road_scan")
+	maps(m, id, ["albedo_tex", "normal_tex", "arm_tex"])
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("keep_colour", keep)
+	m.set_shader_parameter("gain", gain)
+	m.set_shader_parameter("top_dust", dust)
+	m.set_shader_parameter("sea_level", sea)
+	return m
+
+
+## Crossed cards showing a tree baked from two sides, for distances where a real mesh is wasted.
+## size is the square the picture covers in metres.
+static func card(file: String, size: float) -> Mesh:
+	var key: String = "card:" + file
+	if _meshes.has(key):
+		return _meshes[key]
 	var m := ArrayMesh.new()
 	for k: int in 2:
-		var path: String = IMPOSTOR_PATH % [file, k]
+		var path: String = "res://assets/models/road/card_%s_%d.res" % [file, k]
 		if not ResourceLoader.exists(path):
+			_meshes[key] = null
 			return null
 		var axis: Vector3 = Vector3.RIGHT if k == 0 else Vector3.FORWARD
 		var h: float = size * 0.5
@@ -254,61 +239,17 @@ static func impostor(file: String, size: float) -> Mesh:
 		var mat: ShaderMaterial = shader_material("road_foliage")
 		mat.set_shader_parameter("leaf_tex", ResourceLoader.load(path))
 		mat.set_shader_parameter("translucency", 0.25)
+		mat.set_shader_parameter("cutoff", 0.36)
 		st.set_material(mat)
 		st.commit(m)
+	_meshes[key] = m
 	return m
-
-
-## Imported materials: accept the per-instance tint, let light through leaves, keep leaf edges crisp.
-static func _prepare(mesh: Mesh) -> void:
-	for i: int in mesh.get_surface_count():
-		var m: BaseMaterial3D = mesh.surface_get_material(i) as BaseMaterial3D
-		if m == null:
-			continue
-		m.vertex_color_use_as_albedo = true
-		if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-			m.alpha_scissor_threshold = 0.35
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-			m.backlight_enabled = true
-			m.backlight = Color(0.22, 0.26, 0.12)
-			m.metallic_specular = 0.25
-
-
-static func _flatten(scene: PackedScene, height: float) -> Array:
-	var root: Node = scene.instantiate()
-	var parts: Array = []
-	var box := AABB()
-	var todo: Array = [[root, Transform3D.IDENTITY]]
-	while not todo.is_empty():
-		var it: Array = todo.pop_back()
-		var node: Node = it[0]
-		var xf: Transform3D = it[1]
-		if node is Node3D:
-			xf = xf * (node as Node3D).transform
-		if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
-			var mesh: Mesh = (node as MeshInstance3D).mesh
-			_prepare(mesh)
-			var b: AABB = xf * mesh.get_aabb()
-			box = b if parts.is_empty() else box.merge(b)
-			parts.append({"mesh": mesh, "xform": xf})
-		for c: Node in node.get_children():
-			todo.append([c, xf])
-	root.free()
-	if parts.is_empty():
-		return parts
-	var k: float = height / maxf(box.size.y, 0.001) if height > 0.0 else 1.0
-	var c0: Vector3 = box.get_center()
-	var fix := Transform3D(Basis.from_scale(Vector3.ONE * k), Vector3(-c0.x, -box.position.y, -c0.z) * k)
-	parts[0]["size"] = maxf(box.size.y, maxf(box.size.x, box.size.z)) * k
-	for p: Dictionary in parts:
-		p["xform"] = fix * (p["xform"] as Transform3D)
-	return parts
 
 
 # ---------------------------------------------------------------- generated textures
 
-const RGB_NOISE: Array[String] = ["road_surface", "road_ground", "road_grass", "road_facade"]
+const RGB_NOISE: Array[String] = ["road_surface", "road_ground", "road_grass", "road_facade", "road_leaf", "road_leaf_cut", "road_scan",
+		"road_steel", "road_wire", "road_sea"]
 
 ## Three independent tiling noises in one texture.
 static func noise_rgb() -> Texture2D:
@@ -343,106 +284,3 @@ static func grain_normal() -> Texture2D:
 		img.generate_mipmaps(true)
 		_generated["grain"] = ImageTexture.create_from_image(img)
 	return _generated["grain"]
-
-
-## Alpha cards painted stroke by stroke. RGB carries leaf colour everywhere so mips do not go dark.
-static func leaf(kind: String) -> Texture2D:
-	var key: String = "leaf_" + kind
-	if _generated.has(key):
-		return _generated[key]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(kind)
-	var size: int = 256
-	var img := Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
-	match kind:
-		"needle":
-			img.fill(Color(0.13, 0.19, 0.09, 0.0))
-			_stroke(img, Vector2(4, 128), Vector2(250, 132), 3.0, 1.0, Color(0.26, 0.19, 0.12))
-			for t: int in 15:
-				var bx: float = 14.0 + t * 15.5
-				for sg: float in [-1.0, 1.0]:
-					var a := Vector2(bx, 129)
-					var l: float = lerpf(98.0, 26.0, float(t) / 14.0) * rng.randf_range(0.8, 1.05)
-					var dir := Vector2(0.62, sg * 0.78).rotated(rng.randf_range(-0.12, 0.12))
-					var e: Vector2 = a + dir * l
-					_stroke(img, a, e, 1.8, 1.0, Color(0.27, 0.20, 0.12))
-					var nn: int = int(l / 1.9)
-					for k: int in nn:
-						var q: Vector2 = a.lerp(e, float(k) / nn)
-						for s2: float in [-1.0, 1.0]:
-							var nd: Vector2 = dir.rotated(s2 * rng.randf_range(0.5, 1.0)) * rng.randf_range(9.0, 16.0)
-							_stroke(img, q, q + nd, 1.5, 0.7, _green(rng, Color(0.12, 0.20, 0.08), Color(0.27, 0.36, 0.15)))
-		"clump":
-			img.fill(Color(0.22, 0.28, 0.11, 0.0))
-			for t: int in 26:
-				var c := Vector2(128, 128) + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * 78.0
-				_stroke(img, Vector2(128, 128), c, 1.6, 1.0, Color(0.28, 0.21, 0.14))
-				for k: int in 11:
-					var an: float = rng.randf() * TAU
-					var p: Vector2 = c + Vector2.from_angle(an) * rng.randf_range(4.0, 22.0)
-					_leaf_blade(img, p, an + rng.randf_range(-0.7, 0.7), rng.randf_range(9.0, 15.0), 3.8,
-							_green(rng, Color(0.17, 0.25, 0.08), Color(0.42, 0.46, 0.18)))
-		"frond":
-			img.fill(Color(0.28, 0.34, 0.14, 0.0))
-			_stroke(img, Vector2(2, 128), Vector2(252, 128), 3.2, 1.2, Color(0.46, 0.43, 0.22))
-			for t: int in 58:
-				var f: float = float(t) / 57.0
-				for sg: float in [-1.0, 1.0]:
-					var a := Vector2(8.0 + f * 238.0, 128)
-					var l: float = 118.0 * sin(PI * clampf(f * 0.86 + 0.12, 0.0, 1.0)) * rng.randf_range(0.82, 1.0)
-					_stroke(img, a, a + Vector2(0.52, sg * 0.86).rotated(rng.randf_range(-0.05, 0.05)) * l, 2.7, 0.6,
-							_green(rng, Color(0.22, 0.30, 0.10), Color(0.45, 0.48, 0.21)))
-		"grass", "dry_grass":
-			var dry: bool = kind == "dry_grass"
-			var lo := Color(0.44, 0.37, 0.20) if dry else Color(0.20, 0.27, 0.09)
-			var hi := Color(0.72, 0.62, 0.39) if dry else Color(0.46, 0.50, 0.21)
-			img.fill(Color(lo.lerp(hi, 0.5), 0.0))
-			for t: int in (70 if dry else 110):
-				var x: float = rng.randfn(128.0, 50.0 if not dry else 26.0)
-				var h: float = rng.randf_range(90.0, 236.0) * (1.0 - absf(x - 128.0) / 300.0)
-				var bend: float = rng.randf_range(-46.0, 46.0) + (x - 128.0) * (0.5 if not dry else 1.3)
-				var col: Color = _green(rng, lo, hi)
-				var prev := Vector2(x, 255)
-				for k: int in range(1, 9):
-					var f: float = k / 8.0
-					var nx := Vector2(x + bend * f * f, 255.0 - h * f)
-					_stroke(img, prev, nx, lerpf(3.0, 0.8, f - 0.125), lerpf(3.0, 0.8, f), col.darkened(0.45 * (1.0 - f)))
-					prev = nx
-		"fern":
-			img.fill(Color(0.24, 0.32, 0.12, 0.0))
-			_stroke(img, Vector2(2, 128), Vector2(250, 128), 2.4, 0.9, Color(0.33, 0.30, 0.15))
-			for t: int in 27:
-				var f: float = t / 26.0
-				for sg: float in [-1.0, 1.0]:
-					var a := Vector2(26.0 + f * 220.0, 128)
-					var l: float = 96.0 * (1.0 - f * 0.93) * smoothstep(-0.1, 0.18, f)
-					var dir := Vector2(0.38, sg * 0.92)
-					var col: Color = _green(rng, Color(0.18, 0.28, 0.08), Color(0.36, 0.46, 0.17))
-					var nn: int = maxi(int(l / 5.0), 1)
-					for k: int in nn:
-						_leaf_blade(img, a + dir * l * (float(k) / nn), dir.angle(), lerpf(9.0, 3.0, float(k) / nn), 3.0, col)
-	img.generate_mipmaps()
-	_generated[key] = ImageTexture.create_from_image(img)
-	return _generated[key]
-
-
-static func _green(rng: RandomNumberGenerator, a: Color, b: Color) -> Color:
-	return a.lerp(b, rng.randf())
-
-
-static func _stroke(img: Image, a: Vector2, b: Vector2, w0: float, w1: float, col: Color) -> void:
-	var n: int = maxi(int(a.distance_to(b)), 1)
-	var bounds := Rect2i(Vector2i.ZERO, img.get_size())
-	for i: int in n + 1:
-		var f: float = float(i) / n
-		var w: float = maxf(lerpf(w0, w1, f), 0.9)
-		var p: Vector2 = a.lerp(b, f) - Vector2(w, w) * 0.5
-		var r := Rect2i(Vector2i(p.round()), Vector2i(maxi(roundi(w), 1), maxi(roundi(w), 1))).intersection(bounds)
-		if r.has_area():
-			img.fill_rect(r, Color(col, 1.0))
-
-
-static func _leaf_blade(img: Image, p: Vector2, ang: float, l: float, w: float, col: Color) -> void:
-	var d := Vector2.from_angle(ang)
-	_stroke(img, p, p + d * l * 0.5, 1.0, w, col)
-	_stroke(img, p + d * l * 0.5, p + d * l, w, 1.0, col.lightened(0.08))

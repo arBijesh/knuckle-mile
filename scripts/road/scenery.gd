@@ -1,16 +1,18 @@
 class_name Scenery
 extends Node3D
-## Everything beside the road. Repeated props become one MultiMesh per kind per chunk with a
-## visibility range; solid ones are registered with the track so bikes can hit them.
-## RoadAssets supplies real models first; the shapes built here are only stand-ins for missing files.
+## Everything beside the road. Plants, rocks and buildings are scanned or modelled assets drawn as chunked
+## MultiMeshes with hand-made LODs; a missing asset is skipped with a warning, never replaced by a stand-in.
+## Man-made road hardware (rail, wires, gantries, signs) is built here to follow the road exactly.
 
 const CHUNK := 128.0
-const FINE_CHUNK := 64.0        ## used for props with a short range, so they switch off smoothly
 const FAR := 900.0
-const TREE_LOD := 95.0          ## real trees nearer than this, baked cards beyond
-const TREE_CHUNK := 32.0
+const SHADOW_REACH := 100.0
 const POST_EVERY := 15.0
 const SOLID_REACH := 10.0       ## props further than this past the shoulder cannot be hit
+const GRASS_STEP := 12.0
+const GRASS_BEHIND := 2
+const GRASS_AHEAD := 8
+const GRASS_COLS := 32          ## columns of the ground map per side, one metre apart
 
 ## Original, fictional advertisers: headline, small print, background, ink.
 const ADS: Array[Array] = [
@@ -26,27 +28,54 @@ const ADS: Array[Array] = [
 	["HARLAN'S USED TEETH", "Ask about our gold plan.", Color(0.88, 0.81, 0.60), Color(0.30, 0.16, 0.24)],
 ]
 
-const NO_SHADOW: Array[String] = ["grass", "dry_grass", "fern", "marker_post", "bollard", "mesa", "sea_stack",
-		"sailboat", "crane", "chimney", "hydrant", "tank"]
-const TREES: Array[String] = ["conifer", "broadleaf", "palm"]
-const VARIED: Array[String] = ["conifer", "broadleaf", "scrub", "grass", "dry_grass", "juniper", "palm"]
+## Scanned plants and rocks from the shared cache. "lods" file names use %d for the variant number.
+## leaf = [texture, alpha cut, light through, gloss, sway]; solid = [texture, dust on top].
+const SCANS: Dictionary[String, Dictionary] = {
+	"bush": {"n": 3, "lods": ["bushA%d_l2", "bushA%d_l2_thin", "bushA%d_l3"], "ends": [8.0, 36.0], "shadow": 2, "leaf": ["shrub04", 0.0, 0.42, 0.50, 0.05]},
+	"silver_bush": {"n": 2, "lods": ["bushB%d_l2", "bushB%d_l2_thin", "bushB%d_l3"], "ends": [8.0, 34.0], "shadow": 2, "leaf": ["shrub02", 0.0, 0.40, 0.62, 0.07]},
+	"heath": {"n": 3, "lods": ["heath%d_l2", "heath%d_l2_thin"], "ends": [9.0], "shadow": -1, "leaf": ["heath", 0.35, 0.45, 0.75, 0.05]},
+	"weed": {"n": 1, "lods": ["weedA%d_l1_thin"], "ends": [], "shadow": -1, "leaf": ["shrub03", 0.0, 0.5, 0.6, 0.05]},
+	"low_weed": {"n": 1, "lods": ["weedB%d_l1"], "ends": [], "shadow": -1, "leaf": ["weed2", 0.4, 0.5, 0.55, 0.02]},
+	"thicket": {"n": 3, "lods": ["bushA%d_l3"], "ends": [], "shadow": -1, "leaf": ["shrub04", 0.0, 0.18, 0.7, 0.03]},
+	"tree": {"n": 1, "lods": ["tree%d_l2_thin", "tree%d_l3"], "ends": [55.0], "shadow": 1, "leaf": ["frond", 0.38, 0.45, 0.60, 0.16]},
+	"rock": {"n": 2, "files": ["rockA", "rockB"], "cuts": 3, "ends": [20.0, 80.0], "shadow": 2, "solids": [["boulder1", 0.6], ["boulder2", 0.6]]},
+	"cliff": {"n": 2, "files": ["cliffA", "cliffB"], "cuts": 2, "ends": [38.0], "shadow": 1, "solids": [["cliff1", 0.5], ["mountain", 0.5]]},
+}
+## Prepared models from assets/models/road, one list per variant; "card:" is a baked picture for the distance.
+const MODELS: Dictionary[String, Dictionary] = {
+	"conifer": {"sets": [["fir0", "card:fir_0"], ["fir1", "card:fir_1"], ["fir2", "card:fir_2"]], "ends": [130.0], "shadow": 1},
+	"conifer_far": {"sets": [["card:fir_0"], ["card:fir_1"], ["card:fir_2"]], "ends": [], "shadow": -1},
+	"fern": {"sets": [["fern_a"], ["fern_b"], ["fern_c"], ["fern_d"]], "ends": [], "shadow": -1},
+	"shack": {"sets": [["farmhouse"]], "ends": [], "shadow": 0},
+	"cabin": {"sets": [["log_cabin"]], "ends": [], "shadow": 0},
+	"house": {"sets": [["bungalow"], ["family_house"], ["farmhouse"]], "ends": [], "shadow": 0},
+	"windpump": {"sets": [["windmill"]], "ends": [], "shadow": 0},
+	"water_tower": {"sets": [["water_tower"]], "ends": [], "shadow": 0},
+	"grain_bin": {"sets": [["grain_bin"]], "ends": [], "shadow": 0},
+	"dead_trunk": {"sets": [["dead_trunk"]], "ends": [], "shadow": 0},
+	"barrier": {"sets": [["concrete_barrier"]], "ends": [], "shadow": 0},
+	"utility_box": {"sets": [["utility_box"]], "ends": [], "shadow": 0},
+}
+const CARD_SIZE: Dictionary[String, float] = {"fir_0": 18.9, "fir_1": 14.03, "fir_2": 14.5}
+const STREET: Array[Array] = [["block_a", 0.75], ["block_b", 0.75], ["block_c", 0.75], ["block_d", 0.75], ["storefronts", 1.0], ["warehouse", 0.35]]
 
 var _track: RoadTrack = null
 var _venue: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _edge: float = 8.0
 var _prop_mat: ShaderMaterial = null
-var _rock_mat: ShaderMaterial = null
-var _leaf_mats: Dictionary[String, ShaderMaterial] = {}
-var _meshes: Dictionary[String, Array] = {}
+var _kinds: Dictionary[String, Array] = {}
 var _batches: Dictionary[String, Dictionary] = {}
 var _last_key: String = ""
 var _breakables: Dictionary[String, Array] = {} ## road position -> [[MultiMesh, index, foot], ...]
-var _far: Dictionary[String, Mesh] = {}
 var _font: Font = null
+var _clump := FastNoiseLite.new()
+var _grass_nodes: Array[MultiMeshInstance3D] = []
+var _grass_layouts: Array = [] ## [ring][layout][lod] -> MultiMesh
+var _grass_at: int = -100000
 
 
-## Which side lamp number k stands on. The road and ground shaders use the same rule.
+## Which side lamp number k stands on. The road, ground and wall shaders use the same rule.
 static func lamp_side(k: int) -> float:
 	return 1.0 if posmod(k, 2) == 0 else -1.0
 
@@ -56,13 +85,11 @@ func populate(track: RoadTrack) -> void:
 	_venue = track.venue
 	_edge = track.half_width(0.0) + track.shoulder(0.0)
 	_rng.seed = track.track_seed + 991
+	_clump.seed = track.track_seed + 17
+	_clump.frequency = 1.0
+	_clump.fractal_octaves = 2
 	_font = RoadAssets.font()
 	_prop_mat = RoadAssets.shader_material("road_prop")
-	_rock_mat = RoadAssets.shader_material("road_rock")
-	_rock_mat.set_shader_parameter("strata", _venue["ground"]["strata"])
-	RoadAssets.layer(_rock_mat, "rock", "rock_tex", "rock_mean", "rock_nrm")
-	_rock_mat.set_shader_parameter("has_rock", 1.0)
-	_rock_mat.set_shader_parameter("has_rock_n", 1.0)
 
 	_gantry(RoadTrack.START_LINE_S, "THE MILE", false)
 	_gantry(track.length, "FINISH", true)
@@ -78,23 +105,23 @@ func populate(track: RoadTrack) -> void:
 	_overheads()
 	_billboards()
 	for prop: Dictionary in _venue["props"]:
-		_scatter(prop)
+		if prop.has("line"):
+			_line_up(prop)
+		else:
+			_scatter(prop)
 	_flush()
+	if _venue.has("grass"):
+		_build_grass()
 
 
 # ---------------------------------------------------------------- mesh building
 
-## Collects triangles for two surfaces: painted solids and leaf cards.
+## Collects triangles for painted metal, timber and board work.
 class Shape:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
 	var u2 := PackedVector2Array()
-	var lv := PackedVector3Array()
-	var ln := PackedVector3Array()
-	var lc := PackedColorArray()
-	var lu := PackedVector2Array()
-	var lu2 := PackedVector2Array()
 
 	## Counter-clockwise corners seen from outside.
 	func tri(a: Vector3, b: Vector3, d: Vector3, col: Color, em: float = 0.0, metal: float = 0.0,
@@ -161,340 +188,153 @@ class Shape:
 				beam(p0 + o0, p1 + o1, bar * 0.55, col, 0.6)
 				beam(p1 + o0, p1 + o1, bar * 0.55, col, 0.6)
 
-	## Leaf card from a along dir, width across side. nrm is the shading normal, inner darkens the crown's core.
-	func card(a: Vector3, dir: Vector3, side: Vector3, nrm: Vector3, col: Color, sway0: float, sway1: float, inner: float = 0.0, upright: bool = false) -> void:
-		var ps: Array[Vector3] = [a - side * 0.5, a + side * 0.5, a + side * 0.5 + dir, a - side * 0.5 + dir]
-		var uv: Array[Vector2] = [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)]
-		if upright:
-			uv = [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
-		for i: int in [0, 1, 2, 0, 2, 3]:
-			lv.append(ps[i])
-			ln.append(nrm)
-			lc.append(col)
-			lu.append(uv[i])
-			lu2.append(Vector2(inner, sway0 if i < 2 else sway1))
-
-	func mesh(solid: Material, leafy: Material) -> ArrayMesh:
+	func mesh(solid: Material) -> ArrayMesh:
 		var m := ArrayMesh.new()
-		if not v.is_empty():
-			var a: Array = []
-			a.resize(Mesh.ARRAY_MAX)
-			a[Mesh.ARRAY_VERTEX] = v
-			a[Mesh.ARRAY_NORMAL] = n
-			a[Mesh.ARRAY_COLOR] = c
-			a[Mesh.ARRAY_TEX_UV2] = u2
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-			m.surface_set_material(m.get_surface_count() - 1, solid)
-		if not lv.is_empty():
-			var a: Array = []
-			a.resize(Mesh.ARRAY_MAX)
-			a[Mesh.ARRAY_VERTEX] = lv
-			a[Mesh.ARRAY_NORMAL] = ln
-			a[Mesh.ARRAY_COLOR] = lc
-			a[Mesh.ARRAY_TEX_UV] = lu
-			a[Mesh.ARRAY_TEX_UV2] = lu2
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-			m.surface_set_material(m.get_surface_count() - 1, leafy)
+		if v.is_empty():
+			return m
+		var a: Array = []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v
+		a[Mesh.ARRAY_NORMAL] = n
+		a[Mesh.ARRAY_COLOR] = c
+		a[Mesh.ARRAY_TEX_UV2] = u2
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		m.surface_set_material(0, solid)
 		return m
-
-
-func _leaf_mat(kind: String) -> ShaderMaterial:
-	if not _leaf_mats.has(kind):
-		var m: ShaderMaterial = RoadAssets.shader_material("road_foliage")
-		m.set_shader_parameter("leaf_tex", RoadAssets.leaf(kind))
-		_leaf_mats[kind] = m
-	return _leaf_mats[kind]
-
-
-## Boulder, stack or mesa from a displaced sphere, with LODs. profile(height 0..1) scales the radius.
-func _rock_mesh(size: Vector3, sd: int, rough: float, rings: int, segs: int, profile: Callable, cubic: float) -> ArrayMesh:
-	var nz := FastNoiseLite.new()
-	nz.seed = sd
-	nz.frequency = 0.9
-	nz.fractal_octaves = 4
-	var cell := FastNoiseLite.new()
-	cell.seed = sd + 3
-	cell.noise_type = FastNoiseLite.TYPE_CELLULAR
-	cell.frequency = 0.8
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for r: int in rings + 1:
-		var ph: float = PI * r / rings
-		for s: int in segs:
-			var th: float = TAU * s / segs
-			var d := Vector3(sin(ph) * cos(th), cos(ph), sin(ph) * sin(th))
-			# push towards a box so faces read as broken stone, not pebbles
-			var m: float = maxf(absf(d.x), maxf(absf(d.y), absf(d.z)))
-			var p: Vector3 = d.lerp(d / m, cubic)
-			p *= 1.0 + rough * (nz.get_noise_3dv(d * 1.6) * 0.9 + (cell.get_noise_3dv(d * 1.3) + 0.5) * 0.7)
-			var f: float = profile.call(clampf(p.y * 0.5 + 0.5, 0.0, 1.0))
-			st.set_color(Color.WHITE)
-			st.add_vertex(Vector3(p.x * f * size.x, (p.y + 1.0) * size.y * 0.5, p.z * f * size.z))
-	for r: int in rings:
-		for s: int in segs:
-			var a: int = r * segs + s
-			var b: int = r * segs + (s + 1) % segs
-			for i: int in [a, b, a + segs, b, b + segs, a + segs]:
-				st.add_index(i)
-	st.generate_normals()
-	var im := ImporterMesh.new()
-	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, _rock_mat)
-	im.generate_lods(25.0, 60.0, [])
-	return im.get_mesh()
 
 
 # ---------------------------------------------------------------- prop library
 
-## One prop kind as a list of variants; each variant is [{mesh, xform}].
+## A kind as variants: {lods: [[mesh, ...]], ends: metres where each LOD hands over, shadow: LOD that casts,
+## tinted: whether the per-instance colour applies}. Empty when its files are missing.
 func _variants(kind: String) -> Array:
-	if _meshes.has(kind):
-		return _meshes[kind]
-	var out: Array = RoadAssets.models(kind).duplicate()
-	if out.is_empty():
-		match kind:
-			"rock":
-				var sizes: Array[Vector3] = [Vector3(1.0, 1.15, 0.8), Vector3(0.75, 0.9, 1.0), Vector3(1.15, 0.7, 0.9), Vector3(0.7, 1.3, 0.75)]
-				for i: int in 4:
-					out.append(_one(_rock_mesh(sizes[i], 50 + i * 7, 0.42, 16, 22, func(_h: float) -> float: return 1.0, 0.55)))
-			"mesa":
-				for i: int in 2:
-					out.append(_one(_rock_mesh(Vector3(58.0 + i * 26.0, 62.0 - i * 16.0, 44.0), 90 + i, 0.30, 30, 52,
-							func(h: float) -> float: return lerpf(1.75, 0.92, smoothstep(0.0, 0.5, h)), 0.75)))
-			"hoodoo":
-				for i: int in 2:
-					out.append(_one(_rock_mesh(Vector3(2.3, 13.0 + i * 5.0, 2.1), 120 + i, 0.34, 34, 20,
-							func(h: float) -> float: return 1.25 - 0.75 * smoothstep(0.0, 0.62, h) + 0.45 * smoothstep(0.72, 0.84, h) + 0.13 * sin(h * 23.0), 0.4)))
-			"sea_stack":
-				for i: int in 2:
-					out.append(_one(_rock_mesh(Vector3(13.0 + i * 7.0, 34.0 - i * 9.0, 11.0), 150 + i, 0.42, 26, 30,
-							func(h: float) -> float: return lerpf(1.35, 0.72, h), 0.55)))
-			_:
-				for i: int in (3 if kind in VARIED else 1):
-					out.append(_one(_procedural(kind, i)))
-	_meshes[kind] = out
+	if not _kinds.has(kind):
+		var out: Array = []
+		if SCANS.has(kind):
+			out = _scan_kind(SCANS[kind], kind)
+		elif MODELS.has(kind):
+			out = _model_kind(MODELS[kind])
+		elif kind == "butte" or kind == "sea_stack":
+			out = _butte(kind)
+		else:
+			var sh := Shape.new()
+			_hardware(sh, kind)
+			out = [{"lods": [sh.mesh(_prop_mat)], "ends": [], "shadow": 0, "tinted": true}]
+		if out.is_empty():
+			push_warning("Scenery: no model for '%s', leaving it out" % kind)
+		_kinds[kind] = out
+	return _kinds[kind]
+
+
+func _scan_kind(spec: Dictionary, kind: String) -> Array:
+	var out: Array = []
+	var tint: Array = (_venue.get("flora", {}) as Dictionary).get(kind, [Color.WHITE, Color.WHITE])
+	var leaf: ShaderMaterial = null
+	if spec.has("leaf"):
+		var l: Array = spec["leaf"]
+		leaf = RoadAssets.shader_material("road_leaf_cut" if float(l[1]) > 0.0 else "road_leaf")
+		RoadAssets.maps(leaf, l[0], ["albedo_tex", "normal_tex"])
+		leaf.set_shader_parameter("tint", tint[0])
+		leaf.set_shader_parameter("tint_b", tint[1])
+		leaf.set_shader_parameter("cut", l[1])
+		leaf.set_shader_parameter("through", l[2])
+		leaf.set_shader_parameter("gloss", l[3])
+		leaf.set_shader_parameter("sway", l[4])
+	for i: int in int(spec["n"]):
+		var meshes: Array = []
+		for f: String in (spec["lods"] if spec.has("lods") else range(int(spec["cuts"])).map(func(l: int) -> String: return "%s_l%d" % [spec["files"][i], l])):
+			var src: ArrayMesh = RoadAssets.model(f % i if f.contains("%d") else f) as ArrayMesh
+			if src == null:
+				continue
+			var m: ArrayMesh = src.duplicate() as ArrayMesh
+			for k: int in m.get_surface_count():
+				var n: String = m.surface_get_name(k)
+				var mat: Material = leaf
+				if spec.has("solids"):
+					mat = _stone(spec["solids"][i][0], spec["solids"][i][1])
+				elif n.contains("trunk") or n.contains("branch"):
+					mat = _bark("trunk" if n.contains("trunk") else "branch")
+				m.surface_set_material(k, mat)
+			meshes.append(m)
+		if meshes.size() == (spec["ends"] as Array).size() + 1:
+			out.append({"lods": meshes, "ends": spec["ends"], "shadow": spec["shadow"], "tinted": false})
 	return out
 
 
-func _far_mesh(kind: String, vi: int) -> Mesh:
-	if not kind in TREES:
-		return null
-	var key: String = "%s/%d" % [kind, vi]
-	if not _far.has(key):
-		var first: Dictionary = _variants(kind)[vi][0]
-		_far[key] = RoadAssets.impostor(first["file"], first["size"]) if first.has("file") else null
-	return _far[key]
+func _bark(id: String) -> ShaderMaterial:
+	return RoadAssets.scan_material(id, Color(1.0, 0.95, 0.88), 0.5, 1.4, 0.0, -1000.0)
 
 
-func _one(m: Mesh) -> Array:
-	return [{"mesh": m, "xform": Transform3D.IDENTITY}]
+func _stone(id: String, dust: float) -> ShaderMaterial:
+	var st: Dictionary = _venue.get("stone", {"tint": Color(0.98, 0.95, 0.90), "keep": 0.33, "gain": 1.15})
+	return RoadAssets.scan_material(id, st["tint"], st["keep"], st["gain"], dust, float(_venue.get("sea_level", -1000.0)))
 
 
-func _procedural(kind: String, variant: int) -> Mesh:
-	var sh := Shape.new()
+func _model_kind(spec: Dictionary) -> Array:
+	var out: Array = []
+	for files: Array in spec["sets"]:
+		var meshes: Array = []
+		for f: String in files:
+			var m: Mesh = null
+			if f.begins_with("card:"):
+				m = RoadAssets.card(f.trim_prefix("card:"), CARD_SIZE.get(f.trim_prefix("card:"), 12.0))
+			else:
+				m = RoadAssets.model(f)
+				if m != null and f.begins_with("fir"):
+					m = _fir(m as ArrayMesh)
+			if m != null:
+				meshes.append(m)
+		if meshes.size() == (spec["ends"] as Array).size() + 1:
+			out.append({"lods": meshes, "ends": spec["ends"], "shadow": spec["shadow"], "tinted": true})
+	return out
+
+
+## Swaps the plain crown material for the one that hides cards seen from the side.
+func _fir(src: ArrayMesh) -> ArrayMesh:
+	var m: ArrayMesh = src.duplicate() as ArrayMesh
+	for i: int in m.get_surface_count():
+		var old := src.surface_get_material(i) as BaseMaterial3D
+		if old.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			var leaf: ShaderMaterial = RoadAssets.shader_material("road_fir")
+			leaf.set_shader_parameter("leaf_tex", old.albedo_texture)
+			m.surface_set_material(i, leaf)
+	return m
+
+
+## Large land forms put together from scanned cliff faces, so the horizon carries real rock detail.
+func _butte(kind: String) -> Array:
+	var faces: Array = _variants("cliff")
+	if faces.size() < 2:
+		return []
+	var out: Array = []
 	var rg := RandomNumberGenerator.new()
-	rg.seed = hash(kind) + variant * 101
-	var leafy: Material = null
-	match kind:
-		"conifer":
-			leafy = _leaf_mat("needle")
-			_conifer(sh, rg, 14.0 + variant * 1.5)
-		"broadleaf", "juniper":
-			leafy = _leaf_mat("clump")
-			_broadleaf(sh, rg, kind == "juniper", variant)
-		"palm":
-			leafy = _leaf_mat("frond")
-			_palm(sh, rg, 9.5 + variant * 1.2)
-		"scrub", "grass", "dry_grass", "fern":
-			leafy = _leaf_mat({"scrub": "clump", "grass": "grass", "dry_grass": "dry_grass", "fern": "fern"}[kind])
-			_ground_plant(sh, rg, kind)
-		"cactus":
-			var g := Color(0.35, 0.43, 0.26)
-			sh.tube(Vector3(0, -0.2, 0), Vector3(0, 4.2, 0), 0.24, 0.21, 12, g)
-			sh.tube(Vector3(0, 4.2, 0), Vector3(0, 4.5, 0), 0.21, 0.06, 12, g)
-			for sg: float in [-1.0, 1.0]:
-				var y0: float = 1.6 + rg.randf() * 0.8
-				sh.tube(Vector3(0, y0, 0), Vector3(sg * 0.75, y0 + 0.15, 0), 0.14, 0.16, 10, g)
-				sh.tube(Vector3(sg * 0.75, y0 + 0.05, 0), Vector3(sg * 0.78, y0 + 1.6, 0), 0.16, 0.14, 10, g)
-				sh.tube(Vector3(sg * 0.78, y0 + 1.6, 0), Vector3(sg * 0.78, y0 + 1.78, 0), 0.14, 0.04, 10, g)
-		"shack", "beach_house":
-			_house(sh, kind == "beach_house")
-		"chevron", "chevron_left":
-			_chevron(sh, -1.0 if kind == "chevron_left" else 1.0)
-		"windpump":
-			_windpump(sh)
-		_:
-			_hardware(sh, kind)
-	return sh.mesh(_prop_mat, leafy)
-
-
-func _conifer(sh: Shape, rg: RandomNumberGenerator, hgt: float) -> void:
-	sh.tube(Vector3(0, -0.4, 0), Vector3(0, hgt * 0.96, 0), 0.26, 0.03, 7, Color(0.33, 0.27, 0.22), 0.0, 0.0, false)
-	var levels: int = 17
-	for l: int in levels:
-		var f: float = float(l) / (levels - 1)
-		var y: float = lerpf(2.0, hgt * 0.97, f)
-		var reach: float = lerpf(3.3, 0.55, pow(f, 0.85)) * rg.randf_range(0.8, 1.1)
-		var arms: int = 7 if f < 0.75 else 5
-		for a: int in arms:
-			var an: float = TAU * (a + rg.randf_range(-0.3, 0.3)) / arms + l * 1.3
-			var out := Vector3(cos(an), 0, sin(an))
-			var droop: float = lerpf(-0.30, 0.45, f) + rg.randf_range(-0.12, 0.12)
-			var dir: Vector3 = (out + Vector3(0, droop, 0)).normalized() * reach * rg.randf_range(0.8, 1.12)
-			var side: Vector3 = (Vector3(-out.z, 0, out.x) + Vector3(0, rg.randf_range(-0.5, 0.5), 0)).normalized() * reach * 0.85
-			sh.card(Vector3(0, y, 0), dir, side, (out * 0.75 + Vector3(0, 0.75, 0)).normalized(),
-					Color.WHITE.darkened(rg.randf_range(0.0, 0.18)), 0.01, 0.03 + 0.05 * f, 0.25)
-	sh.card(Vector3(0, hgt * 0.90, 0), Vector3(0, 1.6, 0), Vector3(0.8, 0, 0), Vector3.UP, Color.WHITE, 0.05, 0.08)
-
-
-func _broadleaf(sh: Shape, rg: RandomNumberGenerator, small: bool, variant: int) -> void:
-	var hgt: float = 2.9 if small else 9.0
-	var crown := Vector3(1.25, 1.25, 1.25) if small else Vector3(3.4, 3.1, 3.4)
-	var mid := Vector3(0, hgt - crown.y * 0.95, 0)
-	var bark := Color(0.36, 0.31, 0.27)
-	sh.tube(Vector3(0, -0.3, 0), Vector3(0.1, mid.y, 0), 0.10 if small else 0.26, 0.05 if small else 0.13, 7, bark, 0.0, 0.0, false)
-	for b: int in 7:
-		var an: float = TAU * b / 7.0 + rg.randf()
-		var tip: Vector3 = Vector3(cos(an) * crown.x, rg.randf_range(-0.2, 0.9) * crown.y, sin(an) * crown.z) * 0.72
-		sh.tube(Vector3(0.05, mid.y * rg.randf_range(0.55, 0.95), 0), mid + tip, 0.04 if small else 0.10, 0.02, 5, bark, 0.0, 0.0, false)
-	for i: int in (46 if small else 120):
-		var d: Vector3 = Vector3(rg.randfn(), rg.randfn(), rg.randfn()).normalized()
-		d.y = maxf(d.y, -0.62)
-		var rr: float = pow(rg.randf(), 0.45)
-		var p: Vector3 = mid + d * crown * rr * (0.85 + 0.25 * sin(d.x * 5.0 + variant) * cos(d.z * 4.0))
-		var up: Vector3 = Vector3(rg.randfn(), rg.randfn(), rg.randfn()).normalized()
-		var sd: Vector3 = up.cross(d).normalized()
-		var sz: float = (0.95 if small else 2.3) * rg.randf_range(0.8, 1.2)
-		var dir: Vector3 = sd.cross((d + up * 0.6).normalized()).normalized() * sz
-		sh.card(p - dir * 0.5, dir, sd * sz, (d + Vector3(0, 0.35, 0)).normalized(), Color.WHITE.darkened(rg.randf_range(0.0, 0.2)), 0.05, 0.08, 1.0 - rr)
-
-
-func _palm(sh: Shape, rg: RandomNumberGenerator, hgt: float) -> void:
-	var lean := Vector3(rg.randf_range(-1.1, 1.1), 0, rg.randf_range(-1.1, 1.1))
-	var prev := Vector3(0, -0.3, 0)
-	for i: int in range(1, 11):
-		var f: float = i / 10.0
-		var p: Vector3 = Vector3(0, hgt * f, 0) + lean * f * f
-		sh.tube(prev, p, lerpf(0.25, 0.14, f - 0.1) + (0.07 if i == 1 else 0.0), lerpf(0.25, 0.14, f), 9, Color(0.50, 0.45, 0.39), 0.0, 0.0, false)
-		prev = p
-	for a: int in 26:
-		var an: float = a * 2.39996
-		var out := Vector3(cos(an), 0, sin(an))
-		var q: Vector3 = prev
-		var d: Vector3 = (out + Vector3(0, lerpf(1.1, -0.75, a / 25.0), 0)).normalized()
-		var side := Vector3(-out.z, 0, out.x)
-		var ln: float = 3.1 * rg.randf_range(0.85, 1.1)
-		# three bent segments per frond share one texture strip
-		for k: int in 3:
-			var nr: Vector3 = side.cross(d).normalized()
-			if nr.y < 0.0:
-				nr = -nr
-			var from: int = sh.lu.size()
-			sh.card(q, d * ln / 3.0, side * 1.15, (nr + out * 0.3).normalized(), Color.WHITE if a < 20 else Color(1.0, 0.88, 0.66),
-					0.05 + 0.10 * k, 0.15 + 0.10 * k, 0.1)
-			for j: int in range(from, sh.lu.size()):
-				sh.lu[j] = Vector2((sh.lu[j].x + k) / 3.0, sh.lu[j].y)
-			q += d * ln / 3.0
-			d = (d + Vector3(0, -0.42, 0)).normalized()
-
-
-## Low plants. One grass instance covers a patch about 2.6 m across, which keeps instance counts sane.
-func _ground_plant(sh: Shape, rg: RandomNumberGenerator, kind: String) -> void:
-	match kind:
-		"scrub":
-			for i: int in 15:
-				var an: float = rg.randf() * TAU
-				var out := Vector3(cos(an), 0, sin(an))
-				var up: Vector3 = (out * rg.randf_range(0.1, 1.0) + Vector3(0, 1, 0)).normalized()
-				var side: Vector3 = Vector3(-out.z, rg.randf_range(-0.3, 0.3), out.x).normalized()
-				sh.card(out * rg.randf_range(0.0, 0.35) + Vector3(0, -0.12, 0), up * rg.randf_range(0.6, 1.0), side * 0.85, (out * 0.6 + Vector3.UP).normalized(),
-						Color.WHITE.darkened(rg.randf_range(0.0, 0.25)), 0.0, 0.05, 0.35)
-		"grass", "dry_grass":
-			var dry: bool = kind == "dry_grass"
-			for i: int in (6 if dry else 16):
-				var p: Vector3 = Vector3(rg.randf_range(-1.3, 1.3), 0, rg.randf_range(-1.3, 1.3)) * (0.7 if dry else 1.0) + Vector3(0, -0.04, 0)
-				var tall: float = rg.randf_range(0.38, 0.62)
-				var a0: float = rg.randf() * PI
-				var tone: Color = Color.WHITE.darkened(rg.randf_range(0.0, 0.22))
-				for k: int in 2:
-					var side: Vector3 = Vector3(cos(a0 + k * 1.5), 0, sin(a0 + k * 1.5)) * tall * 1.5
-					sh.card(p, Vector3(rg.randf_range(-0.06, 0.06), tall, rg.randf_range(-0.06, 0.06)), side, Vector3.UP, tone, 0.0, 0.07, 0.0, true)
-		"fern":
-			for i: int in 11:
-				var an: float = i * 2.39996
-				var out := Vector3(cos(an), 0, sin(an))
-				sh.card(Vector3(0, 0.02, 0), (out + Vector3(0, rg.randf_range(0.5, 1.4), 0)).normalized() * rg.randf_range(0.75, 1.05), Vector3(-out.z, 0, out.x) * 0.55,
-						(Vector3.UP + out * 0.2).normalized(), Color.WHITE.darkened(rg.randf_range(0.0, 0.2)), 0.0, 0.05, 0.1)
-
-
-func _house(sh: Shape, tall: bool) -> void:
-	var wall := Color.WHITE
-	var w: float = 10.0 if tall else 7.5
-	var d: float = 8.0 if tall else 5.5
-	var h: float = 5.6 if tall else 2.8
-	var rh: float = 1.6
-	var rf := Color(0.40, 0.35, 0.32)
-	sh.box(Vector3(0, h * 0.5 - 0.5, 0), Vector3(w, h + 1.0, d), wall)
-	for i: int in int(w / 0.32):
-		sh.box(Vector3(-w * 0.5 + 0.16 + i * 0.32, h * 0.5, d * 0.5 + 0.012), Vector3(0.025, h, 0.02), wall.darkened(0.35))
-	for sg: float in [-1.0, 1.0]:
-		var e := Vector3(0, h - 0.1, sg * (d * 0.5 + 0.5))
-		var t := Vector3(0, h + rh, 0)
-		sh.box((e + t) * 0.5, Vector3(w + 0.8, 0.12, e.distance_to(t)), rf, 0.0, 0.2, Basis.looking_at(t - e, Vector3.UP))
-		var x: float = sg * w * 0.5
-		sh.tri(Vector3(x, h, sg * d * 0.5), Vector3(x, h, -sg * d * 0.5), Vector3(x, h + rh, 0), wall)
-	for fl: int in (2 if tall else 1):
-		for i: int in 3:
-			var x: float = (i - 1) * w * 0.3
-			if i == 1 and fl == 0:
-				sh.box(Vector3(x, 1.05, d * 0.5 + 0.03), Vector3(1.0, 2.1, 0.08), Color(0.34, 0.27, 0.22))
-				continue
-			sh.box(Vector3(x, 1.6 + fl * 2.7, d * 0.5 + 0.02), Vector3(1.35, 1.25, 0.08), Color(0.80, 0.78, 0.74))
-			sh.box(Vector3(x, 1.6 + fl * 2.7, d * 0.5 + 0.05), Vector3(1.15, 1.05, 0.06), Color(0.10, 0.12, 0.14), 0.0, 0.7)
-	sh.box(Vector3(0, 2.45, d * 0.5 + 0.9), Vector3(w * 0.9, 0.08, 1.8), rf)
-	for i: int in 3:
-		sh.box(Vector3((i - 1) * w * 0.42, 1.0, d * 0.5 + 1.7), Vector3(0.12, 2.8, 0.12), wall.darkened(0.2))
-
-
-## Bend marker pointing towards +X, or -X when flip is -1.
-func _chevron(sh: Shape, flip: float) -> void:
-	sh.box(Vector3(0, 0.75, -0.05), Vector3(0.07, 1.6, 0.07), Color(0.50, 0.50, 0.49), 0.0, 0.6)
-	sh.box(Vector3(0, 1.35, 0), Vector3(0.75, 0.75, 0.03), Color(0.09, 0.09, 0.09))
-	for sg: float in [1.0, -1.0]:
-		var q: Array[Vector3] = [Vector3(0.05, 1.35, 0.02), Vector3(0.29, 1.35, 0.02), Vector3(0.02, 1.35 + sg * 0.33, 0.02), Vector3(-0.22, 1.35 + sg * 0.33, 0.02)]
-		for j: int in 4:
-			q[j].x *= flip
-		if sg * flip < 0.0:
-			q.reverse()
-		sh.quad(q[0], q[1], q[2], q[3], Color(0.88, 0.67, 0.16), 0.15)
-
-
-func _windpump(sh: Shape) -> void:
-	var steel := Color(0.52, 0.51, 0.49)
-	for i: int in 4:
-		var a: float = TAU * i / 4.0 + PI / 4.0
-		var b: float = TAU * (i + 1) / 4.0 + PI / 4.0
-		var f0: Vector3 = Vector3(cos(a), 0, sin(a)) * 1.5
-		var g0: Vector3 = Vector3(cos(b), 0, sin(b)) * 1.5
-		sh.beam(f0 - Vector3(0, 0.4, 0), f0 * 0.12 + Vector3(0, 9.5, 0), 0.07, steel, 0.6)
-		for k: int in 5:
-			var t0: float = k / 5.0
-			var t1: float = (k + 1) / 5.0
-			var q: Vector3 = g0 * lerpf(1.0, 0.12, t1) + Vector3(0, 9.5 * t1, 0)
-			sh.beam(f0 * lerpf(1.0, 0.12, t0) + Vector3(0, 9.5 * t0, 0), q, 0.035, steel, 0.6)
-			sh.beam(f0 * lerpf(1.0, 0.12, t1) + Vector3(0, 9.5 * t1, 0), q, 0.035, steel, 0.6)
-	for i: int in 18:
-		var a: float = TAU * i / 18.0
-		var r := Vector3(cos(a), sin(a), 0)
-		var t: Vector3 = Vector3(-sin(a), cos(a), 0.45) * 0.17
-		var o := Vector3(0, 9.8, 0.4)
-		for fl: float in [1.0, -1.0]:
-			sh.quad(o + r * 0.45 - t * fl, o + r * 1.55 - t * fl * 1.4, o + r * 1.55 + t * fl * 1.4, o + r * 0.45 + t * fl, steel, 0.0, 0.5)
-	sh.box(Vector3(0, 9.8, -1.3), Vector3(0.03, 0.8, 1.3), Color(0.50, 0.24, 0.19))
+	rg.seed = 88
+	for v: int in 3:
+		var st: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()]
+		var around: int = [5, 7, 6][v]
+		for i: int in around:
+			var w: int = i % 2
+			var a: float = TAU * i / around + rg.randf_range(-0.2, 0.2)
+			var k: float = rg.randf_range(0.85, 1.25)
+			var oval: float = 1.35 if v == 1 else 1.0
+			var b := Basis(Vector3.UP, -a + PI * 0.5).scaled_local(Vector3(k, k * rg.randf_range(0.8, 1.15), k))
+			for tier: int in 2:
+				var r: float = [4.6, 2.9][tier] * (1.0 if kind == "butte" else 0.75)
+				var p := Vector3(cos(a) * r * oval, -1.0 + tier * 3.6, sin(a) * r)
+				st[w].append_from(faces[w]["lods"][-1], 0, Transform3D(b.scaled_local(Vector3.ONE * [1.0, 0.8][tier]), p))
+		var m := ArrayMesh.new()
+		for w: int in 2:
+			st[w].commit(m)
+			m.surface_set_material(m.get_surface_count() - 1, _stone(["cliff1", "mountain"][w], 0.35))
+		out.append({"lods": [m], "ends": [], "shadow": -1, "tinted": false})
+	return out
 
 
 func _hardware(sh: Shape, kind: String) -> void:
 	var steel := Color(0.26, 0.27, 0.28)
 	match kind:
+		"chevron", "chevron_left":
+			_chevron(sh, -1.0 if kind == "chevron_left" else 1.0)
 		"drums":
 			var cols: Array[Color] = [Color(0.45, 0.27, 0.19), Color(0.30, 0.36, 0.41), Color(0.50, 0.35, 0.22)]
 			for i: int in 5:
@@ -508,20 +348,6 @@ func _hardware(sh: Shape, kind: String) -> void:
 					var p := Vector3((i - (3 - row) * 0.5) * 0.62, 0.3 + row * 0.53, 0)
 					sh.tube(p + Vector3(0, 0, -2.4), p + Vector3(0, 0, 2.4), 0.30, 0.27, 11, Color(0.36, 0.28, 0.22))
 					sh.tube(p + Vector3(0, 0, 2.38), p + Vector3(0, 0, 2.42), 0.24, 0.24, 11, Color(0.66, 0.54, 0.40))
-		"sailboat":
-			sh.box(Vector3(0, 0.4, 0), Vector3(2.2, 1.0, 7.0), Color(0.86, 0.85, 0.83))
-			sh.tube(Vector3(0, 0.8, -0.4), Vector3(0, 10.0, -0.4), 0.07, 0.05, 6, Color(0.7, 0.7, 0.7))
-			var a := Vector3(0, 1.7, -0.3)
-			var b := Vector3(0.5, 1.7, 3.4)
-			var t := Vector3(0, 9.6, -0.3)
-			sh.tri(a, b, t, Color(0.90, 0.88, 0.84))
-			sh.tri(b, a, t, Color(0.90, 0.88, 0.84))
-		"beacon":
-			sh.tube(Vector3(0, -4, 0), Vector3(0, 20, 0), 2.9, 1.9, 24, Color(0.86, 0.85, 0.82))
-			sh.tube(Vector3(0, 8, 0), Vector3(0, 12, 0), 2.46, 2.29, 24, Color(0.42, 0.21, 0.18))
-			sh.tube(Vector3(0, 20, 0), Vector3(0, 20.3, 0), 2.7, 2.7, 24, Color(0.25, 0.25, 0.26))
-			sh.tube(Vector3(0, 20.3, 0), Vector3(0, 22.6, 0), 1.3, 1.3, 12, Color(1.0, 0.86, 0.60), 0.0, 5.0)
-			sh.tube(Vector3(0, 22.6, 0), Vector3(0, 24.0, 0), 1.7, 0.1, 16, Color(0.42, 0.21, 0.18))
 		"bin":
 			sh.tube(Vector3.ZERO, Vector3(0, 0.95, 0), 0.28, 0.32, 14, Color(0.22, 0.27, 0.25), 0.2)
 			sh.tube(Vector3(0, 0.95, 0), Vector3(0, 1.10, 0), 0.34, 0.16, 14, Color(0.13, 0.14, 0.14), 0.2)
@@ -541,11 +367,6 @@ func _hardware(sh: Shape, kind: String) -> void:
 				sh.tube(Vector3(0, y, 0), Vector3(0, y + 1.6, 0), 1.98, 1.93, 20, Color(0.55, 0.53, 0.51))
 			for a: int in 4:
 				sh.box(Vector3(cos(a * PI / 2.0) * 1.8, 45.7, sin(a * PI / 2.0) * 1.8), Vector3(0.35, 0.35, 0.35), Color(1.0, 0.10, 0.05), 5.0)
-		"tank":
-			sh.tube(Vector3(0, -0.5, 0), Vector3(0, 13, 0), 8.0, 8.0, 32, Color(0.50, 0.51, 0.50), 0.25)
-			sh.tube(Vector3(0, 13, 0), Vector3(0, 14.6, 0), 8.0, 0.4, 32, Color(0.46, 0.47, 0.46), 0.25)
-			for y: float in [3.2, 6.5, 9.8, 12.9]:
-				sh.tube(Vector3(0, y, 0), Vector3(0, y + 0.14, 0), 8.12, 8.12, 32, Color(0.36, 0.37, 0.37), 0.25)
 		"crane":
 			var yc := Color(0.60, 0.48, 0.20)
 			sh.truss(Vector3(0, -0.5, 0), Vector3(0, 42, 0), 1.7, 18, 0.16, yc, Vector3.RIGHT)
@@ -563,17 +384,6 @@ func _hardware(sh: Shape, kind: String) -> void:
 		"bollard":
 			sh.tube(Vector3.ZERO, Vector3(0, 0.95, 0), 0.055, 0.05, 10, Color(0.23, 0.24, 0.26), 0.3)
 			sh.tube(Vector3(0, 0.74, 0), Vector3(0, 0.84, 0), 0.058, 0.058, 10, Color(0.95, 0.78, 0.45), 0.0, 0.8)
-		"rail_post":
-			sh.box(Vector3(0, 0.10, 0), Vector3(0.12, 1.3, 0.16), Color(0.55, 0.55, 0.54), 0.0, 0.6)
-		"utility_pole":
-			var wood := Color(0.36, 0.30, 0.25)
-			sh.tube(Vector3(0, -0.5, 0), Vector3(0, 9.4, 0), 0.17, 0.11, 9, wood)
-			sh.box(Vector3(0, 8.7, 0), Vector3(2.3, 0.12, 0.10), wood)
-			for sg: float in [-1.0, 1.0]:
-				sh.beam(Vector3(sg * 0.7, 8.65, 0.06), Vector3(0, 8.0, 0.06), 0.05, Color(0.4, 0.4, 0.4), 0.5)
-			for x: float in [-1.05, -0.4, 0.4, 1.05]:
-				sh.tube(Vector3(x, 8.76, 0), Vector3(x, 8.95, 0), 0.05, 0.035, 8, Color(0.36, 0.42, 0.40))
-			sh.tube(Vector3(0.36, 7.0, 0), Vector3(0.36, 7.8, 0), 0.19, 0.19, 12, Color(0.46, 0.47, 0.47), 0.3)
 		"lamp":
 			sh.tube(Vector3(0, -0.1, 0), Vector3(0, 0.5, 0), 0.14, 0.12, 12, steel, 0.5)
 			sh.tube(Vector3(0, 0.4, 0), Vector3(0, 7.6, 0), 0.095, 0.06, 10, steel, 0.5)
@@ -591,17 +401,30 @@ func _hardware(sh: Shape, kind: String) -> void:
 				sh.box(Vector3(x, y, 0.15), Vector3(0.2, 0.2, 0.02), Color(0.20, 0.13, 0.04))
 				sh.box(Vector3(x, y + 0.33, 0.15), Vector3(0.2, 0.2, 0.02), Color(0.20, 0.05, 0.04))
 		_:
-			push_warning("Scenery: no mesh for prop '%s'" % kind)
-			sh.box(Vector3(0, 0.5, 0), Vector3.ONE, Color(0.5, 0.5, 0.5))
+			push_warning("Scenery: unknown prop '%s'" % kind)
+
+
+func _chevron(sh: Shape, flip: float) -> void:
+	sh.box(Vector3(0, 0.75, -0.05), Vector3(0.07, 1.6, 0.07), Color(0.50, 0.50, 0.49), 0.0, 0.6)
+	sh.box(Vector3(0, 1.35, 0), Vector3(0.75, 0.75, 0.03), Color(0.09, 0.09, 0.09))
+	for sg: float in [1.0, -1.0]:
+		var q: Array[Vector3] = [Vector3(0.05, 1.35, 0.02), Vector3(0.29, 1.35, 0.02), Vector3(0.02, 1.35 + sg * 0.33, 0.02), Vector3(-0.22, 1.35 + sg * 0.33, 0.02)]
+		for j: int in 4:
+			q[j].x *= flip
+		if sg * flip < 0.0:
+			q.reverse()
+		sh.quad(q[0], q[1], q[2], q[3], Color(0.88, 0.67, 0.16), 0.15)
 
 
 # ---------------------------------------------------------------- batching
 
-## Queues one instance. Batches become MultiMeshes in _flush().
+## Queues one instance. Batches become MultiMeshes in _flush(). Chunk length follows how early LODs change.
 func _put(kind: String, s: float, xf: Transform3D, tint: Color = Color.WHITE, reach: float = FAR) -> void:
-	var size: float = FINE_CHUNK if reach < 260.0 else CHUNK
-	if kind in TREES:
-		size = TREE_CHUNK
+	var size: float = 64.0 if reach < 300.0 else CHUNK
+	if not _variants(kind).is_empty():
+		var ends: Array = _variants(kind)[0]["ends"]
+		if not ends.is_empty():
+			size = 32.0 if float(ends[0]) < 35.0 else 64.0
 	var key: String = "%s|%d|%d" % [kind, int(floorf(s / size)), int(reach)]
 	if not _batches.has(key):
 		var fresh_xf: Array[Transform3D] = []
@@ -646,48 +469,65 @@ func _flush() -> void:
 		var xfs: Array[Transform3D] = b["xf"]
 		var cols: Array[Color] = b["col"]
 		var variants: Array = _variants(b["kind"])
+		var swaps: Array = variants[0]["ends"]
+		if not swaps.is_empty() and float(swaps[0]) < 35.0: # short chunks take one variant each, to save draw calls
+			variants = [variants[absi(hash(key)) % variants.size()]]
 		var nv: int = variants.size()
 		for vi: int in nv:
-			var ids := PackedInt32Array()
+			if vi >= xfs.size():
+				break
+			var v: Dictionary = variants[vi]
 			var origin := Vector3.ZERO
+			var n: int = 0
 			for i: int in range(vi, xfs.size(), nv):
-				ids.append(i)
 				origin += xfs[i].origin
-			if ids.is_empty():
-				continue
-			origin /= ids.size()
-			var far: Mesh = _far_mesh(b["kind"], vi)
-			for part: Dictionary in variants[vi]:
-				var near: MultiMeshInstance3D = _multimesh(part["mesh"], part["xform"], ids, xfs, cols, origin, float(b["reach"]) if far == null else TREE_LOD, b["kind"])
+				n += 1
+			origin /= n
+			var buf := PackedFloat32Array()
+			buf.resize(n * 20)
+			var o: int = 0
+			for i: int in range(vi, xfs.size(), nv):
+				var t: Transform3D = xfs[i]
+				var p: Vector3 = t.origin - origin
+				var c: Color = cols[i] if v["tinted"] else Color.WHITE
+				var row: Array[float] = [t.basis.x.x, t.basis.y.x, t.basis.z.x, p.x, t.basis.x.y, t.basis.y.y, t.basis.z.y, p.y,
+						t.basis.x.z, t.basis.y.z, t.basis.z.z, p.z, c.r, c.g, c.b, 1.0, _rng.randf(), _rng.randf(), 0.0, 0.0]
+				for q: int in 20:
+					buf[o + q] = row[q]
+				o += 20
+			var lods: Array = v["lods"]
+			var ends: Array = v["ends"]
+			var cast: int = int(v["shadow"])
+			var start: float = 0.0
+			for l: int in lods.size():
+				var stop: float = float(ends[l]) if l < ends.size() else float(b["reach"])
+				var mi: MultiMeshInstance3D = _multimesh(lods[l], buf, n, origin)
 				for i: int in b["tags"]:
-					if ids.has(i):
-						_breakables.get_or_add(b["tags"][i], []).append([near.multimesh, ids.find(i), xfs[i].origin - origin])
-			if far != null:
-				var mi: MultiMeshInstance3D = _multimesh(far, Transform3D.IDENTITY, ids, xfs, cols, origin, float(b["reach"]), b["kind"])
-				mi.visibility_range_begin = TREE_LOD
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					if i % nv == vi:
+						_breakables.get_or_add(b["tags"][i], []).append([mi.multimesh, i / nv, xfs[i].origin - origin])
+				mi.visibility_range_begin = start
+				mi.visibility_range_end = stop
+				start = stop
+				if lods.size() > 1 or cast < 0:
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if lods.size() > 1 and cast >= 0: # one cheap mesh casts for every LOD
+				var sh: MultiMeshInstance3D = _multimesh(lods[cast], buf, n, origin)
+				sh.visibility_range_end = SHADOW_REACH
+				sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	_batches.clear()
 
 
-func _multimesh(mesh: Mesh, local: Transform3D, ids: PackedInt32Array, xfs: Array[Transform3D],
-		cols: Array[Color], origin: Vector3, reach: float, kind: String) -> MultiMeshInstance3D:
+func _multimesh(mesh: Mesh, buf: PackedFloat32Array, n: int, origin: Vector3) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.use_custom_data = true
 	mm.mesh = mesh
-	mm.instance_count = ids.size()
-	for j: int in ids.size():
-		var xf: Transform3D = xfs[ids[j]]
-		xf.origin -= origin
-		mm.set_instance_transform(j, xf * local)
-		mm.set_instance_color(j, cols[ids[j]])
+	mm.instance_count = n
+	mm.buffer = buf
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.position = origin
-	mi.visibility_range_end = reach
-	mi.visibility_range_end_margin = 12.0
-	if kind in NO_SHADOW:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	return mi
 
@@ -718,68 +558,227 @@ func _near_crossing(s: float, r: float) -> bool:
 
 # ---------------------------------------------------------------- scattered props
 
+## Places a prop kind along the road. "clump" gathers it into thickets and leaves gaps.
 func _scatter(p: Dictionary) -> void:
 	var kind: String = p["kind"]
+	if _variants(kind).is_empty():
+		return
 	var d: Array = p["d"]
 	var sc: Array = p["scale"]
 	var tint: Array = p.get("tint", [Color.WHITE, Color.WHITE])
 	var reach: float = float(p.get("range", FAR))
-	var cluster: int = int(p.get("cluster", 1))
+	var clump: float = float(p.get("clump", 0.0))
 	var max_slope: float = float(p.get("max_slope", 0.9))
 	var sink: float = float(p.get("sink", 0.0))
 	var radius: float = float(p.get("radius", 0.0))
 	var side: int = int(p.get("side", 0))
-	var afloat: bool = bool(p.get("afloat", false))
-	var low: bool = kind in ["grass", "dry_grass", "fern", "scrub", "rock", "drums", "logpile"]
-	var hug_road: bool = kind in ["grass", "dry_grass", "fern", "scrub"]
-	var faces_road: bool = kind in ["shack", "beach_house", "crate_stack", "hydrant"]
+	var lean: float = float(p.get("lean", 0.0))
+	var faces_road: bool = bool(p.get("faces_road", false))
+	var bias: float = float(p.get("bias", 1.0)) # above 1 gathers props towards the road
+	var skirt: String = p.get("skirt", "")
+	var sea: float = float(_venue.get("sea_level", -1.0e6))
+	var low: float = float(p.get("above_sea", 2.6))
 	var s0: float = _track.min_s() + 20.0
 	var s1: float = _track.max_s() - 20.0
-	var n: int = int((s1 - s0) * float(p["per_km"]) / 1000.0)
-	var i: int = 0
-	while i < n:
-		var cs: float = _rng.randf_range(s0, s1)
-		var cd: float = lerpf(float(d[0]), float(d[1]), pow(_rng.randf(), 1.7 if hug_road else 1.0))
+	for i: int in int((s1 - s0) * float(p["per_km"]) / 1000.0):
+		var s: float = _rng.randf_range(s0, s1)
+		var dd: float = lerpf(float(d[0]), float(d[1]), pow(_rng.randf(), bias))
 		var sg: float = float(side) if side != 0 else (1.0 if _rng.randf() < 0.5 else -1.0)
-		var members: int = _rng.randi_range(1, cluster) if cluster > 1 else 1
-		for m: int in members:
-			i += 1
-			var s: float = cs
-			var dd: float = cd
-			if m > 0:
-				s += _rng.randfn(0.0, 1.5)
-				dd = maxf(float(d[0]), dd + _rng.randfn(0.0, 1.5))
-			if _near_crossing(s, 12.0) and dd < 60.0:
+		if dd < 60.0 and _near_crossing(s, 12.0):
+			continue
+		if dd < 1.0 and _track.has_guardrail(s, int(sg)):
+			continue
+		var x: float = sg * (_edge + dd)
+		var gp: Vector3 = _track.ground_point(s, x)
+		if gp.y < sea + low:
+			continue
+		var thick: float = 0.0
+		if clump > 0.0:
+			thick = _clump.get_noise_2d(gp.x * 0.035, gp.z * 0.035) + _clump.get_noise_2d(gp.x * 0.15, gp.z * 0.15) * 0.4
+			if thick * clump < _rng.randf_range(-0.28, 0.16):
 				continue
-			if dd < 0.7 and _track.has_guardrail(s, int(sg)):
-				continue
-			var x: float = sg * (_edge + dd)
-			var gp: Vector3 = _track.ground_point(s, x)
-			var up := Vector3.UP
-			if afloat:
-				gp.y = float(_venue.get("sea_level", 0.0))
-			elif kind != "sea_stack":
-				if _venue.has("sea_level") and gp.y < float(_venue["sea_level"]) + (1.2 if kind == "rock" else 3.0):
-					continue
-				up = (_track.ground_point(s, x + sg * 1.5) - gp).cross(_track.ground_point(s + 2.0, x) - gp).normalized()
-				if up.y < 0.0:
-					up = -up
-				if 1.0 - up.y > max_slope * 0.5:
-					continue
-			var k: float = lerpf(float(sc[0]), float(sc[1]), pow(_rng.randf(), 1.5 if kind == "rock" else 1.0))
-			var b := Basis(Vector3.UP, _rng.randf() * TAU)
-			if faces_road:
-				b = _stand(s, x, -sg * PI * 0.5 + _rng.randf_range(-0.2, 0.2)).basis
-			b = b * Basis.from_scale(Vector3(k, k * _rng.randf_range(0.88, 1.12), k))
-			if low:
-				b = Basis(Quaternion(Vector3.UP, up)) * b
-			gp.y -= sink * k
-			_put(kind, s, Transform3D(b, gp), (tint[0] as Color).lerp(tint[1] as Color, _rng.randf()), reach)
-			# stones a wheel can roll over are not obstacles
-			if radius > 0.0 and dd - radius * k < SOLID_REACH and (kind != "rock" or k > 0.45):
-				_track.add_obstacle(s, x, radius * k, kind, bool(p.get("breakable", false)))
-				if bool(p.get("breakable", false)):
-					_tag_last(s, x)
+		var up: Vector3 = (_track.ground_point(s, x + 1.0) - gp).cross(_track.ground_point(s + 2.0, x) - gp).normalized()
+		if up.y < 0.0:
+			up = -up
+		if 1.0 - up.y > max_slope * 0.5:
+			continue
+		var k: float = lerpf(float(sc[0]), float(sc[1]), pow(_rng.randf(), float(p.get("small", 1.0))))
+		var b := Basis(Vector3.UP, _rng.randf() * TAU)
+		if faces_road:
+			b = _stand(s, x, -sg * PI * 0.5 + _rng.randf_range(-0.2, 0.2)).basis
+		b = b * Basis.from_scale(Vector3(k * _rng.randf_range(0.92, 1.1), k * _rng.randf_range(0.86, 1.14), k * _rng.randf_range(0.92, 1.1)))
+		if lean > 0.0:
+			b = Basis(Quaternion(Vector3.UP, Vector3.UP.lerp(up, lean).normalized())) * b
+		_put(kind, s, Transform3D(b, gp - Vector3.UP * sink * k), (tint[0] as Color).lerp(tint[1] as Color, _rng.randf()), reach)
+		if radius > 0.0 and bool(p.get("breakable", false)):
+			_tag_last(s, x)
+		if skirt != "" and k > (float(sc[0]) + float(sc[1])) * 0.5: # smaller growth seats big shrubs in the ground
+			for q: int in 2:
+				var ss: float = s + _rng.randf_range(-1.6, 1.6)
+				var sx: float = sg * (_edge + maxf(dd + _rng.randf_range(-1.6, 1.6), 0.9))
+				_put(skirt, ss, Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.9, 1.6)), _track.ground_point(ss, sx)), Color.WHITE, 150.0)
+		# stones a wheel can roll over are not obstacles
+		if radius > 0.0 and dd - radius * k < SOLID_REACH and (kind != "rock" or k > 0.35):
+			_track.add_obstacle(s, x, radius * k, kind, bool(p.get("breakable", false)))
+
+
+## Runs of pieces end to end (fences, barriers, cliff faces): "line" = [piece length, run length min, max, gap min, max].
+func _line_up(p: Dictionary) -> void:
+	var kind: String = p["kind"]
+	if _variants(kind).is_empty():
+		return
+	var l: Array = p["line"]
+	var d: Array = p["d"]
+	var sc: Array = p["scale"]
+	var tint: Array = p.get("tint", [Color.WHITE, Color.WHITE])
+	var walls_only: bool = bool(p.get("walls_only", false))
+	for sg: float in ([-1.0, 1.0] if int(p.get("side", 0)) == 0 else [float(p["side"])]):
+		var s: float = _track.min_s() + 30.0 + _rng.randf() * float(l[4])
+		while s < _track.max_s() - 40.0:
+			var stop: float = s + _rng.randf_range(l[1], l[2])
+			var dd: float = _rng.randf_range(d[0], d[1])
+			while s < minf(stop, _track.max_s() - 40.0):
+				var k: float = _rng.randf_range(sc[0], sc[1])
+				var step: float = float(l[0]) * k
+				var at: float = dd + _rng.randf_range(-1.0, 1.0) * float(p.get("wander", 0.0))
+				var x: float = sg * (_edge + at)
+				if not _near_crossing(s, 14.0) and (not walls_only or not _track.is_drop(s, int(sg))):
+					var a: Vector3 = _track.ground_point(s - step * 0.5, x)
+					var b: Vector3 = _track.ground_point(s + step * 0.5, x)
+					var xf: Transform3D = _stand(s, x, -sg * PI * 0.5 + _rng.randf_range(-1.0, 1.0) * float(p.get("twist", 0.0)))
+					if walls_only:
+						xf.origin.y = _track.ground_point(s, sg * (_edge + 1.0)).y - float(p.get("sink", 0.0)) * k
+					else: # follow the grade between posts
+						var along: Vector3 = (b - a).normalized() * signf((b - a).dot(xf.basis.x))
+						xf.basis = Basis(along, Vector3.UP, along.cross(Vector3.UP).normalized())
+						xf.origin.y -= float(p.get("sink", 0.0))
+					var hgt: float = _rng.randf_range(0.8, 1.25) if walls_only else 1.0
+					xf.basis = xf.basis * Basis.from_scale(Vector3(k, k * hgt, k))
+					_put(kind, s, xf, (tint[0] as Color).lerp(tint[1] as Color, _rng.randf()), float(p.get("range", FAR)))
+					if p.has("radius") and at - float(p["radius"]) < SOLID_REACH:
+						_track.add_obstacle(s, x, float(p["radius"]) * k, kind, bool(p.get("breakable", false)))
+				s += step
+			s += _rng.randf_range(l[3], l[4])
+
+
+# ---------------------------------------------------------------- grass
+
+## Grass is a pool of patches around the camera. Each looks up the terrain on the GPU (see road_grass.gdshader).
+func _build_grass() -> void:
+	var g: Dictionary = _venue["grass"]
+	var mat: ShaderMaterial = RoadAssets.shader_material("road_grass")
+	for key: String in g:
+		mat.set_shader_parameter(key, g[key])
+	var rows: int = int((_track.max_s() - _track.min_s()) / 4.0)
+	var data := PackedFloat32Array()
+	data.resize(rows * GRASS_COLS * 2 * 4)
+	var o: int = 0
+	for r: int in rows:
+		var s: float = _track.min_s() + r * 4.0
+		for side: float in [-1.0, 1.0]:
+			for c: int in GRASS_COLS:
+				var p: Vector3 = _track.ground_point(s, side * (_edge + c))
+				data[o] = p.x
+				data[o + 1] = p.y
+				data[o + 2] = p.z
+				o += 4
+	var img := Image.create_from_data(GRASS_COLS * 2, rows, false, Image.FORMAT_RGBAF, data.to_byte_array())
+	mat.set_shader_parameter("ground_map", ImageTexture.create_from_image(img))
+	mat.set_shader_parameter("map_s0", _track.min_s())
+	mat.set_shader_parameter("sea_level", float(_venue.get("sea_level", -10000.0)))
+	var tufts: Array[ArrayMesh] = []
+	for l: int in 3:
+		var m: ArrayMesh = _tuft([14, 8, 5][l], [0.0100, 0.0170, 0.032][l], [2, 1, 1][l], 70)
+		m.surface_set_material(0, mat)
+		tufts.append(m)
+	var reach: float = float(g.get("reach", 26.0))
+	for ring: Array in [[0.05, minf(9.0, reach), 1000], [9.0, reach, 560]]:
+		var layouts: Array = []
+		if float(ring[1]) > float(ring[0]) + 1.0:
+			for v: int in 3:
+				var buf := PackedFloat32Array()
+				var rg := RandomNumberGenerator.new()
+				rg.seed = 500 + v
+				for i: int in int(ring[2]):
+					var a: float = rg.randf() * TAU
+					var k: float = rg.randf_range(0.6, 1.25)
+					var h: float = k * rg.randf_range(0.8, 1.3)
+					buf.append_array(PackedFloat32Array([cos(a) * k, 0.0, sin(a) * k, 0.0, 0.0, h, 0.0, 0.0, -sin(a) * k, 0.0, cos(a) * k, 0.0,
+							rg.randf_range(ring[0], ring[1]), rg.randf() * GRASS_STEP, rg.randf(), rg.randf()]))
+				var set: Array[MultiMesh] = []
+				for l: int in 3:
+					var mm := MultiMesh.new()
+					mm.transform_format = MultiMesh.TRANSFORM_3D
+					mm.use_custom_data = true
+					mm.mesh = tufts[l]
+					mm.instance_count = int(ring[2])
+					mm.buffer = buf
+					set.append(mm)
+				layouts.append(set)
+			_grass_layouts.append(layouts)
+	for i: int in (GRASS_BEHIND + GRASS_AHEAD + 1) * 2 * _grass_layouts.size():
+		var mi := MultiMeshInstance3D.new()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-34, -14, -34), Vector3(68, 32, 68))
+		add_child(mi)
+		_grass_nodes.append(mi)
+	set_process(true)
+
+
+## A tuft of curved blades. Fewer, wider blades for the far versions keep the same cover.
+func _tuft(blades: int, width: float, segs: int, sd: int) -> ArrayMesh:
+	var r := RandomNumberGenerator.new()
+	r.seed = sd
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n: int = 0
+	for b: int in blades:
+		var a: float = r.randf() * TAU
+		var root: Vector3 = Vector3(cos(a), 0.0, sin(a)) * sqrt(r.randf()) * 0.19
+		var dir: Vector3 = Vector3(cos(a + r.randf_range(-0.9, 0.9)), 0.0, sin(a + r.randf_range(-0.9, 0.9))).normalized()
+		var side: Vector3 = Vector3(-dir.z, 0.0, dir.x).rotated(Vector3.UP, r.randf_range(-0.7, 0.7))
+		var hgt: float = r.randf_range(0.14, 0.42)
+		var arc: float = r.randf_range(0.10, 0.75) * hgt
+		var g: float = r.randf()
+		var dead: float = r.randf()
+		var wd: float = width * r.randf_range(0.7, 1.3)
+		for i: int in segs + 1:
+			var u: float = float(i) / segs
+			var p: Vector3 = root + Vector3.UP * hgt * (u - 0.25 * u * u * arc / hgt) + dir * arc * u * u
+			for e: float in [-1.0, 1.0]:
+				st.set_normal((dir * -1.0 + Vector3.UP * (0.3 + u)).normalized())
+				st.set_color(Color(u, g, dead))
+				st.add_vertex(p + side * wd * 0.5 * e * (1.0 - u * 0.92))
+			if i > 0:
+				for q: int in [-2, -1, 0, -1, 1, 0]:
+					st.add_index(n + i * 2 + q)
+		n += (segs + 1) * 2
+	return st.commit()
+
+
+func _process(_dt: float) -> void:
+	if _grass_nodes.is_empty():
+		set_process(false)
+		return
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var here: int = int(floorf(_track.nearest_s(cam.global_position) / GRASS_STEP))
+	if here == _grass_at:
+		return
+	_grass_at = here
+	var span: int = GRASS_BEHIND + GRASS_AHEAD + 1
+	for k: int in range(here - GRASS_BEHIND, here + GRASS_AHEAD + 1):
+		var lod: int = 0 if k >= here and k <= here + 1 else (1 if k <= here + 3 else 2)
+		var s: float = k * GRASS_STEP
+		for ring: int in _grass_layouts.size():
+			for e: int in 2:
+				var side: float = -1.0 if e == 0 else 1.0
+				var mi: MultiMeshInstance3D = _grass_nodes[(posmod(k, span) * 2 + e) * _grass_layouts.size() + ring]
+				mi.multimesh = _grass_layouts[ring][posmod(k * 7 + e * 5, 3)][mini(lod + ring, 2)]
+				mi.position = _track.ground_point(s + GRASS_STEP * 0.5, side * (_edge + 12.0))
+				mi.set_instance_shader_parameter(&"place", Vector2(s, side))
+				mi.visible = s > _track.min_s() + 4.0 and s < _track.max_s() - 20.0
 
 
 # ---------------------------------------------------------------- road furniture
@@ -792,42 +791,131 @@ func _marker_posts() -> void:
 			if _near_crossing(s, 11.0) or _track.has_guardrail(s, int(sg)):
 				continue
 			var x: float = sg * (_edge + 0.3)
-			_put(kind, s, _stand(s, x, _rng.randf_range(-0.08, 0.08)), Color.WHITE, 420.0)
+			_put(kind, s, _stand(s, x, _rng.randf_range(-0.12, 0.12)), Color.WHITE, 420.0)
 			_track.add_obstacle(s, x, 0.08, kind, true)
 			_tag_last(s, x)
 		s += POST_EVERY
 
 
+## W-beam rail: pressed section with laps every 4 m on timber posts with block-outs, slightly out of true.
 func _guardrails() -> void:
 	if not bool(_venue.get("guardrail", false)):
 		return
-	var steel := Color(0.60, 0.60, 0.59)
-	# folded steel section: offset towards the road, height
-	var prof: Array[Vector2] = [Vector2(0.0, 0.47), Vector2(0.07, 0.52), Vector2(0.07, 0.58), Vector2(0.01, 0.625), Vector2(0.07, 0.67), Vector2(0.07, 0.73), Vector2(0.0, 0.78)]
+	var steel: ShaderMaterial = RoadAssets.shader_material("road_steel")
+	var post: Mesh = _post_mesh()
+	var x0: float = _edge + 0.42
 	for sg: float in [-1.0, 1.0]:
-		var x: float = sg * (_edge + 0.42)
 		var s: float = _track.min_s() + 8.0
-		while s < _track.max_s() - 8.0:
+		while s < _track.max_s() - 70.0:
+			var o: Vector3 = _track.sample(s + 32.0).origin
 			var sh := Shape.new()
-			var stop: float = minf(s + CHUNK, _track.max_s() - 8.0)
-			var origin: Vector3 = _track.sample((s + stop) * 0.5).origin
-			while s < stop:
-				if _track.has_guardrail(s, int(sg)) and _track.has_guardrail(s + 4.0, int(sg)):
-					var t0: Transform3D = _track.sample(s)
-					var t1: Transform3D = _track.sample(s + 4.0)
-					for i: int in prof.size() - 1:
-						var a: Vector3 = t0 * Vector3(x - sg * prof[i].x, prof[i].y, 0) - origin
-						var b: Vector3 = t1 * Vector3(x - sg * prof[i].x, prof[i].y, 0) - origin
-						var c: Vector3 = t1 * Vector3(x - sg * prof[i + 1].x, prof[i + 1].y, 0) - origin
-						var e: Vector3 = t0 * Vector3(x - sg * prof[i + 1].x, prof[i + 1].y, 0) - origin
-						sh.quad(a, b, c, e, steel, 0.0, 0.75)
-						sh.quad(a, e, c, b, steel, 0.0, 0.75)
-					_put("rail_post", s, Transform3D(t0.basis, t0 * Vector3(sg * (_edge + 0.52), 0, 0)), Color.WHITE, 350.0)
-				s += 4.0
+			var uv := PackedVector2Array()
+			var posts: Array[Transform3D] = []
+			var last: Array[Vector3] = []
+			var ln: Array[Vector3] = []
+			for r: int in 33:
+				var ss: float = s + r * 2.0
+				if not (_track.has_guardrail(ss, int(sg)) and _track.has_guardrail(ss + 2.0, int(sg))):
+					last = []
+					continue
+				var t: Transform3D = _track.sample(ss)
+				var g: Vector3 = _track.ground_point(ss, sg * x0)
+				var right: Vector3 = t.basis.x * sg
+				var sag: float = _clump.get_noise_1d(ss * 0.35) * 0.035
+				var push: float = _clump.get_noise_1d(ss * 0.21 + 50.0) * 0.05
+				var pts: Array[Vector3] = []
+				var ns: Array[Vector3] = []
+				for i: int in 13:
+					var u: float = i / 12.0
+					var depth: float = 0.041 - 0.041 * cos(u * TAU * 2.0)
+					var slope: float = 0.041 * TAU * 2.0 / 0.312 * sin(u * TAU * 2.0)
+					pts.append(g - right * (depth + 0.12 + push) + Vector3.UP * (0.43 + sag + 0.312 * u) - o)
+					ns.append((-right - Vector3.UP * slope).normalized())
+				if not last.is_empty():
+					for i: int in 12:
+						for q: Array in [[last[i], ln[i], ss - 2.0, i], [pts[i + 1], ns[i + 1], ss, i + 1], [last[i + 1], ln[i + 1], ss - 2.0, i + 1],
+								[last[i], ln[i], ss - 2.0, i], [pts[i], ns[i], ss, i], [pts[i + 1], ns[i + 1], ss, i + 1]]:
+							sh.v.append(q[0])
+							sh.n.append(q[1])
+							sh.c.append(Color(0.0, lerpf(1.0, 0.55, 0.5 - 0.5 * cos(int(q[3]) / 12.0 * TAU * 2.0)), 0.0))
+							uv.append(Vector2(q[2], 0.312 * int(q[3]) / 12.0))
+				last = pts
+				ln = ns
+				if r < 32:
+					var b := Basis(Vector3.UP, atan2(t.basis.z.x, t.basis.z.z) + (PI if sg < 0.0 else 0.0)).rotated(t.basis.z.normalized(), _rng.randf_range(-0.03, 0.03))
+					posts.append(Transform3D(b, _track.ground_point(ss, sg * (x0 + 0.13)) + Vector3.UP * _rng.randf_range(-0.04, 0.03)))
 			if not sh.v.is_empty():
-				_single(sh.mesh(_prop_mat, null), Transform3D(Basis.IDENTITY, origin), 700.0)
+				var a: Array = []
+				a.resize(Mesh.ARRAY_MAX)
+				a[Mesh.ARRAY_VERTEX] = sh.v
+				a[Mesh.ARRAY_NORMAL] = sh.n
+				a[Mesh.ARRAY_COLOR] = sh.c
+				a[Mesh.ARRAY_TEX_UV] = uv
+				var m := ArrayMesh.new()
+				m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+				m.surface_set_material(0, steel)
+				_single(m, Transform3D(Basis.IDENTITY, o), 900.0)
+			_posts(post, posts, 420.0)
+			s += 64.0
 
 
+func _posts(mesh: Mesh, xfs: Array[Transform3D], reach: float) -> void:
+	if xfs.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	var o: Vector3 = xfs[0].origin
+	for i: int in xfs.size():
+		mm.set_instance_transform(i, Transform3D(xfs[i].basis, xfs[i].origin - o))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.position = o
+	mi.visibility_range_end = reach
+	add_child(mi)
+
+
+## Weathered timber post and block-out with chamfered edges. Local +X points away from the road.
+func _post_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b: Array in [[Vector3(0.075, 0.55, 0.095), Vector3(0.0, 0.29, 0.0)], [Vector3(0.075, 0.18, 0.075), Vector3(-0.15, 0.59, 0.0)]]:
+		var h: Vector3 = b[0]
+		var ring: Array[Vector2] = []
+		const R := 0.012
+		for q: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]:
+			var e0 := Vector2(q.x * h.x, q.y * (h.z - R))
+			var e1 := Vector2(q.x * (h.x - R), q.y * h.z)
+			ring.append_array([e0, e1] if q.x * q.y > 0.0 else [e1, e0])
+		for i: int in 8:
+			var p: Vector2 = ring[i]
+			var q: Vector2 = ring[(i + 1) % 8]
+			var nrm := Vector3(q.y - p.y, 0.0, p.x - q.x).normalized()
+			var c: Vector3 = b[1]
+			for v: Array in [[p, -1.0], [q, 1.0], [q, -1.0], [p, -1.0], [p, 1.0], [q, 1.0]]:
+				st.set_normal(nrm)
+				st.set_uv(Vector2((v[0] as Vector2).x + (v[0] as Vector2).y, float(v[1]) * h.y))
+				st.add_vertex(c + Vector3((v[0] as Vector2).x, float(v[1]) * h.y, (v[0] as Vector2).y))
+			for v: Vector2 in [Vector2.ZERO, q, p]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(v * 2.0)
+				st.add_vertex(c + Vector3(v.x, h.y, v.y))
+	st.generate_tangents()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = RoadAssets.cached("branch")
+	m.albedo_color = Color(1.35, 1.25, 1.12) if m.albedo_texture != null else Color(0.34, 0.28, 0.22)
+	m.normal_texture = RoadAssets.cached("branch_n")
+	m.normal_enabled = m.normal_texture != null
+	m.roughness = 0.95
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(1.6, 0.5, 1.6)
+	st.set_material(m)
+	return st.commit()
+
+
+## Chevron boards on the outside of bends.
 func _bend_signs() -> void:
 	var s: float = 100.0
 	while s < _track.length + 300.0:
@@ -843,41 +931,70 @@ func _bend_signs() -> void:
 			s += 4.0
 
 
+## Timber power line with cross-arms, transformers and sagging conductors.
 func _utility_poles() -> void:
 	var p: Dictionary = _venue["poles"]
+	var wood: ShaderMaterial = RoadAssets.scan_material("pole", Color(1.0, 0.96, 0.9), 0.6, 1.0, 0.0, -1000.0)
+	var bits: ShaderMaterial = RoadAssets.scan_material("polebits", Color.WHITE, 0.8, 1.0, 0.0, -1000.0)
+	var meshes: Array[Mesh] = []
+	for id: String in ["pole2", "pole3", "pole1"]:
+		var src: ArrayMesh = RoadAssets.model(id) as ArrayMesh
+		if src == null:
+			push_warning("Scenery: no power pole model, leaving the line out")
+			return
+		var m: ArrayMesh = src.duplicate() as ArrayMesh
+		for q: int in m.get_surface_count():
+			m.surface_set_material(q, bits if m.surface_get_name(q).contains("pieces") else wood)
+		meshes.append(m)
+	var wire: ShaderMaterial = RoadAssets.shader_material("road_wire")
 	var x: float = float(p["side"]) * (_edge + float(p["d"]))
 	var s: float = _track.min_s() + 20.0
 	var last := Transform3D.IDENTITY
-	var have: bool = false
-	var wire_mat := StandardMaterial3D.new()
-	wire_mat.albedo_color = Color(0.05, 0.05, 0.05)
-	wire_mat.roughness = 0.6
-	wire_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var i: int = 0
 	while s < _track.max_s() - 20.0:
-		var xf: Transform3D = _stand(s, x)
-		_put("utility_pole", s, xf)
+		var t: Transform3D = _track.sample(s)
+		var b := Basis(Vector3.UP, atan2(t.basis.z.x, t.basis.z.z))
+		b = b.rotated(b.z, _rng.randf_range(-0.035, 0.035)).rotated(b.x, _rng.randf_range(-0.025, 0.025))
+		var xf := Transform3D(b.scaled_local(Vector3.ONE * 1.42), _track.ground_point(s, x) - Vector3.UP * 0.5)
+		_single(meshes[[0, 0, 1, 0, 2][i % 5]], xf, FAR)
 		_track.add_obstacle(s, x, 0.2, "utility_pole", false)
-		if have:
-			var im := SurfaceTool.new()
-			im.begin(Mesh.PRIMITIVE_TRIANGLES)
-			var origin: Vector3 = last.origin
-			for wx: float in [-1.05, -0.4, 0.4, 1.05]:
-				var a: Vector3 = last * Vector3(wx, 8.95, 0) - origin
-				var b: Vector3 = xf * Vector3(wx, 8.95, 0) - origin
-				var prev: Vector3 = a
-				for i: int in range(1, 9):
-					var f: float = i / 8.0
-					var q: Vector3 = a.lerp(b, f) - Vector3(0, 3.6 * f * (1.0 - f), 0)
-					for o: Vector3 in [Vector3(0, 0.013, 0), (b - a).cross(Vector3.UP).normalized() * 0.013]:
-						for pt: Vector3 in [prev - o, prev + o, q + o, prev - o, q + o, q - o]:
-							im.set_normal(Vector3.UP)
-							im.add_vertex(pt)
-					prev = q
-			im.set_material(wire_mat)
-			_single(im.commit(), Transform3D(Basis.IDENTITY, origin), 260.0, false)
+		if i > 0:
+			_single(_wires(last, xf, wire), Transform3D(Basis.IDENTITY, last.origin), 480.0, false)
 		last = xf
-		have = true
+		i += 1
 		s += float(p["every"])
+
+
+func _wires(from: Transform3D, to: Transform3D, mat: Material) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for a: Vector3 in [Vector3(-0.48, 6.0, 0.0), Vector3(-0.16, 6.0, 0.0), Vector3(0.16, 6.0, 0.0), Vector3(0.48, 6.0, 0.0),
+			Vector3(-0.24, 4.95, 0.0), Vector3(0.24, 4.95, 0.0), Vector3(0.07, 3.95, 0.0)]:
+		var p0: Vector3 = from * a - from.origin
+		var p1: Vector3 = to * a - from.origin
+		var sag: float = 0.75 + (6.0 - a.y) * 0.18 + _rng.randf() * 0.22
+		var first: int = v.size()
+		for q: int in 13:
+			var u: float = q / 12.0
+			for e: float in [-1.0, 1.0]:
+				v.append(p0.lerp(p1, u) - Vector3.UP * sag * 4.0 * u * (1.0 - u))
+				n.append((p1 - p0).normalized())
+				uv.append(Vector2(e, u))
+			if q > 0:
+				var c: int = first + q * 2
+				idx.append_array(PackedInt32Array([c - 2, c - 1, c, c - 1, c + 1, c]))
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.surface_set_material(0, mat)
+	return m
 
 
 func _lamps() -> void:
@@ -933,7 +1050,7 @@ func _gantry(s: float, text: String, finish: bool) -> void:
 	else:
 		for y: float in [7.70, 6.10]:
 			sh.box(Vector3(0, y, 0.53), Vector3(bw, 0.10, 0.02), Color(0.72, 0.44, 0.20), lit)
-	var mi: MeshInstance3D = _single(sh.mesh(_prop_mat, null), _track.sample(s), 1200.0)
+	var mi: MeshInstance3D = _single(sh.mesh(_prop_mat), _track.sample(s), 1200.0)
 	_label(mi, text, Vector3(0, 6.88, 0.56), 1.05, bw - 1.0, Color(0.90, 0.88, 0.82), 700.0)
 
 
@@ -969,33 +1086,9 @@ func _overhead(kind: String, s: float, i: int) -> void:
 				sh.beam(Vector3(x, 6.6, 0), Vector3(x, 7.5, 0), 0.06, steel, 0.6)
 			sh.box(Vector3(2.6, 6.95, 0.2), Vector3(5.4, 1.9, 0.06), Color(0.72, 0.72, 0.70))
 			sh.box(Vector3(2.6, 6.95, 0.235), Vector3(5.2, 1.7, 0.02), Color(0.20, 0.31, 0.38))
-			label = ["SALTPAN 12", "LAST WATER 40", "DRY SPOKE 8", "BONEYARD RD"][i % 4]
-		"rock_arch":
-			# overlapping blocks of stone read as one weathered arch
-			for k: int in 17:
-				var a: float = PI * k / 16.0
-				var b := Basis(Vector3.BACK, a)
-				var c := Vector3(cos(a) * (half + 5.0), sin(a) * 12.5 - 1.0, sin(k * 2.7) * 0.9)
-				var m: Mesh = _rock_mesh(Vector3(3.1 + absf(cos(a)), 6.2, 3.4), 300 + k, 0.36, 14, 18, func(_h: float) -> float: return 1.0, 0.5)
-				_put_mesh(m, frame * Transform3D(b, c - b * Vector3(0, 3.1, 0)), Color(0.60, 0.42, 0.32))
-			for sg: float in [-1.0, 1.0]:
-				_track.add_obstacle(s, sg * (half + 2.6), 2.4, "rock", false)
-			return
+			label = String(_venue["signs"][i % (_venue["signs"] as Array).size()])
 		"timber_bridge":
 			_timber_bridge(sh, half)
-		"banner_span":
-			for sg: float in [-1.0, 1.0]:
-				sh.tube(Vector3(sg * half, -1.5, 0), Vector3(sg * half, 8.0, 0), 0.17, 0.12, 10, Color(0.70, 0.69, 0.67), 0.2)
-			var prev := Vector3(-half, 7.8, 0)
-			var cols: Array[Color] = [Color(0.64, 0.32, 0.26), Color(0.82, 0.79, 0.72), Color(0.26, 0.41, 0.47), Color(0.75, 0.59, 0.31)]
-			for k: int in range(1, 25):
-				var f: float = k / 24.0
-				var q := Vector3(lerpf(-half, half, f), 7.8 - 3.2 * f * (1.0 - f), 0)
-				sh.beam(prev, q, 0.025, Color(0.2, 0.2, 0.2))
-				var tip: Vector3 = (prev + q) * 0.5 + Vector3(0, -0.52, 0.05)
-				sh.tri(prev, tip, q, cols[k % 4])
-				sh.tri(q, tip, prev, cols[k % 4])
-				prev = q
 		"pipe_bridge":
 			var rust := Color(0.40, 0.33, 0.29)
 			for sg: float in [-1.0, 1.0]:
@@ -1008,7 +1101,7 @@ func _overhead(kind: String, s: float, i: int) -> void:
 				sh.box(Vector3(x, 6.45, 0.85), Vector3(0.5, 0.10, 0.16), Color(1.0, 0.30, 0.14), 4.0)
 	for sg: float in [-1.0, 1.0]:
 		_track.add_obstacle(s, sg * half, 0.4, kind, false)
-	var mi: MeshInstance3D = _single(sh.mesh(_prop_mat, null), frame, 1000.0)
+	var mi: MeshInstance3D = _single(sh.mesh(_prop_mat), frame, 1000.0)
 	if label != "":
 		_label(mi, label, Vector3(2.6, 6.95, 0.26), 0.62, 4.6, Color(0.88, 0.89, 0.88), 450.0)
 
@@ -1032,21 +1125,6 @@ func _timber_bridge(sh: Shape, half: float) -> void:
 		for k: int in 12:
 			var x: float = lerpf(-end, end, k / 11.0)
 			sh.beam(Vector3(x, 6.5, z), Vector3(x, 7.75, z), 0.12, wood)
-
-
-func _put_mesh(m: Mesh, xf: Transform3D, tint: Color) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = m
-	mm.instance_count = 1
-	mm.set_instance_transform(0, Transform3D.IDENTITY)
-	mm.set_instance_color(0, tint)
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.transform = xf
-	mi.visibility_range_end = 1000.0
-	add_child(mi)
 
 
 func _billboards() -> void:
@@ -1080,7 +1158,7 @@ func _billboards() -> void:
 			for px: float in [-2.2, 0.0, 2.2]:
 				sh.beam(Vector3(px, base - 0.15, 0.2), Vector3(px, base - 0.05, 1.0), 0.05, frame)
 				sh.box(Vector3(px, base, 1.0), Vector3(0.45, 0.12, 0.16), Color(1.0, 0.94, 0.80), 3.0)
-		var mi: MeshInstance3D = _single(sh.mesh(_prop_mat, null), _stand(s, x, -sg * 0.28), FAR)
+		var mi: MeshInstance3D = _single(sh.mesh(_prop_mat), _stand(s, x, -sg * 0.28), FAR)
 		_label(mi, String(ad[0]), Vector3(0, base + 1.95, 0.12), 1.05, 6.4, ink.darkened(0.25) if night else ink, 500.0)
 		_label(mi, String(ad[1]), Vector3(0, base + 0.88, 0.12), 0.46, 6.2, ink.darkened(0.25) if night else ink, 260.0)
 		_track.add_obstacle(s, x, 0.4, "billboard", false)
@@ -1088,65 +1166,132 @@ func _billboards() -> void:
 
 # ---------------------------------------------------------------- the city
 
+func _facade(src: BaseMaterial3D, surface: String, front: float, gap: float) -> ShaderMaterial:
+	var m: ShaderMaterial = RoadAssets.shader_material("road_facade")
+	if src.albedo_texture != null:
+		m.set_shader_parameter("albedo_tex", src.albedo_texture)
+	if src.normal_texture != null:
+		m.set_shader_parameter("normal_tex", src.normal_texture)
+	if src.roughness_texture != null:
+		m.set_shader_parameter("rough_tex", src.roughness_texture)
+	m.set_shader_parameter("base", src.albedo_color)
+	m.set_shader_parameter("tinted", 1.0 if surface.contains("plaster") else 0.0)
+	m.set_shader_parameter("glass", 1.0 if surface.contains("glass") else 0.0)
+	m.set_shader_parameter("front", front)
+	m.set_shader_parameter("gap", gap)
+	var l: Dictionary = _venue["lamps"]
+	m.set_shader_parameter("lamp_every", float(l["every"]))
+	m.set_shader_parameter("lamp_x", _edge)
+	m.set_shader_parameter("lamp_col", l["color"])
+	m.set_shader_parameter("lamp_energy", float(l["energy"]))
+	return m
+
+
+## Street front from scanned facade blocks, then two rows of plain towers whose windows make the skyline.
 func _city() -> void:
+	const GAP := 4.2
+	var every: float = float(_venue["lamps"]["every"])
+	var paints: Array[Color] = [Color(0.52, 0.41, 0.36), Color(0.56, 0.54, 0.50), Color(0.46, 0.49, 0.52), Color(0.60, 0.57, 0.51), Color(0.40, 0.35, 0.33), Color(0.49, 0.51, 0.49)]
+	var stock: Array = []
+	for e: Array in STREET:
+		var src: ArrayMesh = RoadAssets.model(e[0]) as ArrayMesh
+		if src == null:
+			push_warning("Scenery: no building '%s', leaving it out" % e[0])
+			continue
+		var box: AABB = src.get_aabb()
+		var cuts: Array[ArrayMesh] = []
+		for id: String in [e[0], String(e[0]) + "_far"]:
+			var cut: ArrayMesh = RoadAssets.model(id) as ArrayMesh
+			if cut == null:
+				continue
+			var m: ArrayMesh = cut.duplicate() as ArrayMesh
+			for i: int in m.get_surface_count():
+				m.surface_set_material(i, _facade(cut.surface_get_material(i) as BaseMaterial3D, cut.surface_get_name(i), box.end.z, GAP))
+			cuts.append(m)
+		stock.append([cuts, box, e[1]])
+	var groups: Dictionary[String, Array] = {}
+	for sg: float in [-1.0, 1.0]:
+		var s: float = _track.min_s() + 30.0
+		while s < _track.max_s() - 40.0 and not stock.is_empty():
+			var id: int = _rng.randi() % stock.size()
+			if _rng.randf() > float(stock[id][2]):
+				continue
+			var box: AABB = stock[id][1]
+			var mid: float = s + box.size.x * 0.5
+			if _near_crossing(mid, box.size.x * 0.5 + 8.0):
+				s += 6.0
+				continue
+			var stand: Transform3D = _stand(mid, 0.0, -sg * PI * 0.5)
+			var right: Vector3 = _track.sample(mid).basis.x
+			right.y = 0.0
+			var p: Vector3 = stand.origin + right.normalized() * sg * (_edge + GAP + box.end.z)
+			p.y -= absf(_track.grade(mid)) * box.size.x * 0.5 + 0.05
+			var key: String = "%d|%d" % [id, int(floorf(mid / 64.0))]
+			if not groups.has(key):
+				groups[key] = []
+			groups[key].append([Transform3D(stand.basis, p), Color(paints[_rng.randi() % paints.size()].darkened(_rng.randf_range(0.0, 0.25)), 1.0),
+					Color(fposmod(mid, every * 2.0), sg, _rng.randf(), 0.0)])
+			s += box.size.x + (_rng.randf_range(0.0, 0.3) if _rng.randf() < 0.7 else _rng.randf_range(3.0, 9.0))
+	for key: String in groups:
+		var cuts: Array = stock[int(key.get_slice("|", 0))][0]
+		for l: int in cuts.size(): # full window frames near by, simpler ones down the street
+			var mi: MultiMeshInstance3D = _group(cuts[l], groups[key])
+			mi.visibility_range_begin = 0.0 if l == 0 else 50.0
+			mi.visibility_range_end = 420.0 if l == cuts.size() - 1 else 50.0 # the skyline closes the street beyond
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_skyline()
+	_cross_streets()
+
+
+func _group(mesh: Mesh, list: Array) -> MultiMeshInstance3D:
+	var origin: Vector3 = (list[0][0] as Transform3D).origin
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = list.size()
+	for i: int in list.size():
+		var xf: Transform3D = list[i][0]
+		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - origin))
+		mm.set_instance_color(i, list[i][1])
+		mm.set_instance_custom_data(i, list[i][2])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.position = origin
+	add_child(mi)
+	return mi
+
+
+func _skyline() -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE
 	box.material = RoadAssets.shader_material("road_building")
-	var tones: Array[Color] = [Color(0.45, 0.35, 0.31), Color(0.42, 0.41, 0.40), Color(0.50, 0.45, 0.40), Color(0.33, 0.35, 0.37), Color(0.38, 0.31, 0.27)]
+	var tones: Array[Color] = [Color(0.45, 0.38, 0.34), Color(0.42, 0.41, 0.40), Color(0.50, 0.46, 0.42), Color(0.33, 0.35, 0.37)]
 	var groups: Dictionary[int, Array] = {}
-	for layer: int in 3:
+	for layer: int in 2:
 		for sg: float in [-1.0, 1.0]:
 			var s: float = _track.min_s() + 30.0
 			while s < _track.max_s() - 40.0:
-				var w: float = _rng.randf_range(16.0, 36.0) * (1.0 + layer * 0.5)
-				var dep: float = _rng.randf_range(14.0, 24.0) * (1.0 + layer * 0.4)
-				var h: float = [_rng.randf_range(8.0, 24.0), _rng.randf_range(20.0, 52.0), _rng.randf_range(40.0, 110.0)][layer]
+				var w: float = _rng.randf_range(18.0, 34.0) * (1.0 + layer * 0.5)
+				var dep: float = _rng.randf_range(16.0, 26.0) * (1.0 + layer * 0.4)
+				var h: float = _rng.randf_range(22.0, 48.0) if layer == 0 else _rng.randf_range(40.0, 125.0)
 				var mid: float = s + w * 0.5
-				if layer == 0 and _near_crossing(mid, w * 0.5 + 9.0):
-					s += 6.0
-					continue
-				var d: float = 3.6 + _rng.randf() * 1.2 + dep * 0.5
-				if layer > 0:
-					d = (52.0 if layer == 1 else 170.0) + _rng.randf() * 30.0
 				var stand: Transform3D = _stand(mid, 0.0)
-				# sink by half the rise across the frontage so nothing floats on a grade
-				var p: Vector3 = stand.origin + stand.basis.x * sg * (_edge + d)
+				var p: Vector3 = stand.origin + stand.basis.x * sg * (_edge + ([44.0, 165.0][layer] as float) + _rng.randf() * 34.0)
 				p.y -= absf(_track.grade(mid)) * w * 0.5 + 0.3
-				var tone: Color = tones[_rng.randi() % tones.size()].darkened(_rng.randf_range(0.0, 0.25))
-				var g: int = int(floorf(mid / (CHUNK * 2.0))) * 4 + layer
+				var g: int = int(floorf(mid / (CHUNK * 2.0))) * 2 + layer
 				if not groups.has(g):
 					groups[g] = []
-				groups[g].append([Transform3D(stand.basis, p), Vector3(w, h, dep), tone])
-				if layer == 0:
-					var roof := Transform3D(stand.basis, p + Vector3(0, h, 0))
-					if _rng.randf() < 0.5:
-						groups[g].append([roof, Vector3(w * 0.35, 2.6, dep * 0.4), tone.darkened(0.3)])
-					groups[g].append([roof, Vector3(w + 0.5, 0.7, dep + 0.5), tone.darkened(0.15)])
-				s += w + (_rng.randf_range(0.4, 7.0) if layer == 0 else _rng.randf_range(12.0, 60.0) * layer)
-	var ranges: Array[float] = [900.0, 1300.0, 2400.0]
+				var tone: Color = tones[_rng.randi() % tones.size()].darkened(_rng.randf_range(0.0, 0.3))
+				for part: Array in [[Vector3(w, h, dep), 0.0], [Vector3(w * 0.4, 4.0, dep * 0.4), h]]:
+					var sz: Vector3 = part[0]
+					groups[g].append([Transform3D(stand.basis * Basis.from_scale(sz), p + Vector3(0, float(part[1]) + sz.y * 0.5, 0)), tone, Color(sz.x, sz.y, sz.z, _rng.randf())])
+				s += w + _rng.randf_range(8.0, 40.0) * (1.0 + layer)
 	for g: int in groups:
-		var layer: int = posmod(g, 4)
-		var list: Array = groups[g]
-		var origin: Vector3 = (list[0][0] as Transform3D).origin
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.use_custom_data = true
-		mm.mesh = box
-		mm.instance_count = list.size()
-		for i: int in list.size():
-			var xf: Transform3D = list[i][0]
-			var sz: Vector3 = list[i][1]
-			mm.set_instance_transform(i, Transform3D(xf.basis * Basis.from_scale(sz), xf.origin - origin + Vector3(0, sz.y * 0.5, 0)))
-			mm.set_instance_color(i, list[i][2])
-			mm.set_instance_custom_data(i, Color(sz.x, sz.y, sz.z, _rng.randf()))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.position = origin
-		mi.visibility_range_end = ranges[layer]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if layer > 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(mi)
-	_cross_streets()
+		var mi: MultiMeshInstance3D = _group(box, groups[g])
+		mi.visibility_range_end = [1300.0, 2400.0][posmod(g, 2)]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _cross_streets() -> void:
@@ -1178,4 +1323,4 @@ func _cross_streets() -> void:
 				for o: Vector2 in [Vector2(px - 0.24, -1.4), Vector2(px + 0.24, -1.4), Vector2(px + 0.24, 1.4), Vector2(px - 0.24, 1.4)]:
 					bar.append(_track.sample(c + sg * 8.0 + o.y) * Vector3(o.x, 0.012, 0) - origin)
 				sh.quad(bar[0], bar[1], bar[2], bar[3], paint)
-		_single(sh.mesh(tar, null), Transform3D(Basis.IDENTITY, origin), 600.0, false)
+		_single(sh.mesh(tar), Transform3D(Basis.IDENTITY, origin), 600.0, false)

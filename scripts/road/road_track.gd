@@ -65,7 +65,7 @@ func build(p_venue: Dictionary, length_m: float, p_seed: int) -> void:
 	_lamp_nodes.clear()
 	world_environment = null
 	sun = null
-	venue = p_venue
+	venue = p_venue.duplicate()
 	length = maxf(length_m, 200.0)
 	track_seed = p_seed
 	_sh = float(venue.get("shoulder", 2.0))
@@ -73,6 +73,11 @@ func build(p_venue: Dictionary, length_m: float, p_seed: int) -> void:
 	_n_b = _make_noise(p_seed + 23)
 
 	_build_centre_line()
+	if venue.has("sea_level"): # the road always clears the beach, however far the hills take it down
+		var lowest: float = INF
+		for p: Vector3 in _pos:
+			lowest = minf(lowest, p.y)
+		venue["sea_level"] = minf(float(venue["sea_level"]), lowest - 8.0)
 	_place_crossings()
 	_build_terrain_points()
 	_build_meshes()
@@ -395,7 +400,7 @@ func _make_noise(sd: int) -> FastNoiseLite:
 func _build_terrain_points() -> void:
 	var edge: float = _hw + _sh
 	_rings = PackedFloat32Array([edge, edge + 1.0, edge + 2.5, edge + 4.0, edge + 6.0, edge + 9.0, NEAR,
-			28.5, 32.0, 36.5, 42.0, 49.0, 58.0, 68.0, 80.0, 96.0, 115.0, 140.0, 175.0, 230.0, 310.0, 420.0, 640.0])
+			28.5, 32.0, 36.5, 42.0, 49.0, 58.0, 68.0, 80.0, 96.0, 115.0, 140.0, 175.0, 230.0, 310.0, 420.0, 560.0, 720.0, 900.0, 1100.0, 1350.0, 1650.0, 2300.0])
 	var rc: int = _rings.size()
 	_rows = int(float(_count - 1) / ROW_STEP) + 1
 	var kind: String = venue.get("terrain", "flats")
@@ -442,6 +447,7 @@ func _terrain_y(kind: String, side: float, t: float, s: float, q: Vector3, base:
 	var nx: float = _n_a.get_noise_2d(q.x * 0.011, q.z * 0.011)
 	var nb: float = _n_b.get_noise_2d(q.x * 0.0028, q.z * 0.0028)
 	var nf: float = _n_b.get_noise_2d(q.x * 0.06, q.z * 0.06)
+	var far: float = _far_hills(kind, q) * smoothstep(420.0, 1500.0, t) if t > 420.0 else 0.0
 	match kind:
 		"gorge":
 			var rough: float = nx * 0.5 + 0.5
@@ -453,25 +459,43 @@ func _terrain_y(kind: String, side: float, t: float, s: float, q: Vector3, base:
 			var down: float = -1.2 * smoothstep(0.6, 3.0, t) - 24.0 * smoothstep(4.0, 26.0, t) \
 					- 16.0 * smoothstep(30.0, 72.0, t) + nx * 6.0 * smoothstep(8.0, 40.0, t) + nf * 2.6 * smoothstep(4.0, 12.0, t) \
 					+ 74.0 * smoothstep(150.0, 330.0, t) + 30.0 * smoothstep(330.0, 460.0, t) * (nb + 0.8)
-			return base + lerpf(down, up, wall)
+			return base + lerpf(down, up, wall) + far
 		"forest":
 			var ditch: float = -0.75 * smoothstep(0.4, 2.5, t) * (1.0 - smoothstep(3.0, 8.0, t))
 			var bank: float = (_n_b.get_noise_1d(s * 0.0045 + side * 33.0) * 11.0 + 2.5) * smoothstep(3.0, 26.0, t)
 			return base + ditch + bank + nx * 5.0 * smoothstep(10.0, 60.0, t) + nf * 0.6 * smoothstep(3.0, 10.0, t) \
-					+ (nb + 0.55) * 46.0 * smoothstep(40.0, 420.0, t)
+					+ (nb + 0.55) * 46.0 * smoothstep(40.0, 420.0, t) + far
 		"coast":
 			if side > 0.0:
 				var sea: float = float(venue.get("sea_level", -17.0))
-				var reach: float = 58.0 + 38.0 * _n_b.get_noise_1d(s * 0.0032)
+				var reach: float = 58.0 + 38.0 * _n_b.get_noise_1d(s * 0.0032) + _headland(s)
 				var y: float = lerpf(base - 0.6 * smoothstep(0.5, 3.0, t), sea + 1.6, smoothstep(2.0, reach, t))
 				y = lerpf(y, sea - 9.0, smoothstep(reach * 0.9, reach + 80.0, t))
 				return y + (nx * 3.2 + nf * 0.9) * smoothstep(5.0, 30.0, t) * (1.0 - smoothstep(reach, reach + 60.0, t))
 			return base - 0.35 * smoothstep(0.3, 2.0, t) + nx * 3.0 * smoothstep(6.0, 40.0, t) + nf * 0.5 * smoothstep(3.0, 10.0, t) \
-					+ (nb + 0.5) * 62.0 * smoothstep(34.0, 360.0, t)
+					+ (nb + 0.5) * 62.0 * smoothstep(34.0, 360.0, t) + far
 		"city":
 			return base - 0.04 * smoothstep(0.0, 1.0, t)
 	return base - 0.35 * smoothstep(0.2, 2.5, t) + nx * 2.4 * smoothstep(6.0, 50.0, t) + nf * 0.35 * smoothstep(2.0, 8.0, t) \
-			+ (nb + 0.1) * 20.0 * smoothstep(90.0, 460.0, t)
+			+ (nb + 0.1) * 20.0 * smoothstep(90.0, 460.0, t) + far
+
+
+## Hills towards the horizon, so no venue ends in an empty line.
+func _far_hills(kind: String, q: Vector3) -> float:
+	var n: float = _n_a.get_noise_2d(q.x * 0.0008, q.z * 0.0008) * 2.6
+	var ridge: float = exp(-n * n)
+	var rough: float = _n_b.get_noise_2d(q.x * 0.006, q.z * 0.006)
+	match kind:
+		"gorge": return 60.0 + 190.0 * ridge + rough * 40.0
+		"forest": return 40.0 + 260.0 * ridge + rough * 34.0
+		"coast": return 20.0 + 250.0 * ridge + rough * 28.0
+		"flats": return 150.0 * ridge * ridge + rough * 16.0 - 10.0
+	return 0.0
+
+
+## Extra land on the seaward side, so the shore steps out into points and back into bays.
+func _headland(s: float) -> float:
+	return 330.0 * smoothstep(0.12, 0.5, _n_a.get_noise_1d(s * 0.0011 + 70.0))
 
 
 # ---------------------------------------------------------------- meshes and materials
@@ -484,8 +508,8 @@ func _build_meshes() -> void:
 	var holder := Node3D.new()
 	holder.name = "Surface"
 	add_child(holder)
-	# Flat ground gains nothing from casting shadows; canyon walls and hills do.
-	var flat_land: bool = String(venue["terrain"]) in ["city", "flats"]
+	# Flat or overcast land gains nothing from casting shadows; canyon walls and coast hills do.
+	var flat_land: bool = String(venue["terrain"]) in ["city", "flats", "forest"]
 	var row: int = 0
 	while row < _rows - 1:
 		var last: int = mini(row + rows_per_chunk, _rows - 1)
@@ -499,6 +523,7 @@ func _build_meshes() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if flat_land else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		holder.add_child(mi)
 		row = last
+	_build_far_end(ground_mat)
 
 
 func _commit(mesh: ArrayMesh, v: PackedVector3Array, n: PackedVector3Array, tangents: PackedFloat32Array,
@@ -605,7 +630,7 @@ func _road_material() -> ShaderMaterial:
 	m.set_shader_parameter("finish_s", length)
 	m.set_shader_parameter("wear_offset", 1000.0 + float(posmod(track_seed * 37, 4000)))
 	_apply_lamp_uniforms(m)
-	RoadAssets.layer(m, "asphalt", "asp", "", "asp_n", "asp_r")
+	RoadAssets.layer(m, "asphalt", "asp", "", "asp_n")
 	RoadAssets.layer(m, "stones", "grv", "grv_mean", "grv_n")
 	return m
 
@@ -633,18 +658,122 @@ func _ground_material() -> ShaderMaterial:
 	return m
 
 
+## Water as a grid that follows the shore. UV2.x carries the depth, which drives breakers and foam.
 func _build_sea() -> void:
-	var box: AABB = AABB(_pos[0], Vector3.ZERO)
-	for i: int in range(0, _count, 50):
-		box = box.expand(_pos[i])
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(box.size.x + 9000.0, box.size.z + 7000.0)
-	pm.material = RoadAssets.shader_material("road_sea")
+	var sea: float = float(venue.get("sea_level", -17.0))
+	var mat: ShaderMaterial = RoadAssets.shader_material("road_sea")
+	var cols := PackedFloat32Array()
+	var x: float = 26.0
+	while x < _rings[-1]:
+		cols.append(x)
+		x += 4.0 if x < 260.0 else 4.0 + (x - 260.0) * 0.14
+	cols.append(_rings[-1])
+	var w: int = cols.size() + 1
+	var ring_at := PackedInt32Array()
+	var ring_t := PackedFloat32Array()
+	for c: float in cols:
+		var r: int = 0
+		while r < _rings.size() - 2 and _rings[r + 1] < c:
+			r += 1
+		ring_at.append(r)
+		ring_t.append((c - _rings[r]) / (_rings[r + 1] - _rings[r]))
+	var rc: int = _rings.size()
+	var land: PackedVector3Array = _terrain[1]
+	var holder := Node3D.new()
+	holder.name = "Sea"
+	add_child(holder)
+	var row: int = 0
+	while row < _rows - 1:
+		var last: int = mini(row + int(CHUNK / (DS * ROW_STEP)), _rows - 1)
+		var o := Vector3(_pos[row * ROW_STEP].x, sea, _pos[row * ROW_STEP].z)
+		var v := PackedVector3Array()
+		var uv2 := PackedVector2Array()
+		for r: int in range(row, last + 1):
+			for c: int in cols.size():
+				var i: int = r * rc + ring_at[c]
+				var p: Vector3 = land[i].lerp(land[i + 1], ring_t[c])
+				v.append(Vector3(p.x - o.x, 0.0, p.z - o.z))
+				uv2.append(Vector2(clampf(sea - p.y, -3.0, 60.0), 0.0))
+			v.append(v[-1] + Vector3(9000.0, 0.0, 0.0))
+			uv2.append(Vector2(60.0, 0.0))
+		_sea_piece(holder, mat, v, uv2, w, o)
+		row = last
+	# open water past the end of the road
+	var e: Vector3 = _pos[_count - 1]
+	var far_v := PackedVector3Array()
+	var far_uv := PackedVector2Array()
+	for z: float in [0.0, -9000.0]:
+		for fx: float in [-6000.0, 9000.0 + _rings[-1]]:
+			far_v.append(Vector3(fx, 0.0, z))
+			far_uv.append(Vector2(60.0, 0.0))
+	_sea_piece(holder, mat, far_v, far_uv, 2, Vector3(e.x, sea, e.z))
+
+
+func _sea_piece(holder: Node3D, mat: Material, v: PackedVector3Array, uv2: PackedVector2Array, w: int, o: Vector3) -> void:
+	var idx := PackedInt32Array()
+	for r: int in v.size() / w - 1:
+		for c: int in w - 1:
+			var a: int = r * w + c
+			if uv2[a].x <= -3.0 and uv2[a + 1].x <= -3.0 and uv2[a + w].x <= -3.0 and uv2[a + w + 1].x <= -3.0:
+				continue # dry land
+			idx.append_array(PackedInt32Array([a, a + w, a + 1, a + 1, a + w, a + w + 1]))
+	if idx.is_empty():
+		return
+	var n := PackedVector3Array()
+	n.resize(v.size())
+	n.fill(Vector3.UP)
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.surface_set_material(0, mat)
 	var mi := MeshInstance3D.new()
-	mi.name = "Sea"
-	mi.mesh = pm
+	mi.mesh = m
+	mi.position = o
+	mi.extra_cull_margin = 3.0
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(box.get_center().x, float(venue.get("sea_level", -17.0)), box.get_center().z)
+	holder.add_child(mi)
+
+
+## Hills closing the view past the last metre of road.
+func _build_far_end(mat: Material) -> void:
+	var kind: String = venue.get("terrain", "flats")
+	const NX := 77
+	const NZ := 44
+	var e: Vector3 = _pos[_count - 1]
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	for j: int in NZ:
+		for i: int in NX:
+			var x: float = (i - NX / 2) * 60.0
+			var p := Vector3(e.x + x, 0.0, e.z - j * 60.0 + 12.0)
+			var side: float = 1.0 if x > 0.0 else -1.0
+			var near: float = ground_point(max_s() - 6.0, side * clampf(absf(x), _hw + _sh + 1.0, 2290.0)).y - 0.4
+			var y: float = e.y + (0.0 if kind == "city" else 20.0 + _far_hills(kind, p))
+			if kind == "coast" and x > 0.0:
+				y = lerpf(y, float(venue["sea_level"]) - 12.0, smoothstep(300.0, 900.0, x + _n_b.get_noise_1d(p.z * 0.002) * 500.0))
+			p.y = lerpf(near, y, smoothstep(0.0, 900.0, j * 60.0))
+			v.append(p - e)
+			uv.append(Vector2(999.0, 0.0))
+	var n := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for j: int in NZ:
+		for i: int in NX:
+			var a: int = j * NX + i
+			n.append((v[j * NX + mini(i + 1, NX - 1)] - v[j * NX + maxi(i - 1, 0)]).cross(v[mini(j + 1, NZ - 1) * NX + i] - v[maxi(j - 1, 0) * NX + i]).normalized())
+			if i < NX - 1 and j < NZ - 1:
+				idx.append_array(PackedInt32Array([a, a + NX, a + 1, a + 1, a + NX, a + NX + 1]))
+	var m := ArrayMesh.new()
+	_commit(m, v, n, PackedFloat32Array(), uv, idx, mat)
+	var mi := MeshInstance3D.new()
+	mi.name = "FarLand"
+	mi.mesh = m
+	mi.position = e
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
 
@@ -713,7 +842,6 @@ func _build_atmosphere() -> void:
 ## The road shader paints every lamp's pool. A handful of real lights follow the camera so that
 ## bikes and cars passing underneath are lit too.
 func _build_real_lamps() -> void:
-	set_process(venue.has("lamps"))
 	if not venue.has("lamps"):
 		return
 	for i: int in REAL_LAMPS:
@@ -728,6 +856,10 @@ func _build_real_lamps() -> void:
 
 
 func _process(_dt: float) -> void:
+	# grazing sunlight stripes flat ground unless shadows get more bias than the graphics presets give
+	if sun != null and sun.shadow_enabled and sun.basis.z.y < 0.26 and sun.shadow_bias < 0.09:
+		sun.shadow_bias = 0.09
+		sun.shadow_normal_bias = 3.2
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null or _lamp_nodes.is_empty():
 		return

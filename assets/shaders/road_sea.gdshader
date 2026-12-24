@@ -1,32 +1,90 @@
 shader_type spatial;
-render_mode specular_schlick_ggx, diffuse_burley;
+// Open water: long swell plus wind chop, depth-tinted, foam on crests, along the shore and round rocks.
+render_mode specular_schlick_ggx, cull_disabled, depth_draw_always;
+#include "res://assets/shaders/road_common.gdshaderinc"
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+uniform float clock = 0.0; // race time, so pictures and replays match
+uniform vec2 wind = vec2(-0.86, 0.50);
+varying vec3 wp;
+varying float crest;
+varying float shore; // metres of water below the calm surface
 
-uniform vec3 deep : source_color = vec3(0.07, 0.15, 0.19);
-uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
-
-varying vec3 wpos;
-
-void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+const int WAVES = 7;
+void wave(vec2 p, float t, vec2 dir, float len, float amp, float steep, inout vec3 off, inout vec3 dxs, inout float cr) {
+	float k = TAU / len, f = k * dot(dir, p) - sqrt(9.81 * k) * t, a = amp;
+	off += vec3(dir.x * cos(f), 0.0, dir.y * cos(f)) * a * steep + vec3(0.0, a * sin(f), 0.0);
+	dxs += vec3(dir.x, 0.0, dir.y) * k * a * cos(f);
+	cr += sin(f) * a;
 }
 
-float waves(vec2 p) {
-	return texture(noise_tex, p * 0.006 + TIME * vec2(0.0030, 0.0020)).r * 2.4
-		+ texture(noise_tex, p * vec2(0.021, 0.016) + TIME * vec2(0.007, 0.004)).r
-		+ texture(noise_tex, p * 0.071 - TIME * vec2(0.013, -0.008)).r * 0.35;
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float t = TIME;
+	shore = UV2.x;
+	float calm = smoothstep(0.0, 9.0, shore) * 0.85 + 0.15;
+	float near = 1.0 - smoothstep(250.0, 900.0, length(w - (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz));
+	vec3 off = vec3(0.0), g = vec3(0.0); float cr = 0.0;
+	vec2 d = wind;
+	wave(w.xz, t, normalize(d), 41.0, 0.42, 0.9, off, g, cr);
+	wave(w.xz, t, normalize(d + vec2(0.3, 0.5)), 27.0, 0.27, 0.9, off, g, cr);
+	wave(w.xz, t, normalize(d + vec2(-0.5, -0.6)), 17.0, 0.18, 1.0, off, g, cr);
+	wave(w.xz, t, normalize(d + vec2(0.7, -0.4)), 10.5, 0.11, 1.0, off, g, cr);
+	wave(w.xz, t, normalize(d + vec2(-0.2, 0.9)), 6.4, 0.065, 1.0, off, g, cr);
+	off *= calm * near; g *= calm * near;
+	// swell stands up into breakers over the shallows
+	float bz = smoothstep(6.5, 3.0, shore) * smoothstep(0.2, 1.4, shore);
+	float ph = shore * 1.05 + t * 0.62 + (textureLod(noise_tex, w.xz * 0.004, 3.0).r - 0.5) * 9.0;
+	float br = pow(0.5 + 0.5 * sin(ph), 5.0);
+	off.y += br * bz * 0.75;
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(w + off, 1.0)).xyz;
+	NORMAL = normalize(vec3(-g.x, 1.0, -g.z));
+	crest = cr * calm + br * bz * 1.6;
+	wp = w + off;
+}
+
+vec2 chop(vec2 p, float t, float scale, vec2 v) {
+	// slope from height differences of tiling noise
+	vec2 u = p * scale + v * t;
+	float e = 1.0 / 128.0;
+	float h = texture(noise_tex, u, 1.6).r;
+	return vec2(texture(noise_tex, u + vec2(e, 0.0), 1.6).r - h, texture(noise_tex, u + vec2(0.0, e), 1.6).r - h);
 }
 
 void fragment() {
-	float dist = length(wpos - CAMERA_POSITION_WORLD);
-	float e = 0.6 + dist * 0.004;
-	float h0 = waves(wpos.xz);
-	float hx = waves(wpos.xz + vec2(e, 0.0));
-	float hz = waves(wpos.xz + vec2(0.0, e));
-	float amp = mix(1.9, 0.8, smoothstep(40.0, 900.0, dist));
-	vec3 n = normalize(vec3((h0 - hx) * amp / e, 1.0, (h0 - hz) * amp / e));
+	float dist = length(VERTEX);
+	float t = TIME;
+	vec2 p = wp.xz;
+	float fade = 1.0 / (1.0 + dist * 0.012);
+	vec2 sl = chop(p, t, 0.021, vec2(0.006, -0.004)) * 1.5 + chop(p.yx, t, 0.057, vec2(-0.011, 0.007)) * 1.3
+		+ chop(p, t, 0.17, vec2(0.03, 0.021)) * 1.1 * fade + chop(p.yx, t, 0.49, vec2(-0.05, 0.06)) * 0.8 * fade;
+	float gust = smoothstep(0.35, 0.7, texture(noise_tex, p * 0.0016 + t * 0.0009).r);
+	vec3 n = normalize(INV_VIEW_MATRIX * vec4(NORMAL * (FRONT_FACING ? 1.0 : 1.0), 0.0)).xyz;
+	n = normalize(n + vec3(sl.x, 0.0, sl.y) * mix(1.6, 3.2, gust) * mix(1.0, 0.55, smoothstep(100.0, 1500.0, dist)));
+
+	float dz = texture(depth_tex, SCREEN_UV).r;
+	vec4 up = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, dz, 1.0);
+	float column = max(length(up.xyz / up.w) - dist, 0.0);
+	vec3 V = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	float vert = column * max(V.y, 0.06);
+	if (dist > 700.0) { vert = max(shore, 4.0); }
+
+	vec3 deep = vec3(0.003, 0.020, 0.030), shallow = vec3(0.030, 0.092, 0.082);
+	vec3 col = mix(shallow, deep, 1.0 - exp(-vert * 0.24));
+	col += vec3(0.010, 0.040, 0.034) * clamp(crest * 0.9, 0.0, 1.0); // light through the crests
+
+	vec3 fa = texture(noise_tex, p * 0.031 + t * 0.004).rgb, fb = texture(noise_tex, p * 0.21 - t * 0.012).rgb, fc = texture(noise_tex, p * 0.9 + t * 0.02).rgb;
+	float lace = smoothstep(0.050, 0.0, abs(fb.r - 0.5)) * 0.8 + smoothstep(0.50, 0.62, fb.g * 0.55 + fc.b * 0.45) * 0.7;
+	float ph = shore * 1.05 + t * 0.62 + (textureLod(noise_tex, p * 0.004, 3.0).r - 0.5) * 9.0;
+	float roll = pow(0.5 + 0.5 * sin(ph - 0.5), 3.0) * smoothstep(7.0, 3.0, shore) * smoothstep(0.45, 0.60, fa.r + 0.12);
+	float wash = 1.0 - smoothstep(0.10, 0.9 + 1.1 * fa.g, vert);
+	float caps = smoothstep(0.55, 0.80, crest + (fa.b - 0.5) * 1.0) * smoothstep(0.50, 0.60, fa.r);
+	float foam = clamp(roll * (0.35 + lace) + wash * (0.25 + lace) + caps * lace * 0.9 * (1.0 - smoothstep(150.0, 700.0, dist)), 0.0, 1.0);
+	foam = max(foam, smoothstep(0.12, 0.0, vert) * 0.6);
+	col = mix(col, vec3(0.70, 0.72, 0.72) * mix(0.75, 1.0, fc.g), foam * 0.9);
+
+	ALBEDO = col;
+	SPECULAR = 0.27; // water, F0 0.02
+	ROUGHNESS = mix(mix(0.10, 0.30, smoothstep(40.0, 1600.0, dist)), 0.85, foam);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	float foam = smoothstep(2.35, 2.55, h0) * texture(noise_tex, wpos.xz * 0.35).r * (1.0 - smoothstep(150.0, 700.0, dist));
-	ALBEDO = mix(deep, vec3(0.75), foam * 0.7);
-	ROUGHNESS = mix(mix(0.07, 0.24, smoothstep(50.0, 1200.0, dist)), 0.7, foam);
-	SPECULAR = 0.5;
+	ALPHA = clamp(smoothstep(0.0, 0.18, vert) * (0.72 + 0.28 * (1.0 - exp(-vert * 0.9))) + foam * 0.3, 0.0, 1.0);
 }
