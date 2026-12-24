@@ -1,0 +1,89 @@
+# Knuckle Mile: design and code contract
+
+Original motorcycle combat racer, Godot 4 (GDScript, Forward+), macOS arm64. Everything named here is
+original to this project. Do not add names, characters, dialogue, track layouts, art or music from any
+other game, and no real manufacturer or police-force marks.
+
+## Premise
+The Mile is an illegal circuit run on public backroads of the fictional state of Calder. Finish in the
+top 4 to qualify and get paid. Riders hit each other; everybody remembers it.
+
+## Venues (5, each with its own look and road character)
+| id | name | look | road |
+|---|---|---|---|
+| saltpan | Saltpan Flats | desert, golden hour | long straights, crests |
+| cutter | Cutter's Gorge | red rock canyon, midday | tight bends, cliffs |
+| pinehollow | Pine Hollow | forest, overcast | rolling hills, jumps |
+| gullcoast | Gull Coast | seaside, dusk | sweeping curves |
+| ironside | Ironside | industrial city, night | crossings, dense traffic |
+
+Three tiers. Each tier runs all 5 venues; top 4 in every venue opens the next tier.
+Tier lengths 5 / 7 / 9 km; tier raises rival pace, traffic and police.
+
+## Rivals (8 a race including player's 7 opponents)
+Dutch Marrow, Sister Voltage, Pike Odom, Lacey Quill, Big Tamsin, Hollis Crane, Juno Rask.
+Each has pace, aggression, weapon preference, grudge toward the player (0..1, saved).
+
+## Coordinates
+Road-relative kinematics. `s` = metres along road, `x` = metres right of centre line, `h` = height above
+the road surface. World transform always comes from `RoadTrack.sample(s)`. +s is forward; a bike's
+visual forward is -Z. Units: metres, seconds, m/s, radians.
+
+## Files and owners (one writer per file)
+A road:    scripts/road/road_track.gd, scripts/road/scenery.gd, scripts/data/venues.gd
+B riding:  scripts/bike/bike_base.gd, player_bike.gd, bike_visual.gd, chase_camera.gd
+C combat:  scripts/combat/combat.gd, crash.gd, scripts/ai/rival.gd, traffic.gd, police.gd
+D audio:   scripts/audio/sfx.gd, engine_audio.gd, music.gd
+E ui:      scripts/ui/*.gd, scripts/data/save.gd, shop data scripts/data/bikes.gd
+Lead:      project.godot, scenes/main.tscn, scripts/main.gd, scripts/race/race.gd, scripts/fx/*
+
+## Contracts
+class RoadTrack extends Node3D
+  func build(venue: Dictionary, length_m: float, seed: int) -> void
+  func sample(s: float) -> Transform3D        # surface point, -Z forward along road, Y = road normal
+  func curvature(s: float) -> float           # 1/m, + bends right
+  func grade(s: float) -> float               # rise per metre
+  func half_width(s: float) -> float          # paved half width (default 6.0: 2 lanes each way)
+  func shoulder(s: float) -> float            # extra rideable width past the pavement
+  func obstacles_near(s: float, r: float) -> Array[Dictionary]  # {s,x,radius,kind}
+  var length: float
+
+class BikeBase extends Node3D
+  enum State { RIDING, AIRBORNE, CRASHED, ON_FOOT, REMOUNTING, BUSTED, FINISHED }
+  var track, s, x, h, speed, lateral_v, vh, lean, state, health (0..100), bike_health (0..100),
+      stats: Dictionary, rider_name, weapon ("", "pipe", "chain"), is_player, throttle, brake, steer (-1..1),
+      gear, rpm01 (0..1), attack_anim ("", "punch", "kick", "pipe", "chain"), attack_side (-1/1), attack_t (0..1)
+  func step(dt)                                # integrate and place from s,x,h
+  func hit(damage: float, push: float, from: BikeBase, kind: String) -> void
+  func crash(impulse: Vector3, cause: String) -> void
+  signals crashed(cause), remounted, landed(impact), was_hit(from, kind, damage), gear_changed(gear)
+stats keys: top_speed, accel, brake, handling, toughness, mass, engine ("twin"|"four"), price, name, id
+
+class Combat extends Node
+  func try_attack(attacker: BikeBase, kind: String, side: int) -> bool   # side 0 = auto nearest
+  signal landed(attacker, victim, kind, pos)
+Attack windows: windup 0.12 s, active 0.12 s, recover 0.25 s. Reach along s 2.2 m, across x 2.4 m
+(kick 2.8, chain 3.2). Holding a well-timed punch as a rival swings a weapon steals it.
+
+class Race extends Node3D
+  var bikes: Array[BikeBase], player, track, time, phase ("countdown"|"racing"|"results")
+  func place_of(b) -> int
+  signal finished(result: Dictionary)          # {place, time, prize, busted, wrecked}
+
+Autoloads: Save (cash, owned, current_bike, tier, results, grudges, settings), Sfx, Music.
+  Sfx.play(id: String, pos := Vector3.INF, volume_db := 0.0, pitch := 1.0)   # random numbered variant
+  Music.play_menu(), Music.play_race(venue_id), Music.stop(fade)
+
+## Rules
+- Crash: rider ragdolls or tumbles, then the player runs back to the bike under control and remounts.
+- Bike health 0 = wrecked, race over, repair bill. Police stopping the player after a crash or at
+  low speed next to them = busted, fine.
+- No blood or gore. Traffic occupants and bystanders are never harmed on screen.
+- Missing assets must never crash the game: load through a helper that falls back and push_warning()s.
+
+## Input actions
+throttle W/Up/RT, brake S/Down/LT, left A/Left, right D/Right, punch J/X-button, kick K/A-button,
+weapon L/B-button, look_back C/LB, pause Esc/Start.
+
+## Budget
+60 fps at 1080p on an Apple M5: < 2000 draw calls, MultiMesh for repeated props, one shadowed sun.

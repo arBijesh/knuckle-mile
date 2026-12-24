@@ -1,0 +1,32 @@
+config_version=5
+
+[application]
+
+run/flush_stdout_on_print=true
+config/name="Knuckle Mile"
+config/version="0.1.0"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("Forward Plus")
+
+[autoload]
+
+Save="*res://scripts/data/save.gd"
+Sfx="*res://scripts/audio/sfx.gd"
+Music="*res://scripts/audio/music.gd"
+
+[display]
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+lights_and_shadows/contact_shadow/enabled=true
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=0
+
+[physics]
+
+common/physics_ticks_per_second=120
+common/max_physics_steps_per_frame=12

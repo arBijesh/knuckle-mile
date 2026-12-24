@@ -1,0 +1,64 @@
+# Knuckle Mile
+
+An original motorcycle combat racing game for Mac, made with [Godot 4](https://godotengine.org). You line up against seven rivals on open roads, dodge traffic, stay ahead of the police and settle arguments with fists, boots and whatever you can grab.
+
+![Racing along Gull Coast at sunset](docs/media/gullcoast.png)
+
+> **Work in progress.** Riding, combat, traffic, police, crashes, the garage and saved progress all work. Physics, sound, bikes and scenery are still being improved.
+
+## Features
+
+- Five venues: Saltpan, Cutter, Pinehollow, Gull Coast and Ironside (a wet city at night)
+- Seven rivals with their own styles, who remember what you did to them
+- Punches, kicks and weapons you can snatch from other riders
+- Two-way traffic, and motorcycle police who can arrest you
+- Prize money, repairs and eight invented bikes in the garage
+- Easy, Normal and Hard; keyboard and gamepad
+
+![A red-rock canyon road at Cutter](docs/media/cutter.png)
+
+## Controls
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Throttle / brake | W / S or Up / Down | RT / LT |
+| Steer | A / D or Left / Right | Left stick |
+| Punch / kick / weapon | J / K / L | X / A / B |
+| Look back | C | LB |
+| Pause | Esc | Start |
+
+F3 shows the frame rate. After a crash, hold the throttle to run back to your bike.
+
+## Run it
+
+You need a Mac with Apple silicon, macOS 13 or later, and Godot 4.8.
+
+```bash
+git clone https://github.com/arBijesh/knuckle-mile.git
+cd knuckle-mile
+godot --path . --import
+godot --path .
+```
+
+The first start takes a few minutes while the graphics are prepared. To build the app, open the project in Godot and use **Project > Export > macOS**.
+
+## How it is organised
+
+| Folder | What it holds |
+|---|---|
+| `scripts/race` | One race, from countdown to results |
+| `scripts/bike`, `scripts/physics` | Handling, crashes and the camera |
+| `scripts/combat`, `scripts/ai` | Fighting, rivals, traffic and police |
+| `scripts/road` | Tracks and scenery |
+| `scripts/fx`, `scripts/perf` | Rendering, effects and frame pacing |
+| `scripts/audio`, `scripts/ui`, `scripts/data` | Sound, menus, garage and saves |
+| `docs` | Design, tuning, physics and performance notes |
+| `licenses` | Where every sound and model came from |
+
+## Credits and licences
+
+The game's name, riders, bikes, places and roads are invented. It contains no material from any other game.
+
+Sounds, models and textures come from many creators under CC0, CC BY 4.0, SIL OFL and public domain terms. Each one is listed with its author, source and changes in [`licenses`](licenses). **Those terms apply to the files whatever happens to the rest of the project**, and CC BY 4.0 files need their credit kept.
+
+No licence has been chosen yet for the game's own code, so all rights to it are reserved for now.

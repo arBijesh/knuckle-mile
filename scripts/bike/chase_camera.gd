@@ -1,0 +1,176 @@
+class_name ChaseCamera
+extends Camera3D
+## Chase camera that works in road coordinates, so it follows bends and crests instead of
+## cutting through them. With auto_step on it runs in _physics_process after the bikes;
+## otherwise call step(dt) right after them.
+
+const MAX_SHAKE := 0.05        ## metres
+
+var target: BikeBase
+var shake_scale := 1.0         ## 0..1, options menu
+var look_back := false         ## OR-ed with PlayerBike.look_back
+var auto_step := true
+var fov_slow := 70.0           ## horizontal degrees
+var fov_fast := 95.0
+
+var _trail := 4.4
+var _height := 2.0
+var _cam_x := 0.0
+var _roll := 0.0
+var _trauma := 0.0
+var _kick := 0.0               # vertical spring for landings
+var _kick_v := 0.0
+var _phase := 0.0
+var _hop := 0.0
+var _orbit := 0.0              # 0 = behind along the road, PI = facing back to the bike
+var _off_bike := 0.0           # 0 = chase framing, 1 = crash framing
+var _pos := Vector3.ZERO
+var _look := Vector3.ZERO
+var _fresh := true
+
+
+func _init() -> void:
+	process_physics_priority = 100
+	near = 0.1
+	far = 2500.0
+	fov = fov_slow
+	keep_aspect = Camera3D.KEEP_WIDTH
+
+
+func follow(bike: BikeBase) -> void:
+	if target != null:
+		target.landed.disconnect(_on_landed)
+		target.was_hit.disconnect(_on_hit)
+		target.crashed.disconnect(_on_crashed)
+	target = bike
+	target.landed.connect(_on_landed)
+	target.was_hit.connect(_on_hit)
+	target.crashed.connect(_on_crashed)
+	snap()
+
+
+## Drop all smoothing, e.g. after a teleport or at the start of a race.
+func snap() -> void:
+	_fresh = true
+	_trauma = 0.0
+	_kick = 0.0
+	_kick_v = 0.0
+	step(0.001)
+	_fresh = false
+
+
+## amount 0..1, for effects such as a near miss.
+func add_shake(amount: float) -> void:
+	_trauma = minf(1.0, _trauma + amount)
+
+
+func _physics_process(delta: float) -> void:
+	if auto_step:
+		step(delta)
+
+
+func step(dt: float) -> void:
+	if target == null or target.track == null or not is_inside_tree():
+		return
+	var v01 := clampf(target.speed / maxf(1.0, float(target.stats.get("top_speed", 60.0))), 0.0, 1.1)
+	var back := look_back or (target is PlayerBike and (target as PlayerBike).look_back)
+	var off := target.rider_is_off() or target.state == BikeBase.State.BUSTED
+	var fast := smoothstep(0.0, 1.0, v01)
+
+	_trail = lerpf(_trail, 4.1 + 0.5 * fast + clampf(target.accel_g * 0.03, -0.25, 0.3), _k(4.0, dt))
+	_height = lerpf(_height, lerpf(2.2, 1.6, fast), _k(4.0, dt))
+	_cam_x = lerpf(_cam_x, target.x, _k(9.0, dt))
+	_hop = lerpf(_hop, target.h, _k(7.0, dt))
+	_roll = lerpf(_roll, 0.0 if back or off else -target.lean * 0.30, _k(8.0, dt))
+	fov = lerpf(fov, 74.0 if off else lerpf(fov_slow, fov_fast, fast) + target.slipstream * 3.0,
+		_k(1.0 / 0.3, dt))
+
+	var pos: Vector3
+	var look: Vector3
+	var up: Vector3
+	if off:
+		var on_foot := target.rider_is_off()
+		var body := target.body_state()
+		var frame := target.road_frame(target.rider_s if on_foot else target.s)
+		var rider := target.rider_position()
+		up = frame.basis.y.normalized()
+		# Tumbling: stay behind along the road. On foot: from behind the rider, facing the bike.
+		var facing := target.foot_dir if body == BikeBase.State.ON_FOOT \
+			or body == BikeBase.State.REMOUNTING else 1.0
+		if target.state == BikeBase.State.REMOUNTING and target.remount01() > 0.08:
+			facing = 1.0
+		_orbit = lerpf(_orbit, 0.0 if facing > 0.0 else PI, _k(5.5, dt))
+		var ahead := -frame.basis.z.rotated(up, _orbit)
+		pos = rider - ahead * 5.6 + up * 2.5
+		look = rider + up * 0.8 + ahead * 1.5
+		if body == BikeBase.State.ON_FOOT:
+			look = look.lerp(target.global_position + up * 0.5, 0.35)
+	else:
+		_orbit = 0.0
+		var frame := target.road_frame(target.s + (_trail if back else -_trail))
+		up = frame.basis.y
+		pos = frame.origin + frame.basis.x * _cam_x + up * (_height + _hop * 0.75)
+		var focus := target.road_frame(target.s + (-9.0 if back else 9.0))
+		look = focus.origin + focus.basis.x * lerpf(_cam_x, target.x, 0.6) \
+			+ focus.basis.y * (1.05 + _hop * 0.8)
+
+	var was := _off_bike
+	_off_bike = move_toward(_off_bike, 1.0 if off else 0.0, dt * 2.2)
+	if _fresh:
+		_off_bike = 1.0 if off else 0.0
+	if _fresh or (not off and was <= 0.0):
+		_pos = pos
+		_look = look
+	else:
+		# Glide between framings during a crash and back again afterwards.
+		var rate := lerpf(16.0, 9.0, _off_bike)
+		var carry := _carry() * dt
+		_pos = (_pos + carry).lerp(pos, _k(rate, dt))
+		_look = (_look + carry).lerp(look, _k(rate * 1.3, dt))
+
+	global_position = _pos
+	if _pos.distance_squared_to(_look) > 0.01:
+		look_at(_look, up)
+	rotate_object_local(Vector3.BACK, _roll)
+	_shake(dt, v01)
+
+
+## World velocity of the subject, so smoothing never trails far behind it at speed.
+func _carry() -> Vector3:
+	if target.rider_is_off():
+		var v := target.rider_speed if target.body_state() == BikeBase.State.CRASHED else 0.0
+		return target.road_frame(target.rider_s).basis.z * -v
+	return target.road_frame(target.s).basis.z * -target.speed
+
+
+func _shake(dt: float, v01: float) -> void:
+	_trauma = maxf(0.0, _trauma - dt * 1.9)
+	_phase += dt
+	var buzz := clampf((v01 - 0.7) / 0.3, 0.0, 1.0) * 0.18
+	buzz = maxf(buzz, target.off_road * clampf(target.speed / 25.0, 0.0, 1.0) * 0.30)
+	var amount := clampf(maxf(_trauma * _trauma, buzz), 0.0, 1.0) * shake_scale
+	var jx := sin(_phase * 71.0) * 0.6 + sin(_phase * 113.0 + 1.3) * 0.4
+	var jy := sin(_phase * 83.0 + 0.7) * 0.6 + sin(_phase * 127.0) * 0.4
+	# Landing dip: a damped spring, separate from the noise.
+	_kick_v += (-_kick * 180.0 - _kick_v * 17.0) * dt
+	_kick += _kick_v * dt
+	h_offset = jx * MAX_SHAKE * amount
+	v_offset = jy * MAX_SHAKE * amount + _kick * lerpf(0.3, 1.0, shake_scale)
+	rotate_object_local(Vector3.BACK, jx * 0.012 * amount)
+
+
+func _on_landed(impact: float) -> void:
+	_kick_v -= clampf(impact * 0.28, 0.0, 3.2)
+	add_shake(clampf(impact * 0.05, 0.0, 0.7))
+
+
+func _on_hit(_from: BikeBase, _kind: String, damage: float) -> void:
+	add_shake(0.35 + damage * 0.02)
+
+
+func _on_crashed(_cause: String) -> void:
+	add_shake(1.0)
+
+
+func _k(rate: float, dt: float) -> float:
+	return 1.0 if _fresh else 1.0 - exp(-rate * dt)

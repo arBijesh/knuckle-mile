@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://moob3ab0nc2b"
+
+[deps]
+
+files=["res://licenses/models.title.translation", "res://licenses/models.author.translation", "res://licenses/models.source.translation", "res://licenses/models.licence.translation", "res://licenses/models.changes.translation"]
+
+source_file="res://licenses/models.csv"
+dest_files=["res://licenses/models.title.translation", "res://licenses/models.author.translation", "res://licenses/models.source.translation", "res://licenses/models.licence.translation", "res://licenses/models.changes.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

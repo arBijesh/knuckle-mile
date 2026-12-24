@@ -1,0 +1,251 @@
+extends Node
+## Starts the game and moves between menus and races.
+## Test run: godot --path . -- autotest venue=gullcoast tier=1 seconds=30 shots=/some/folder
+
+var ui: UIRoot
+var race: Race
+var overlay: PerfOverlay
+var _venue := ""
+var _tier := 1
+var _loading := false
+var _testing := false
+var _keep_3d := false
+var _applied: Array = []          ## graphics settings now in force for this race
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	InputSetup.register()
+	ui = (load("res://scenes/ui_root.tscn") as PackedScene).instantiate()
+	add_child(ui)
+	overlay = PerfOverlay.new()
+	add_child(overlay)
+	ui.start_race.connect(start_race)
+	ui.restart.connect(func() -> void: start_race(_venue, _tier))
+	ui.pause_requested.connect(_pause)
+	ui.resume.connect(func() -> void: get_tree().paused = false)
+	ui.quit_to_menu.connect(_to_menu)
+	ui.results_closed.connect(func() -> void:
+		_drop_race()
+		Music.play_menu())
+	ui.quit_game.connect(func() -> void: get_tree().quit())
+	ui.settings_changed.connect(_apply_settings)
+	_apply_settings(Save.settings)
+	var args := OS.get_cmdline_user_args()
+	if args.has("autotest"):
+		_autotest(args)
+	else:
+		_to_menu()
+
+
+## The race never runs on without the player: any time the window is not in front, it pauses.
+func _process(_delta: float) -> void:
+	if race == null or _loading or _testing or race.autopilot or get_tree().paused:
+		return
+	if race.phase in ["countdown", "racing"] and not DisplayServer.window_is_focused():
+		_pause()
+
+
+func start_race(venue_id: String, tier: int, autopilot := false) -> void:
+	if _loading:
+		return
+	_loading = true
+	_drop_race()
+	_venue = venue_id
+	_tier = tier
+	Music.stop(0.6)
+	var cover := _cover()
+	# Two frames so the loading message is on screen before the road is built.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	race = Race.new()
+	race.process_mode = Node.PROCESS_MODE_PAUSABLE
+	race.autopilot = autopilot
+	add_child(race)
+	race.set_physics_process(false)
+	var began := Time.get_ticks_msec()
+	race.setup(venue_id, tier, Save.races + 1)
+	var built := Time.get_ticks_msec()
+	race.finished.connect(_on_finished)
+	race.hud = ui.show_hud(race)
+	_apply_settings(Save.settings)
+	await Fx.prewarm(race.camera)
+	_note_shaders_ready()
+	if _testing:
+		print("AUTOTEST loading: start-up %d ms, race %d ms, effects %d ms" % [began, built - began, Time.get_ticks_msec() - built])
+	cover.queue_free()
+	race.set_physics_process(true)
+	Sfx.play_ambience(venue_id)
+	Music.play_race(venue_id)
+	_loading = false
+
+
+## macOS compiles the shaders the first time each new build runs, which is slow only that once.
+func _build_id() -> String:
+	return "%s %d" % [ProjectSettings.get_setting("application/config/version"),
+		FileAccess.get_modified_time(OS.get_executable_path())]
+
+
+func _shaders_ready() -> bool:
+	return FileAccess.get_file_as_string("user://graphics_ready.txt") == _build_id()
+
+
+func _note_shaders_ready() -> void:
+	var f := FileAccess.open("user://graphics_ready.txt", FileAccess.WRITE)
+	if f != null:
+		f.store_string(_build_id())
+
+
+func _cover() -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	var back := ColorRect.new()
+	back.color = Color(0.05, 0.055, 0.06)
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var label := Label.new()
+	label.text = "Loading the road" if _shaders_ready() else "Preparing the graphics for your Mac.\n" \
+			+ "This happens once after installing and can take a few minutes."
+	label.add_theme_font_size_override("font_size", 40)
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	layer.add_child(back)
+	layer.add_child(label)
+	add_child(layer)
+	return layer
+
+
+func _pause() -> void:
+	if race == null or _loading or race.phase in ["ending", "results"]:
+		return
+	get_tree().paused = true
+	ui.show_pause()
+
+
+func _on_finished(result: Dictionary) -> void:
+	var standings := UIRoot.standings_from(race)
+	if race.autopilot:
+		print("AUTOTEST result ", result)
+		return
+	ui.show_results(Save.settle_race(_venue, _tier, result), standings)
+	# The results cover the whole screen: stop the engines and stop drawing the road behind them.
+	race.process_mode = Node.PROCESS_MODE_DISABLED
+	get_viewport().disable_3d = not _keep_3d
+
+
+func _to_menu() -> void:
+	_drop_race()
+	ui.show_title()
+	Music.play_menu()
+
+
+func _drop_race() -> void:
+	get_tree().paused = false
+	get_viewport().disable_3d = false
+	_applied = []
+	if race != null:
+		Sfx.stop_ambience()
+		race.queue_free()
+		race = null
+
+
+func _apply_settings(settings: Dictionary) -> void:
+	FramePacing.apply(settings["frame_rate"])
+	overlay.show_overlay(settings["perf_overlay"])
+	Graphics.motion_blur = settings["motion_blur"]
+	if race == null or race.track == null:
+		return
+	race.camera.shake_scale = settings["camera_shake"]
+	# Changing the volume must not rebuild the sky.
+	var wanted := [settings["graphics"], settings["render_scale"], settings["dynamic_scale"], settings["motion_blur"]]
+	if wanted == _applied:
+		return
+	_applied = wanted
+	var preset := String(settings["graphics"]).capitalize()
+	Graphics.user_scale = float(settings["render_scale"])
+	Graphics.apply(preset, race.track.world_environment, race.track.sun, race.track.venue)
+	var vp := get_viewport()
+	FramePacing.set_dynamic_scale(self, settings["dynamic_scale"], vp.scaling_3d_scale)
+
+
+# --- Automatic test drive ---------------------------------------------------------------------
+
+func _autotest(args: PackedStringArray) -> void:
+	# A test window is rarely in front, and test races must never touch the player's own save.
+	_testing = true
+	Save.path = "user://autotest_save.json"
+	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0"}
+	for a in args:
+		if a.contains("="):
+			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
+	# hands=1 rides the real player bike through the input map instead of the autopilot.
+	var hands: bool = opt["hands"] == "1"
+	await start_race(opt["venue"], int(opt["tier"]), not hands)
+	print("AUTOTEST built in %d ms, %d bikes" % [race.track.build_ms, race.bikes.size()])
+	if float(opt["left"]) > 0.0:
+		race.player.s = race.track.length - float(opt["left"])
+	_keep_3d = opt["keep3d"] == "1"
+	var frames: Array[float] = []
+	var slow: Array = []
+	var began := Time.get_ticks_msec()
+	var next_shot := float(opt["every"])
+	var last := Time.get_ticks_usec()
+	# Race time, so a busy machine still drives the full distance; 240 s of real time at most.
+	if hands:
+		Input.action_press("throttle")
+	while race.phase != "results" and race.time < float(opt["seconds"]) and Time.get_ticks_msec() - began < 240000:
+		await get_tree().process_frame
+		if hands:
+			_ride_by_hand()
+		var now := Time.get_ticks_usec()
+		frames.append((now - last) / 1000.0)
+		if frames[-1] > 25.0:
+			slow.append([frames[-1], "%.0f ms at %.1f s (physics %.1f ms, objects %d, bike state %d)" % [frames[-1], race.time,
+				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.OBJECT_NODE_COUNT), race.player.state]])
+		last = now
+		if opt["shots"] != "" and race.time >= next_shot:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s_%03d.png" % [opt["shots"], opt["venue"], int(next_shot)])
+			next_shot += float(opt["every"])
+			last = Time.get_ticks_usec()
+	if hands:
+		for a: String in ["throttle", "left", "right"]:
+			Input.action_release(a)
+	if hands and race.phase == "results":
+		# Real players get the results screen, which the autopilot skips.
+		await get_tree().create_timer(2.5).timeout
+		print("AUTOTEST results screen, cash %d" % Save.cash)
+		var drawn := Engine.get_frames_drawn()
+		await get_tree().create_timer(2.0).timeout
+		print("AUTOTEST results: %d frames drawn in 2 s, window can draw %s, focused %s" % [Engine.get_frames_drawn() - drawn,
+			DisplayServer.window_can_draw(), DisplayServer.window_is_focused()])
+		if Engine.get_frames_drawn() == drawn:
+			opt["shots"] = ""
+		if opt["shots"] != "":
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s_results.png" % [opt["shots"], opt["venue"]])
+	frames.sort()
+	slow.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for e: Array in slow.slice(0, 12):
+		print("AUTOTEST slow frame: ", e[1])
+	print("AUTOTEST frames over 25 ms: ", slow.size())
+	print("AUTOTEST t=%.1f s=%.0f place=%d speed=%.0f km/h state=%d frames=%d median=%.1f ms p99=%.1f ms" % [race.time, race.player.s,
+		race.place_of(race.player), race.player.speed * 3.6, race.player.state, frames.size(), frames[frames.size() / 2], frames[int(frames.size() * 0.99)]])
+	get_tree().quit()
+
+
+## Steers toward the right-hand lane with key presses and throws a punch now and then.
+func _ride_by_hand() -> void:
+	var p := race.player
+	var want := 3.0 - p.x - p.lateral_v * 0.6 + race.track.curvature(p.s + p.speed * 0.6) * 260.0
+	for a: String in ["left", "right"]:
+		var on := want < -0.5 if a == "left" else want > 0.5
+		if on:
+			Input.action_press(a)
+		else:
+			Input.action_release(a)
+	if Engine.get_process_frames() % 180 == 0:
+		Input.action_press("punch")
+	else:
+		Input.action_release("punch")

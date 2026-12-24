@@ -1,0 +1,50 @@
+class_name PlayerBike
+extends BikeBase
+## Reads the input map and drives BikeBase. Combat calls go to `combat` when it is set.
+
+signal attack_requested(kind: String, side: int)
+
+var combat: Node
+var input_enabled := true      ## false during the countdown and in menus
+var look_back := false
+
+
+func _init() -> void:
+	is_player = true
+	auto_remount = false
+
+
+func step(dt: float) -> void:
+	_read_input(dt)
+	super.step(dt)
+
+
+func _read_input(dt: float) -> void:
+	if not input_enabled:
+		throttle = 0.0
+		brake = 0.0
+		steer = move_toward(steer, 0.0, dt * 6.0)
+		look_back = false
+		return
+	throttle = Input.get_action_strength("throttle")
+	brake = Input.get_action_strength("brake")
+	look_back = Input.is_action_pressed("look_back")
+	var raw := Input.get_axis("left", "right")
+	# Keys ramp in so taps are small corrections; releasing or reversing is quicker.
+	var rate := 6.0 if absf(raw) > absf(steer) and raw * steer >= 0.0 else 10.0
+	steer = move_toward(steer, raw, rate * dt)
+	if not is_riding():
+		return
+	if Input.is_action_just_pressed("punch"):
+		_attack("punch")
+	elif Input.is_action_just_pressed("kick"):
+		_attack("kick")
+	elif Input.is_action_just_pressed("weapon"):
+		_attack(weapon if weapon != "" else "punch")
+
+
+## Side 0 lets Combat pick the nearest rider.
+func _attack(kind: String) -> void:
+	attack_requested.emit(kind, 0)
+	if combat != null and combat.has_method("try_attack"):
+		combat.try_attack(self, kind, 0)

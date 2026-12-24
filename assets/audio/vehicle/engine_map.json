@@ -1,0 +1,82 @@
+{
+ "_comment": "gain_db levels every loop to -18 LUFS. rpm = measured crank speed of the recording. Left out on purpose: engine_i4_6 and _7 (under 1 s and overdriven at source) and engine_vtwin_5 (0.5 s), which could buzz when held; the longer loop below is pitched up instead.",
+ "engines": {
+  "four": {
+   "rpm_idle": 1270,
+   "rpm_max": 10200,
+   "rival_loop": 3,
+   "loops": [
+    {
+     "file": "engine_i4_1_idle_loop.wav",
+     "rpm": 1270,
+     "gain_db": -1.4
+    },
+    {
+     "file": "engine_i4_2_low_loop.wav",
+     "rpm": 2400,
+     "gain_db": -3.8
+    },
+    {
+     "file": "engine_i4_3_midlow_loop.wav",
+     "rpm": 3204,
+     "gain_db": -4.8
+    },
+    {
+     "file": "engine_i4_4_mid_loop.wav",
+     "rpm": 4488,
+     "gain_db": -5.0
+    },
+    {
+     "file": "engine_i4_5_high_loop.wav",
+     "rpm": 6030,
+     "gain_db": -5.9
+    }
+   ]
+  },
+  "twin": {
+   "rpm_idle": 1307,
+   "rpm_max": 7800,
+   "rival_loop": 2,
+   "loops": [
+    {
+     "file": "engine_vtwin_1_idle_loop.wav",
+     "rpm": 1307,
+     "gain_db": -0.7
+    },
+    {
+     "file": "engine_vtwin_2_low_loop.wav",
+     "rpm": 3162,
+     "gain_db": -3.0
+    },
+    {
+     "file": "engine_vtwin_3_mid_loop.wav",
+     "rpm": 4295,
+     "gain_db": -3.8
+    },
+    {
+     "file": "engine_vtwin_4_high_loop.wav",
+     "rpm": 4978,
+     "gain_db": -3.4
+    }
+   ]
+  }
+ },
+ "layers": {
+  "wind": {
+   "file": "vehicle/wind_rush_loop.ogg",
+   "gain_db": -3.0
+  },
+  "buffet": {
+   "file": "vehicle/wind_buffet_loop.ogg",
+   "gain_db": 4.0
+  },
+  "offroad": {
+   "file": "vehicle/tyre_gravel_loop.ogg",
+   "gain_db": 4.0
+  },
+  "skid": {
+   "file": "vehicle/tyre_skid_loop.ogg",
+   "gain_db": -8.0
+  }
+ }
+}

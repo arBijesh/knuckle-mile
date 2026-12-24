@@ -1,0 +1,741 @@
+class_name RoadTrack
+extends Node3D
+## Deterministic procedural road. Same venue + length + seed always gives the same road.
+##
+## The heading never strays past the venue limit (under 90 degrees from -Z), so the road always
+## advances and can never cross itself. Terrain uses the true road normal out to NEAR metres and
+## world X beyond that. Rows therefore never fold over each other, and terrain cannot cover the road.
+
+const DS := 2.0                 ## spacing of the sampled centre line
+const ROW_STEP := 2             ## centre-line samples per mesh row (4 m rows)
+const MARGIN_BACK := 500.0      ## road that exists before s = 0
+const MARGIN_FRONT := 1100.0    ## road that exists after s = length
+const CHUNK := 128.0            ## metres of road per mesh chunk
+const NEAR := 25.0
+const MIN_RADIUS := 45.0
+const START_LINE_S := 30.0      ## grid forms up on s = 0..26, just behind the line
+const OBSTACLE_BUCKET := 25.0
+const REAL_LAMPS := 6
+
+var length: float = 0.0
+var venue: Dictionary = {}
+var track_seed: int = 0
+## Cross streets (s values). Only venues with "crossing_every" have any.
+var crossings: PackedFloat32Array = PackedFloat32Array()
+## Middle of each jumpable crest (s values). Traffic should not hide just past these.
+var crests: PackedFloat32Array = PackedFloat32Array()
+## Set to false before build() if the caller supplies its own WorldEnvironment and sun.
+var create_atmosphere: bool = true
+## For Graphics.apply(preset, track.world_environment, track.sun, track.venue).
+var world_environment: WorldEnvironment = null
+var sun: DirectionalLight3D = null
+var scenery: Scenery = null
+var build_ms: int = 0
+
+var _hw: float = 6.0
+var _sh: float = 2.0
+var _count: int = 0
+var _pos: PackedVector3Array = PackedVector3Array()
+var _tan: PackedVector3Array = PackedVector3Array()
+var _heading: PackedFloat32Array = PackedFloat32Array()
+var _curv: PackedFloat32Array = PackedFloat32Array()
+var _grade: PackedFloat32Array = PackedFloat32Array()
+var _bank: PackedFloat32Array = PackedFloat32Array()
+
+var _rows: int = 0
+var _rings: PackedFloat32Array = PackedFloat32Array()
+var _terrain: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
+var _side_wall: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
+
+var _obstacles: Dictionary[int, Array] = {}
+var _road_mat: ShaderMaterial = null
+var _lamp_nodes: Array[OmniLight3D] = []
+var _n_a: FastNoiseLite = null
+var _n_b: FastNoiseLite = null
+
+
+# ---------------------------------------------------------------- public API
+
+func build(p_venue: Dictionary, length_m: float, p_seed: int) -> void:
+	var t0: int = Time.get_ticks_msec()
+	for c: Node in get_children():
+		remove_child(c)
+		c.queue_free()
+	_obstacles.clear()
+	_lamp_nodes.clear()
+	world_environment = null
+	sun = null
+	venue = p_venue
+	length = maxf(length_m, 200.0)
+	track_seed = p_seed
+	_sh = float(venue.get("shoulder", 2.0))
+	_n_a = _make_noise(p_seed + 11)
+	_n_b = _make_noise(p_seed + 23)
+
+	_build_centre_line()
+	_place_crossings()
+	_build_terrain_points()
+	_build_meshes()
+	if String(venue.get("terrain", "")) == "coast":
+		_build_sea()
+	if create_atmosphere:
+		_build_atmosphere()
+	scenery = Scenery.new()
+	scenery.name = "Scenery"
+	add_child(scenery)
+	scenery.populate(self)
+	_build_real_lamps()
+	build_ms = Time.get_ticks_msec() - t0
+
+
+## Surface point at s on the centre line: -Z along the road, Y the road normal, X to the right.
+## Offset by basis.x * x to move across the road; pavement and shoulders are one flat banked plane.
+func sample(s: float) -> Transform3D:
+	if _count < 2:
+		return Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -s))
+	var f: float = (s + MARGIN_BACK) / DS
+	var i: int = clampi(int(floorf(f)), 0, _count - 2)
+	var t: float = f - float(i)
+	var over: float = 0.0
+	if t < 0.0:
+		over = t * DS
+		t = 0.0
+	elif t > 1.0:
+		over = (t - 1.0) * DS
+		t = 1.0
+	var p0: Vector3 = _pos[i]
+	var p1: Vector3 = _pos[i + 1]
+	var p: Vector3 = p0.bezier_interpolate(p0 + _tan[i] * (DS / 3.0), p1 - _tan[i + 1] * (DS / 3.0), p1, t)
+	var b: Basis = _basis_from(lerpf(_heading[i], _heading[i + 1], t),
+			lerpf(_grade[i], _grade[i + 1], t), lerpf(_bank[i], _bank[i + 1], t))
+	return Transform3D(b, p - b.z * over)
+
+
+## 1/m, positive bends right.
+func curvature(s: float) -> float:
+	return _lerp_array(_curv, s)
+
+
+## Rise per metre along the road.
+func grade(s: float) -> float:
+	return _lerp_array(_grade, s)
+
+
+func half_width(_s: float) -> float:
+	return _hw
+
+
+func shoulder(_s: float) -> float:
+	return _sh
+
+
+## Solid things beside the road within r metres of s along the road.
+## Each: {s, x, radius, kind, breakable}. Small posts are breakable; trunks, rocks and walls are not.
+func obstacles_near(s: float, r: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var a: int = int(floorf((s - r) / OBSTACLE_BUCKET))
+	var b: int = int(floorf((s + r) / OBSTACLE_BUCKET))
+	for k: int in range(a, b + 1):
+		if not _obstacles.has(k):
+			continue
+		for o: Dictionary in _obstacles[k]:
+			if absf(float(o["s"]) - s) <= r:
+				out.append(o)
+	return out
+
+
+## World point (track space) on the ground at road position (s, x), on or off the pavement.
+func ground_point(s: float, x: float) -> Vector3:
+	var edge: float = _hw + _sh
+	var ax: float = absf(x)
+	if ax <= edge or _rows < 2:
+		var tr: Transform3D = sample(s)
+		return tr.origin + tr.basis.x * x
+	var side: int = 1 if x > 0.0 else 0
+	var f: float = clampf((s + MARGIN_BACK) / (DS * ROW_STEP), 0.0, float(_rows) - 1.001)
+	var row: int = int(f)
+	var t: float = f - float(row)
+	var rc: int = _rings.size()
+	var r: int = 0
+	while r < rc - 2 and _rings[r + 1] < ax:
+		r += 1
+	var u: float = clampf((ax - _rings[r]) / (_rings[r + 1] - _rings[r]), 0.0, 1.0)
+	var i0: int = row * rc + r
+	var i1: int = i0 + rc
+	return _terrain[side][i0].lerp(_terrain[side][i0 + 1], u).lerp(_terrain[side][i1].lerp(_terrain[side][i1 + 1], u), t)
+
+
+## Height of the ground at (s, x) above or below the road plane: use for tumbles past the shoulder.
+func surface_offset(s: float, x: float) -> float:
+	if absf(x) <= _hw + _sh:
+		return 0.0
+	var tr: Transform3D = sample(s)
+	return (ground_point(s, x) - tr.origin).dot(tr.basis.y)
+
+
+## Distance from the centre line to a guardrail on that side (-1 left, 1 right), or INF if there is none.
+func barrier_x(s: float, side: int) -> float:
+	return _hw + _sh + 0.35 if has_guardrail(s, side) else INF
+
+
+func has_guardrail(s: float, side: int) -> bool:
+	return bool(venue.get("guardrail", false)) and is_drop(s, side)
+
+
+## True where the land falls away on that side.
+func is_drop(s: float, side: int) -> bool:
+	var k: int = 1 if side > 0 else 0
+	if _side_wall[k].is_empty():
+		return false
+	var row: int = clampi(int((s + MARGIN_BACK) / (DS * ROW_STEP)), 0, _side_wall[k].size() - 1)
+	return _side_wall[k][row] < 0.5
+
+
+## Rain amount 0..1: darkens the road, lowers roughness and fills puddles. Venues set the default.
+func set_wetness(amount: float) -> void:
+	if _road_mat != null:
+		_road_mat.set_shader_parameter("wet", clampf(amount, 0.0, 1.0))
+
+
+## Registers a solid prop. Scenery calls this while it builds.
+func add_obstacle(s: float, x: float, radius: float, kind: String, breakable: bool) -> void:
+	var k: int = int(floorf(s / OBSTACLE_BUCKET))
+	if not _obstacles.has(k):
+		_obstacles[k] = []
+	_obstacles[k].append({"s": s, "x": x, "radius": radius, "kind": kind, "breakable": breakable})
+
+
+## Knocks over a breakable obstacle returned by obstacles_near() and stops reporting it.
+func break_obstacle(o: Dictionary) -> void:
+	if not bool(o.get("breakable", false)):
+		return
+	var k: int = int(floorf(float(o["s"]) / OBSTACLE_BUCKET))
+	if _obstacles.has(k):
+		_obstacles[k].erase(o)
+	if scenery != null:
+		scenery.knock_down(float(o["s"]), float(o["x"]))
+
+
+func min_s() -> float:
+	return -MARGIN_BACK
+
+
+func max_s() -> float:
+	return length + MARGIN_FRONT
+
+
+## Road position closest to a world point. The road always advances in -Z, so this is a binary search.
+func nearest_s(world: Vector3) -> float:
+	if _count < 2:
+		return 0.0
+	var p: Vector3 = to_local(world) if is_inside_tree() else world
+	var lo: int = 0
+	var hi: int = _count - 1
+	while hi - lo > 1:
+		var m: int = (lo + hi) / 2
+		if _pos[m].z > p.z:
+			lo = m
+		else:
+			hi = m
+	var s: float = float(lo) * DS - MARGIN_BACK
+	for k: int in 6:
+		var tr: Transform3D = sample(s)
+		s += clampf((p - tr.origin).dot(-tr.basis.z), -60.0, 60.0) * 0.8
+	return clampf(s, min_s(), max_s())
+
+
+# ---------------------------------------------------------------- centre line
+
+func _lerp_array(arr: PackedFloat32Array, s: float) -> float:
+	if arr.size() < 2:
+		return 0.0
+	var f: float = clampf((s + MARGIN_BACK) / DS, 0.0, float(arr.size()) - 1.001)
+	var i: int = int(f)
+	return lerpf(arr[i], arr[i + 1], f - float(i))
+
+
+func _basis_from(heading: float, g: float, bank: float) -> Basis:
+	var pitch: float = atan(g)
+	var cp: float = cos(pitch)
+	var fwd := Vector3(sin(heading) * cp, sin(pitch), -cos(heading) * cp)
+	var right := Vector3(cos(heading), 0.0, sin(heading))
+	if bank != 0.0:
+		right = right.rotated(fwd, bank)
+	return Basis(right, right.cross(fwd), -fwd)
+
+
+func _pick(rng: RandomNumberGenerator, v: Array) -> float:
+	return rng.randf_range(float(v[0]), float(v[1]))
+
+
+func _build_centre_line() -> void:
+	var road: Dictionary = venue["road"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = track_seed
+	_count = int((length + MARGIN_BACK + MARGIN_FRONT) / DS) + 1
+	_curv = PackedFloat32Array()
+	_curv.resize(_count)
+	_heading = _curv.duplicate()
+	_grade = _curv.duplicate()
+	_bank = _curv.duplicate()
+	_pos = PackedVector3Array()
+	_pos.resize(_count)
+	_tan = _pos.duplicate()
+
+	# Curvature: straights and eased arcs. Behind the grid and for 160 m past it stays straight.
+	var limit: float = deg_to_rad(float(road["heading_limit_deg"]))
+	var cur: float = 160.0
+	var head: float = 0.0
+	var last_sign: float = 1.0 if rng.randf() < 0.5 else -1.0
+	var end_s: float = length + MARGIN_FRONT
+	while cur < end_s:
+		var chained: bool = rng.randf() < float(road.get("s_curve_chance", 0.2))
+		cur += rng.randf_range(8.0, 24.0) if chained else _pick(rng, road["straight"])
+		var radius: float = maxf(_pick(rng, road["radius"]), MIN_RADIUS)
+		var angle: float = deg_to_rad(_pick(rng, road["angle_deg"]))
+		var sgn: float = -last_sign if chained or rng.randf() < 0.6 else last_sign
+		if absf(head + sgn * angle) > limit:
+			sgn = -sgn
+		if absf(head + sgn * angle) > limit:
+			angle = maxf(limit - absf(head), 0.12)
+			sgn = -1.0 if head > 0.0 else 1.0
+		last_sign = sgn
+		var ease_len: float = clampf(angle * radius * 0.45, 24.0, 90.0)
+		var total: float = angle * radius + ease_len
+		var i0: int = maxi(int((cur + MARGIN_BACK) / DS), 0)
+		var i1: int = mini(int((cur + total + MARGIN_BACK) / DS), _count - 1)
+		for i: int in range(i0, i1 + 1):
+			var d: float = float(i) * DS - MARGIN_BACK - cur
+			_curv[i] = sgn * smoothstep(0.0, ease_len, d) * smoothstep(0.0, ease_len, total - d) / radius
+		head += sgn * angle
+		cur += total
+
+	# Crests: off the grid, off the finish, and only where the road is fairly straight.
+	crests = PackedFloat32Array()
+	var bumps: Array[Vector3] = []
+	var c: float = 260.0 + _pick(rng, road["crest_every"]) * 0.4
+	while c < length - 260.0:
+		var len_m: float = _pick(rng, road["crest_len"])
+		var amp: float = _pick(rng, road["crest_amp"])
+		var tries: int = 0
+		while tries < 12 and absf(curvature(c)) > 0.0045:
+			c += 25.0
+			tries += 1
+		if c < length - 260.0 and absf(curvature(c)) <= 0.0045:
+			bumps.append(Vector3(c, amp, len_m))
+			crests.append(c)
+		c += _pick(rng, road["crest_every"])
+
+	# Grade is analytic: rolling sines plus raised-cosine bumps, flattened around the grid and finish.
+	var hills: Array = road["hills"]
+	var phases := PackedFloat32Array()
+	for h: Array in hills:
+		phases.append(rng.randf_range(0.0, TAU))
+	var bi: int = 0
+	for i: int in _count:
+		var s: float = float(i) * DS - MARGIN_BACK
+		var g: float = 0.0
+		for j: int in hills.size():
+			var k: float = TAU / float(hills[j][1])
+			g += float(hills[j][0]) * k * cos(s * k + phases[j])
+		g *= smoothstep(40.0, 260.0, s) * (1.0 - 0.85 * (1.0 - smoothstep(0.0, 160.0, absf(s - length))))
+		while bi < bumps.size() and s > bumps[bi].x + bumps[bi].z * 0.5:
+			bi += 1
+		if bi < bumps.size():
+			var u: float = (s - bumps[bi].x) / bumps[bi].z
+			if absf(u) < 0.5:
+				g -= bumps[bi].y * PI / bumps[bi].z * sin(TAU * u)
+		_grade[i] = clampf(g, -0.24, 0.24)
+		_bank[i] = clampf(_curv[i] * 9.0, -0.10, 0.10)
+
+	# Integrate so that s = 0 is at the origin heading along -Z.
+	var zero: int = int(MARGIN_BACK / DS)
+	var th: float = 0.0
+	for i: int in range(zero, _count - 1):
+		_heading[i] = th
+		th += (_curv[i] + _curv[i + 1]) * 0.5 * DS
+	_heading[_count - 1] = th
+	for i: int in _count:
+		_tan[i] = -_basis_from(_heading[i], _grade[i], 0.0).z
+	for i: int in range(zero, _count - 1):
+		_pos[i + 1] = _pos[i] + (_tan[i] + _tan[i + 1]) * (0.5 * DS)
+	for i: int in range(zero, 0, -1):
+		_pos[i - 1] = _pos[i] - (_tan[i] + _tan[i - 1]) * (0.5 * DS)
+
+
+func _place_crossings() -> void:
+	crossings = PackedFloat32Array()
+	if not venue.has("crossing_every"):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = track_seed + 5
+	var s: float = 240.0
+	while s < length - 160.0:
+		var ok: bool = absf(curvature(s)) < 0.0012 and absf(curvature(s - 20.0)) < 0.002 and absf(curvature(s + 20.0)) < 0.002
+		for c: float in crests:
+			ok = ok and absf(c - s) > 80.0
+		if ok:
+			crossings.append(s)
+			s += _pick(rng, venue["crossing_every"])
+		else:
+			s += 15.0
+
+
+# ---------------------------------------------------------------- terrain
+
+func _make_noise(sd: int) -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = sd
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 1.0
+	n.fractal_octaves = 3
+	return n
+
+
+func _build_terrain_points() -> void:
+	var edge: float = _hw + _sh
+	_rings = PackedFloat32Array([edge, edge + 1.0, edge + 2.5, edge + 4.0, edge + 6.0, edge + 9.0, NEAR,
+			28.5, 32.0, 36.5, 42.0, 49.0, 58.0, 68.0, 80.0, 96.0, 115.0, 140.0, 175.0, 230.0, 310.0, 420.0, 640.0])
+	var rc: int = _rings.size()
+	_rows = int(float(_count - 1) / ROW_STEP) + 1
+	var kind: String = venue.get("terrain", "flats")
+	for side_i: int in 2:
+		var side: float = 1.0 if side_i == 1 else -1.0
+		var pts := PackedVector3Array()
+		pts.resize(_rows * rc)
+		var walls := PackedFloat32Array()
+		walls.resize(_rows)
+		for row: int in _rows:
+			var i: int = row * ROW_STEP
+			var s: float = float(i) * DS - MARGIN_BACK
+			var p: Vector3 = _pos[i]
+			var b: Basis = _basis_from(_heading[i], _grade[i], _bank[i])
+			var edge_p: Vector3 = p + b.x * (side * edge)
+			var flat := Vector3(cos(_heading[i]), 0.0, sin(_heading[i])) * side
+			var wall: float = _wall_amount(kind, side, s)
+			walls[row] = wall
+			pts[row * rc] = edge_p
+			for r: int in range(1, rc):
+				var d: float = _rings[r]
+				var q: Vector3 = p + flat * minf(d, NEAR)
+				q.x += side * maxf(d - NEAR, 0.0)
+				var t: float = d - edge
+				q.y = _terrain_y(kind, side, t, s, q, lerpf(edge_p.y, p.y, smoothstep(0.0, 20.0, t)), wall)
+				pts[row * rc + r] = q
+		_terrain[side_i] = pts
+		_side_wall[side_i] = walls
+
+
+## 1 = land rises on this side, 0 = land falls away.
+func _wall_amount(kind: String, side: float, s: float) -> float:
+	match kind:
+		"gorge":
+			var a: float = _n_a.get_noise_1d(s * 0.0035)
+			var v: float = a * side + 0.16 + _n_b.get_noise_1d(s * 0.006 + side * 40.0) * 0.12
+			return smoothstep(-0.10, 0.08, v)
+		"coast":
+			return 0.0 if side > 0.0 else 1.0
+	return 1.0
+
+
+func _terrain_y(kind: String, side: float, t: float, s: float, q: Vector3, base: float, wall: float) -> float:
+	var nx: float = _n_a.get_noise_2d(q.x * 0.011, q.z * 0.011)
+	var nb: float = _n_b.get_noise_2d(q.x * 0.0028, q.z * 0.0028)
+	var nf: float = _n_b.get_noise_2d(q.x * 0.06, q.z * 0.06)
+	match kind:
+		"gorge":
+			var rough: float = nx * 0.5 + 0.5
+			var setback: float = 2.5 + _n_b.get_noise_1d(s * 0.013 + side * 9.0) * 2.0
+			var up: float = 11.0 * smoothstep(setback, setback + 6.0 + nf * 2.0, t) + 3.0 * smoothstep(9.0, 16.0, t) \
+					+ (16.0 + 18.0 * rough) * smoothstep(17.0, 36.0, t) + 26.0 * smoothstep(48.0, 72.0, t) * rough \
+					+ 22.0 * smoothstep(105.0, 230.0, t) * (nb + 0.7)
+			up += nx * 5.0 * smoothstep(4.0, 30.0, t) + nf * 3.2 * smoothstep(2.5, 9.0, t)
+			var down: float = -1.2 * smoothstep(0.6, 3.0, t) - 24.0 * smoothstep(4.0, 26.0, t) \
+					- 16.0 * smoothstep(30.0, 72.0, t) + nx * 6.0 * smoothstep(8.0, 40.0, t) + nf * 2.6 * smoothstep(4.0, 12.0, t) \
+					+ 74.0 * smoothstep(150.0, 330.0, t) + 30.0 * smoothstep(330.0, 460.0, t) * (nb + 0.8)
+			return base + lerpf(down, up, wall)
+		"forest":
+			var ditch: float = -0.75 * smoothstep(0.4, 2.5, t) * (1.0 - smoothstep(3.0, 8.0, t))
+			var bank: float = (_n_b.get_noise_1d(s * 0.0045 + side * 33.0) * 11.0 + 2.5) * smoothstep(3.0, 26.0, t)
+			return base + ditch + bank + nx * 5.0 * smoothstep(10.0, 60.0, t) + nf * 0.6 * smoothstep(3.0, 10.0, t) \
+					+ (nb + 0.55) * 46.0 * smoothstep(40.0, 420.0, t)
+		"coast":
+			if side > 0.0:
+				var sea: float = float(venue.get("sea_level", -17.0))
+				var reach: float = 58.0 + 38.0 * _n_b.get_noise_1d(s * 0.0032)
+				var y: float = lerpf(base - 0.6 * smoothstep(0.5, 3.0, t), sea + 1.6, smoothstep(2.0, reach, t))
+				y = lerpf(y, sea - 9.0, smoothstep(reach * 0.9, reach + 80.0, t))
+				return y + (nx * 3.2 + nf * 0.9) * smoothstep(5.0, 30.0, t) * (1.0 - smoothstep(reach, reach + 60.0, t))
+			return base - 0.35 * smoothstep(0.3, 2.0, t) + nx * 3.0 * smoothstep(6.0, 40.0, t) + nf * 0.5 * smoothstep(3.0, 10.0, t) \
+					+ (nb + 0.5) * 62.0 * smoothstep(34.0, 360.0, t)
+		"city":
+			return base - 0.04 * smoothstep(0.0, 1.0, t)
+	return base - 0.35 * smoothstep(0.2, 2.5, t) + nx * 2.4 * smoothstep(6.0, 50.0, t) + nf * 0.35 * smoothstep(2.0, 8.0, t) \
+			+ (nb + 0.1) * 20.0 * smoothstep(90.0, 460.0, t)
+
+
+# ---------------------------------------------------------------- meshes and materials
+
+func _build_meshes() -> void:
+	_road_mat = _road_material()
+	var ground_mat: ShaderMaterial = _ground_material()
+	var rows_per_chunk: int = int(CHUNK / (DS * ROW_STEP))
+	var normals: Array[PackedVector3Array] = [_terrain_normals(0), _terrain_normals(1)]
+	var holder := Node3D.new()
+	holder.name = "Surface"
+	add_child(holder)
+	# Flat ground gains nothing from casting shadows; canyon walls and hills do.
+	var flat_land: bool = String(venue["terrain"]) in ["city", "flats"]
+	var row: int = 0
+	while row < _rows - 1:
+		var last: int = mini(row + rows_per_chunk, _rows - 1)
+		var origin: Vector3 = _pos[((row + last) / 2) * ROW_STEP]
+		var mesh := ArrayMesh.new()
+		_add_road_surface(mesh, row, last, origin)
+		_add_ground_surface(mesh, row, last, origin, ground_mat, normals)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.position = origin
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if flat_land else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		holder.add_child(mi)
+		row = last
+
+
+func _commit(mesh: ArrayMesh, v: PackedVector3Array, n: PackedVector3Array, tangents: PackedFloat32Array,
+		uv: PackedVector2Array, idx: PackedInt32Array, mat: Material) -> void:
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_NORMAL] = n
+	if not tangents.is_empty():
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_INDEX] = idx
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+
+
+func _add_road_surface(mesh: ArrayMesh, row0: int, row1: int, origin: Vector3) -> void:
+	var edge: float = _hw + _sh
+	var xs := PackedFloat32Array([-edge, -_hw, 0.0, _hw, edge])
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var tg := PackedFloat32Array()
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for row: int in range(row0, row1 + 1):
+		var i: int = row * ROW_STEP
+		var b: Basis = _basis_from(_heading[i], _grade[i], _bank[i])
+		for x: float in xs:
+			v.append(_pos[i] + b.x * x - origin)
+			n.append(b.y)
+			tg.append_array(PackedFloat32Array([b.x.x, b.x.y, b.x.z, 1.0]))
+			uv.append(Vector2(x, float(i) * DS - MARGIN_BACK))
+	var w: int = xs.size()
+	for r: int in row1 - row0:
+		for c: int in w - 1:
+			var a: int = r * w + c
+			idx.append_array(PackedInt32Array([a, a + w, a + 1, a + 1, a + w, a + w + 1]))
+	_commit(mesh, v, n, tg, uv, idx, _road_mat)
+
+
+func _terrain_normals(side_i: int) -> PackedVector3Array:
+	var pts: PackedVector3Array = _terrain[side_i]
+	var rc: int = _rings.size()
+	var out := PackedVector3Array()
+	out.resize(pts.size())
+	var flip: float = 1.0 if side_i == 1 else -1.0
+	for row: int in _rows:
+		var up: int = mini(row + 1, _rows - 1) * rc
+		var dn: int = maxi(row - 1, 0) * rc
+		for r: int in rc:
+			var along: Vector3 = pts[up + r] - pts[dn + r]
+			var across: Vector3 = pts[row * rc + mini(r + 1, rc - 1)] - pts[row * rc + maxi(r - 1, 0)]
+			out[row * rc + r] = (across.cross(along) * flip).normalized()
+	return out
+
+
+func _add_ground_surface(mesh: ArrayMesh, row0: int, row1: int, origin: Vector3, mat: Material,
+		normals: Array[PackedVector3Array]) -> void:
+	var rc: int = _rings.size()
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for side_i: int in 2:
+		var side: float = 1.0 if side_i == 1 else -1.0
+		var first: int = v.size()
+		for row: int in range(row0, row1 + 1):
+			var s: float = float(row * ROW_STEP) * DS - MARGIN_BACK
+			for r: int in rc:
+				v.append(_terrain[side_i][row * rc + r] - origin)
+				n.append(normals[side_i][row * rc + r])
+				uv.append(Vector2(side * _rings[r], s))
+		for r: int in row1 - row0:
+			for c: int in rc - 1:
+				var a: int = first + r * rc + c
+				if side_i == 1:
+					idx.append_array(PackedInt32Array([a, a + rc, a + 1, a + 1, a + rc, a + rc + 1]))
+				else:
+					idx.append_array(PackedInt32Array([a, a + 1, a + rc, a + 1, a + rc + 1, a + rc]))
+	_commit(mesh, v, n, PackedFloat32Array(), uv, idx, mat)
+
+
+func _apply_lamp_uniforms(m: ShaderMaterial) -> void:
+	if venue.has("lamps"):
+		var l: Dictionary = venue["lamps"]
+		m.set_shader_parameter("lamp_every", float(l["every"]))
+		m.set_shader_parameter("lamp_x", _hw + _sh)
+		m.set_shader_parameter("lamp_col", l["color"])
+		m.set_shader_parameter("lamp_energy", float(l["energy"]))
+
+
+func _road_material() -> ShaderMaterial:
+	var m: ShaderMaterial = RoadAssets.shader_material("road_surface")
+	var sf: Dictionary = venue["surface"]
+	m.set_shader_parameter("half_w", _hw)
+	m.set_shader_parameter("asphalt", sf["asphalt"])
+	m.set_shader_parameter("shoulder_col", sf["shoulder"])
+	m.set_shader_parameter("centre_col", sf["centre"])
+	m.set_shader_parameter("edge_col", sf["edge"])
+	m.set_shader_parameter("wear", sf["wear"])
+	m.set_shader_parameter("wet", sf["wet"])
+	m.set_shader_parameter("town", 1.0 if String(venue["terrain"]) == "city" else 0.0)
+	m.set_shader_parameter("start_s", START_LINE_S)
+	m.set_shader_parameter("finish_s", length)
+	m.set_shader_parameter("wear_offset", 1000.0 + float(posmod(track_seed * 37, 4000)))
+	_apply_lamp_uniforms(m)
+	RoadAssets.layer(m, "asphalt", "asp", "", "asp_n", "asp_r")
+	RoadAssets.layer(m, "stones", "grv", "grv_mean", "grv_n")
+	return m
+
+
+func _ground_material() -> ShaderMaterial:
+	var m: ShaderMaterial = RoadAssets.shader_material("road_ground")
+	var g: Dictionary = venue["ground"]
+	for key: String in ["a", "b", "stone", "rock", "edge", "beach", "scrub"]:
+		if g.has(key):
+			m.set_shader_parameter("col_" + key, g[key])
+	for key: String in ["mix_b", "stones", "strata", "cover"]:
+		if g.has(key):
+			m.set_shader_parameter(key, g[key])
+	m.set_shader_parameter("town", 1.0 if String(venue["terrain"]) == "city" else 0.0)
+	m.set_shader_parameter("edge_x", _hw + _sh)
+	if venue.has("sea_level"):
+		m.set_shader_parameter("sea_level", float(venue["sea_level"]))
+	_apply_lamp_uniforms(m)
+	RoadAssets.layer(m, g["tex_a"], "t_dry", "m_dry", "n_grass")
+	RoadAssets.layer(m, g["tex_b"], "t_grass", "m_grass")
+	RoadAssets.layer(m, "stones", "t_stone", "m_stone", "n_stone")
+	RoadAssets.layer(m, "stones", "t_grv")
+	RoadAssets.layer(m, "rock", "t_rock", "m_rock", "n_rock")
+	RoadAssets.layer(m, "sand", "t_sand", "m_sand")
+	return m
+
+
+func _build_sea() -> void:
+	var box: AABB = AABB(_pos[0], Vector3.ZERO)
+	for i: int in range(0, _count, 50):
+		box = box.expand(_pos[i])
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(box.size.x + 9000.0, box.size.z + 7000.0)
+	pm.material = RoadAssets.shader_material("road_sea")
+	var mi := MeshInstance3D.new()
+	mi.name = "Sea"
+	mi.mesh = pm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(box.get_center().x, float(venue.get("sea_level", -17.0)), box.get_center().z)
+	add_child(mi)
+
+
+# ---------------------------------------------------------------- light and air
+
+## A plain, working default. Graphics.apply() is free to replace any of it.
+func _build_atmosphere() -> void:
+	var sd: Dictionary = venue["sun"]
+	var az: float = deg_to_rad(float(sd["azimuth"]))
+	var el: float = deg_to_rad(float(sd["elevation"]))
+	var to_sun := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+
+	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.light_color = sd["color"]
+	sun.light_energy = float(sd["energy"])
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 170.0
+	sun.directional_shadow_blend_splits = true
+	sun.shadow_bias = 0.05
+	sun.shadow_normal_bias = 1.5
+	add_child(sun)
+	sun.basis = Basis.looking_at(-to_sun, Vector3.UP)
+
+	var sk: Dictionary = venue["sky"]
+	var night: bool = bool(venue.get("night", false))
+	var sm: ShaderMaterial = RoadAssets.shader_material("road_sky")
+	for key: String in ["top", "mid", "horizon", "cloud_cover", "ridge_height", "ridge_mesa", "stars"]:
+		sm.set_shader_parameter(key, sk[key])
+	sm.set_shader_parameter("cloud_col", sk["cloud"])
+	sm.set_shader_parameter("ridge_col", sk["ridge"])
+	sm.set_shader_parameter("glow_col", sk["glow"])
+	sm.set_shader_parameter("sun_dir", to_sun)
+	sm.set_shader_parameter("night", 1.0 if night else 0.0)
+	var sky := Sky.new()
+	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+
+	var e := Environment.new()
+	e.background_mode = Environment.BG_SKY
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.ambient_light_energy = float(venue.get("ambient", 1.0))
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	e.tonemap_exposure = float(venue.get("exposure", 1.0))
+	var fg: Dictionary = venue["fog"]
+	e.fog_enabled = true
+	e.fog_light_color = fg["color"]
+	e.fog_density = float(fg["density"])
+	e.fog_sun_scatter = float(fg["sun_scatter"])
+	e.fog_aerial_perspective = float(fg["aerial"])
+	e.fog_sky_affect = 0.0
+	e.ssao_enabled = true
+	e.ssr_enabled = float(venue["surface"]["wet"]) > 0.5
+	e.glow_enabled = true
+	e.glow_intensity = 0.5 if night else 0.25
+	world_environment = WorldEnvironment.new()
+	world_environment.name = "Atmosphere"
+	world_environment.environment = e
+	add_child(world_environment)
+
+
+## The road shader paints every lamp's pool. A handful of real lights follow the camera so that
+## bikes and cars passing underneath are lit too.
+func _build_real_lamps() -> void:
+	set_process(venue.has("lamps"))
+	if not venue.has("lamps"):
+		return
+	for i: int in REAL_LAMPS:
+		var o := OmniLight3D.new()
+		o.light_color = venue["lamps"]["color"]
+		o.light_energy = 3.0
+		o.omni_range = 16.0
+		o.omni_attenuation = 1.3
+		o.shadow_enabled = false
+		add_child(o)
+		_lamp_nodes.append(o)
+
+
+func _process(_dt: float) -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null or _lamp_nodes.is_empty():
+		return
+	var every: float = float(venue["lamps"]["every"])
+	var s: float = nearest_s(cam.global_position - cam.global_basis.z * 30.0)
+	var n0: int = int(roundf(s / every)) - REAL_LAMPS / 2 + 1
+	for i: int in _lamp_nodes.size():
+		var k: int = n0 + i
+		var tr: Transform3D = sample(float(k) * every)
+		_lamp_nodes[posmod(k, REAL_LAMPS)].position = tr.origin + tr.basis.y * 7.6 \
+				+ tr.basis.x * (Scenery.lamp_side(k) * (_hw + _sh - 2.2))

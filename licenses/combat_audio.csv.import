@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://dmxg3b5b4cxtd"
+
+[deps]
+
+files=["res://licenses/combat_audio.title.translation", "res://licenses/combat_audio.author.translation", "res://licenses/combat_audio.source.translation", "res://licenses/combat_audio.licence.translation", "res://licenses/combat_audio.changes.translation"]
+
+source_file="res://licenses/combat_audio.csv"
+dest_files=["res://licenses/combat_audio.title.translation", "res://licenses/combat_audio.author.translation", "res://licenses/combat_audio.source.translation", "res://licenses/combat_audio.licence.translation", "res://licenses/combat_audio.changes.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

@@ -1,0 +1,961 @@
+class_name Traffic
+extends Node3D
+## Two-way traffic, driving on the right: +x goes with the race, -x comes toward it.
+## Every vehicle on the road is simulated from the start, so rivals far from the camera meet the
+## same traffic as the player. Only vehicles near the camera get a visual, taken from a pool.
+
+signal horn(vehicle: Vehicle, pos: Vector3)
+signal braking_hard(vehicle: Vehicle, pos: Vector3)
+## Fed to Fx.spawn(kind, pos, normal, strength).
+signal impact(kind: String, pos: Vector3, normal: Vector3, strength: float)
+
+## size = length, width, height in metres; w = how common; v = usual speed in m/s; mass in kg.
+## look = the shape VehicleLook builds when the model file is missing.
+const KINDS := {
+	"sedan": {"size": Vector3(4.81, 1.92, 1.52), "w": 5.0, "v": 21.0, "mass": 1550.0, "look": "sedan"},
+	"hatchback": {"size": Vector3(4.23, 1.99, 1.48), "w": 4.0, "v": 21.0, "mass": 1050.0, "look": "hatch"},
+	"muscle_sedan": {"size": Vector3(5.10, 1.92, 1.52), "w": 2.5, "v": 22.0, "mass": 1850.0, "look": "sedan"},
+	"muscle_wagon": {"size": Vector3(5.10, 1.92, 1.55), "w": 2.5, "v": 21.0, "mass": 1900.0, "look": "wagon"},
+	"suv": {"size": Vector3(5.04, 2.05, 1.90), "w": 3.5, "v": 20.0, "mass": 2250.0, "look": "suv"},
+	"pickup_crew": {"size": Vector3(5.72, 2.05, 1.98), "w": 2.5, "v": 19.0, "mass": 2400.0, "look": "pickup"},
+	"pickup_work": {"size": Vector3(5.72, 2.05, 2.00), "w": 2.5, "v": 18.0, "mass": 2500.0, "look": "pickup"},
+	"van_panel": {"size": Vector3(5.67, 2.10, 2.75), "w": 2.5, "v": 18.0, "mass": 2600.0, "look": "van"},
+	"truck_box": {"size": Vector3(6.65, 2.45, 3.50), "w": 1.6, "v": 16.0, "mass": 6500.0, "look": "truck"},
+	"bus_school": {"size": Vector3(9.50, 2.50, 3.20), "w": 0.5, "v": 15.0, "mass": 9500.0, "look": "bus"},
+	"bus_coach": {"size": Vector3(13.30, 2.60, 3.80), "w": 0.4, "v": 17.0, "mass": 15500.0, "look": "bus"},
+	"semi_tanker": {"size": Vector3(17.30, 2.60, 3.90), "w": 0.5, "v": 17.0, "mass": 27000.0, "look": "truck"},
+	"semi_van": {"size": Vector3(21.70, 2.62, 4.20), "w": 0.6, "v": 17.0, "mass": 24000.0, "look": "truck"},
+}
+const MODEL_DIR := "res://assets/models/traffic"
+const FLAG_SCRIPT := "res://scripts/flags/vehicle_flag.gd"
+const BIN := 100.0
+const SHOW_AHEAD := 620.0
+const SHOW_BEHIND := 90.0
+const START_CLEAR := 220.0      ## no vehicles near the grid when the race starts
+const FIRST_AHEAD := 110.0     ## the first vehicle going our way, already pulling away from the grid
+const FIRST_ONCOMING := 430.0
+const LEAST_PER_KM := 5.5
+const VENUE_TRAFFIC := {"ironside": 1.6, "saltpan": 0.9}
+const WARM_KINDS: Array[String] = ["sedan", "sedan", "hatchback", "suv", "pickup_crew", "van_panel", "muscle_sedan"]
+const CROSS_SPEED := 9.0
+const CROSS_KINDS: Array[String] = ["sedan", "hatchback", "suv", "pickup_work", "van_panel"]
+const PAINTS: Array[Color] = [
+	Color(0.74, 0.74, 0.72), Color(0.07, 0.075, 0.085), Color(0.33, 0.35, 0.37), Color(0.30, 0.045, 0.04),
+	Color(0.05, 0.11, 0.22), Color(0.13, 0.19, 0.14), Color(0.43, 0.38, 0.29), Color(0.55, 0.56, 0.57),
+	Color(0.20, 0.11, 0.07), Color(0.60, 0.48, 0.16),
+]
+
+class Vehicle:
+	var s: float
+	var x: float
+	var dir: int                ## +1 with the race, -1 oncoming
+	var speed: float            ## always >= 0; along-road velocity is dir * speed
+	var cruise: float
+	var lane: int               ## 0 inner, 1 outer
+	var half_len: float
+	var half_wid: float
+	var height: float
+	var kind: String
+	var mass_kg: float
+	var paint: int
+	var dirt: float
+	var hold: float = 0.0       ## seconds left standing after a knock
+	var horn_wait: float = 0.0
+	var braking: bool = false
+	var blind: bool = false     ## hidden behind a crest from riders coming up to it
+	var node: Node3D
+	## Cross street traffic: +1 or -1 is the way it moves along x, 0 for ordinary traffic.
+	## Its half_len and half_wid are swapped so that they still mean along and across the road.
+	var across: int = 0
+	var going: bool = false
+	var skip: BikeBase          ## the rider this car already let pass or crossed for
+	func vel() -> float:
+		return speed * dir
+	## Where it will be across the road after some seconds.
+	func x_after(seconds: float) -> float:
+		return x + across * maxf(speed, 5.0 if going else 0.0) * maxf(0.0, seconds)
+
+var track: Node3D
+var bikes: Array[BikeBase] = []
+var vehicles: Array[Vehicle] = []
+var focus: BikeBase             ## the visuals follow this rider
+var night: bool = false
+var wetness: float = 0.0
+var visuals_enabled: bool = true
+var _bins: Dictionary = {}
+var _crests: PackedFloat32Array = []
+var _pool: Dictionary = {}      # "kind:paint" -> Array[Node3D]
+var _models: Dictionary = {}    # kind -> Array[PackedScene]
+var _rng := RandomNumberGenerator.new()
+var _show_wait: float = 0.0
+
+
+## per_km is optional; by default 6 a km in tier 1, 9 in tier 2, 12 in tier 3.
+func setup(new_track: Node3D, new_bikes: Array[BikeBase], tier: int, seed_value: int,
+		per_km: float = -1.0, at_night: bool = false) -> void:
+	track = new_track
+	bikes = new_bikes.duplicate()
+	night = night or at_night
+	_rng.seed = seed_value
+	for b: BikeBase in bikes:
+		if b.is_player:
+			focus = b
+	if focus == null and not bikes.is_empty():
+		focus = bikes[0]
+	if per_km < 0.0:
+		per_km = [6.0, 9.0, 12.0][clampi(tier - 1, 0, 2)]
+	if per_km > 0.0:
+		# Below this the road looks empty. Cities are busier, up to what a rider can still read.
+		per_km = clampf(per_km, LEAST_PER_KM, 14.0)
+		per_km = minf(per_km * float(VENUE_TRAFFIC.get(_venue_id(), 1.0)), 14.0)
+	_find_crests()
+	if visuals_enabled:
+		_load_models()
+	_populate(int(round(per_km * track.length / 1000.0)))
+	if per_km > 0.0:
+		_place_crossers(tier)
+	_rebin()
+
+
+func _venue_id() -> String:
+	var venue: Variant = track.get("venue")
+	return str((venue as Dictionary).get("id", "")) if venue is Dictionary else ""
+
+
+## Build and place the vehicles around the grid now, and a few spares, so nothing is built during the
+## first seconds. Call after setup() and before Fx.prewarm().
+func show_now() -> void:
+	if not visuals_enabled or focus == null:
+		return
+	_update_visuals(0.0, 1000)
+	for kind: String in WARM_KINDS:
+		var spare: Node3D = _new_node(kind, 0, 0.4)
+		spare.visible = false
+		_pool.get_or_add(kind, []).append(spare)
+
+
+func add_bike(b: BikeBase) -> void:
+	if not bikes.has(b):
+		bikes.append(b)
+
+
+func tick(dt: float) -> void:
+	for v: Vehicle in vehicles:
+		if v.across != 0:
+			_drive_across(v, dt)
+		else:
+			_drive(v, dt)
+	_rebin()
+	if visuals_enabled:
+		_update_visuals(dt)
+
+
+## Vehicles with any part between two road positions.
+func between(from_s: float, to_s: float) -> Array[Vehicle]:
+	var out: Array[Vehicle] = []
+	for i: int in range(floori((from_s - 11.0) / BIN), floori((to_s + 11.0) / BIN) + 1):
+		if _bins.has(i):
+			for v: Vehicle in _bins[i]:
+				if v.s + v.half_len >= from_s and v.s - v.half_len <= to_s:
+					out.append(v)
+	return out
+
+
+## A rider ran into this vehicle. It brakes, stands for a moment, then drives on unharmed.
+func struck(v: Vehicle, strength: float) -> void:
+	v.hold = maxf(v.hold, 1.2 + strength * 1.5)
+	_sound_horn(v)
+
+
+func world_pos(v: Vehicle, up: float = 0.8) -> Vector3:
+	return track.sample(v.s) * Vector3(v.x, up, 0.0)
+
+
+## True when the road between two points hides one from the other.
+func is_blind(from_s: float, to_s: float) -> bool:
+	for c: float in _crests:
+		if c > from_s + 5.0 and c < to_s - 2.0:
+			return true
+	return false
+
+
+func _find_crests() -> void:
+	_crests.clear()
+	var known: Variant = track.get("crests")
+	if known is PackedFloat32Array:
+		_crests = (known as PackedFloat32Array).duplicate()
+	var s: float = 40.0
+	while s < track.length - 40.0:
+		# A crest hides a car when the slope falls by more than about 9% within 80 m.
+		if track.grade(s - 40.0) - track.grade(s + 40.0) > 0.09:
+			if not Array(_crests).any(func(c: float) -> bool: return absf(c - s) < 60.0):
+				_crests.append(s)
+			s += 80.0
+		else:
+			s += 10.0
+
+
+func _populate(count: int) -> void:
+	vehicles.clear()
+	var names: Array = KINDS.keys()
+	var total: float = 0.0
+	for k: String in names:
+		total += KINDS[k]["w"]
+	var ahead: int = roundi(count * 0.6)
+	for i: int in count:
+		var v := Vehicle.new()
+		var pick: float = _rng.randf() * total
+		v.kind = names[0]
+		for k: String in names:
+			pick -= KINDS[k]["w"]
+			if pick <= 0.0:
+				v.kind = k
+				break
+		var size: Vector3 = KINDS[v.kind]["size"]
+		v.half_len = size.x * 0.5
+		v.half_wid = size.y * 0.5
+		v.height = size.z
+		v.mass_kg = float(KINDS[v.kind]["mass"]) * _rng.randf_range(0.95, 1.15)
+		v.dir = 1 if i < ahead else -1
+		v.lane = 0 if _rng.randf() < 0.42 and size.x < 6.0 else 1
+		v.cruise = float(KINDS[v.kind]["v"]) * _rng.randf_range(0.9, 1.12)
+		if v.lane == 0:
+			v.cruise *= 1.12
+		v.speed = v.cruise
+		v.paint = _rng.randi() % PAINTS.size()
+		v.dirt = _rng.randf_range(0.1, 0.7)
+		var n: int = ahead if v.dir > 0 else count - ahead
+		var j: int = i if v.dir > 0 else i - ahead
+		var span: float = track.length - START_CLEAR
+		v.s = START_CLEAR + span * (j + _rng.randf_range(0.15, 0.85)) / maxf(1.0, n)
+		# Even on a quiet road, riders catch one vehicle and meet another in the opening seconds.
+		if j == 0:
+			v.s = FIRST_AHEAD if v.dir > 0 else FIRST_ONCOMING
+			v.s += _rng.randf_range(0.0, 40.0) + v.half_len
+		v.x = _lane_x(v)
+		vehicles.append(v)
+
+
+func _lane_x(v: Vehicle) -> float:
+	var hw: float = track.half_width(v.s)
+	var x: float = hw * (0.26 if v.lane == 0 else 0.73)
+	if v.blind:
+		x = hw - v.half_wid - 0.1   # pulled over to the edge where riders cannot see it in time
+	return x * v.dir
+
+
+func _drive(v: Vehicle, dt: float) -> void:
+	v.horn_wait = maxf(0.0, v.horn_wait - dt)
+	var want: float = v.cruise
+	var k: float = absf(track.curvature(v.s + v.dir * 25.0))
+	if k > 0.0005:
+		want = minf(want, sqrt(3.2 / k))
+	var firm: float = 8.5
+	v.blind = false
+	for c: float in _crests:
+		if v.s > c - 15.0 and v.s < c + 130.0:
+			v.blind = true
+	if v.hold > 0.0:
+		v.hold -= dt
+		want = 0.0
+	# Follow the vehicle in front, and stop for bikes and riders on the road.
+	var ahead_from: float = v.s if v.dir > 0 else v.s - 70.0
+	for o: Vehicle in between(ahead_from, ahead_from + 70.0):
+		if o.across != 0:
+			# Give way to a car that is on the crossing.
+			var to_it: float = (o.s - v.s) * v.dir - o.half_len - v.half_len
+			if o.going and to_it > 0.0 and absf(o.x) < track.half_width(o.s) + o.half_wid:
+				want = minf(want, _follow(to_it - 3.0, 0.0))
+			continue
+		if o == v or o.dir != v.dir or absf(o.x - v.x) > o.half_wid + v.half_wid:
+			continue
+		var gap: float = (o.s - v.s) * v.dir - o.half_len - v.half_len
+		if (o.s - v.s) * v.dir > 0.0:
+			want = minf(want, _follow(gap - 4.0, o.speed))
+	for b: BikeBase in bikes:
+		if b.is_dismounted() or b.state == BikeBase.State.BUSTED:
+			# The bike and its rider may lie apart. Stop short of whichever comes first.
+			for spot: Vector2 in [Vector2(b.s, b.x), Vector2(b.rider_s, b.rider_x) if b.is_dismounted() else Vector2(b.s, b.x)]:
+				var to: float = (spot.x - v.s) * v.dir
+				if to < 0.0 or to > 75.0 or absf(spot.y - v.x) > v.half_wid + 3.2:
+					continue
+				want = minf(want, _follow(to - v.half_len - 6.0, 0.0))
+				var left: float = maxf(0.3, to - v.half_len - 2.0)
+				firm = maxf(firm, minf(v.speed * v.speed / (2.0 * left), v.speed * 30.0))
+				if to < 45.0 and v.speed > 6.0:
+					_sound_horn(v)
+			continue
+		var ds: float = (b.s - v.s) * v.dir
+		if ds < 0.0 or ds > 75.0 or absf(b.x - v.x) > v.half_wid + 0.5:
+			continue
+		var bike_v: float = b.speed * v.dir
+		if bike_v < v.speed:
+			want = minf(want, _follow(ds - v.half_len - 3.0, maxf(0.0, bike_v)))
+		if ds < 45.0 and bike_v < v.speed - 6.0:
+			_sound_horn(v)
+	var was: bool = v.braking
+	if want < v.speed - 0.3:
+		v.speed = maxf(want, v.speed - firm * dt)
+		v.braking = true
+		if not was and v.speed - want > 12.0:
+			braking_hard.emit(v, world_pos(v, 0.1))
+	else:
+		v.speed = minf(want, v.speed + 2.2 * dt)
+		v.braking = v.hold > 0.0 or v.speed < 0.3
+	v.s += v.vel() * dt
+	v.x = move_toward(v.x, _lane_x(v), 1.4 * dt * clampf(v.speed / 8.0, 0.0, 1.0))
+	if v.s > track.length + 60.0:
+		_recycle(v, 0.0)
+	elif v.s < 0.0:
+		_recycle(v, track.length + 40.0)
+
+
+## One car waits at each crossing, on one side or the other.
+func _place_crossers(tier: int) -> void:
+	var at: Variant = track.get("crossings")
+	if not at is PackedFloat32Array:
+		return
+	for c: float in (at as PackedFloat32Array):
+		if c < START_CLEAR or c > track.length - 60.0 or _rng.randf() > 0.45 + 0.15 * tier:
+			continue
+		var v := Vehicle.new()
+		v.kind = CROSS_KINDS[_rng.randi() % CROSS_KINDS.size()]
+		var size: Vector3 = KINDS[v.kind]["size"]
+		v.half_len = size.y * 0.5
+		v.half_wid = size.x * 0.5
+		v.height = size.z
+		v.mass_kg = KINDS[v.kind]["mass"]
+		v.paint = _rng.randi() % PAINTS.size()
+		v.dirt = 0.4
+		v.across = 1 if _rng.randf() < 0.5 else -1
+		v.s = c + 1.7 * v.across     # keeps right on its own street
+		v.x = -v.across * _wait_x(v)
+		vehicles.append(v)
+
+
+func _wait_x(v: Vehicle) -> float:
+	return track.half_width(v.s) + track.shoulder(v.s) + v.half_wid + 1.2
+
+
+## Sounds the horn, then pulls out while the first rider is still far enough off to steer or brake.
+func _drive_across(v: Vehicle, dt: float) -> void:
+	v.horn_wait = maxf(0.0, v.horn_wait - dt)
+	v.hold = maxf(0.0, v.hold - dt)
+	var clear: bool = true
+	for b: BikeBase in bikes:
+		if absf(b.s - v.s) < 7.0 and (b.is_dismounted() or b.speed < 6.0) and absf(b.x) < 14.0:
+			clear = false
+	for o: Vehicle in between(v.s - 48.0, v.s + 48.0):
+		if o.across == 0 and (v.s - o.s) * o.dir > -o.half_len and not v.going:
+			clear = false
+	if not v.going:
+		v.speed = 0.0
+		var nearest: float = INF
+		var first: BikeBase = null
+		for b: BikeBase in bikes:
+			var gap: float = v.s - b.s
+			if b.is_riding() and gap > 0.0 and gap < nearest and b.speed > 12.0:
+				nearest = gap
+				first = b
+		if first == null or first == v.skip:
+			return
+		var due: float = nearest / first.speed
+		if due < 4.6 and due > 3.4:
+			v.skip = first
+			if clear:
+				v.going = true
+				_sound_horn(v)
+		return
+	var stop: bool = v.hold > 0.0 or not clear
+	v.braking = stop
+	v.speed = move_toward(v.speed, 0.0 if stop else CROSS_SPEED, (9.0 if stop else 4.5) * dt)
+	v.x += v.across * v.speed * dt
+	if v.x * v.across > _wait_x(v):
+		v.speed = 0.0
+		# Turns round out of sight, ready for the next group.
+		if focus == null or absf(focus.s - v.s) > SHOW_AHEAD or focus.s > v.s + SHOW_BEHIND:
+			v.across = -v.across
+			v.going = false
+
+
+func _follow(gap: float, lead_speed: float) -> float:
+	return 0.0 if gap <= 0.0 else sqrt(lead_speed * lead_speed + 2.0 * 6.0 * gap)
+
+
+## Send a vehicle back to the other end, but only where no rider can see it arrive.
+func _recycle(v: Vehicle, to_s: float) -> void:
+	for b: BikeBase in bikes:
+		if absf(b.s - to_s) < 480.0 and (b == focus or b.state != BikeBase.State.FINISHED):
+			v.speed = 0.0       # parked past the end of the course until it is clear
+			v.s = track.length + 60.1 if v.dir > 0 else -0.1
+			return
+	for o: Vehicle in vehicles:
+		if o != v and o.across == 0 and o.dir == v.dir and absf(o.s - to_s) < 20.0 + o.half_len + v.half_len:
+			return
+	v.s = to_s
+	v.speed = v.cruise
+	v.x = _lane_x(v)
+
+
+func _sound_horn(v: Vehicle) -> void:
+	if v.horn_wait <= 0.0:
+		v.horn_wait = 3.5
+		horn.emit(v, world_pos(v))
+
+
+func _rebin() -> void:
+	_bins.clear()
+	for v: Vehicle in vehicles:
+		var i: int = floori(v.s / BIN)
+		if not _bins.has(i):
+			_bins[i] = []
+		_bins[i].append(v)
+
+
+# --- Visuals -----------------------------------------------------------------------------------
+
+## At most `budget` new vehicles are built per pass, so that traffic coming into view cannot stutter.
+func _update_visuals(dt: float, budget: int = 1) -> void:
+	_show_wait -= dt
+	if _show_wait <= 0.0 and focus != null:
+		_show_wait = 0.2
+		for v: Vehicle in vehicles:
+			var d: float = v.s - focus.s
+			var show: bool = d > -SHOW_BEHIND and d < SHOW_AHEAD and v.s > 0.0 and v.s < track.length + 60.0
+			if show and v.node == null:
+				var spare: bool = not (_pool.get(v.kind, []) as Array).is_empty()
+				if spare or budget > 0 or absf(d) < 250.0:
+					v.node = _take(v)
+					if not spare:
+						budget -= 1
+			elif not show and v.node != null:
+				_give(v)
+	for v: Vehicle in vehicles:
+		if v.node == null:
+			continue
+		var f: Transform3D = track.sample(v.s).translated_local(Vector3(v.x, 0.0, 0.0))
+		if v.across != 0:
+			f.origin = track.ground_point(v.s, v.x) if track.has_method("ground_point") else f.origin
+			f = f.rotated_local(Vector3.UP, -PI * 0.5 * v.across)
+		elif v.dir < 0:
+			f = f.rotated_local(Vector3.UP, PI)
+		v.node.global_transform = f
+		VehicleLook.animate(v.node, v.speed * dt, v.braking)
+
+
+## Vehicles are pooled by kind and repainted when they are used again.
+func _take(v: Vehicle) -> Node3D:
+	var spares: Array = _pool.get(v.kind, [])
+	if spares.is_empty():
+		return _new_node(v.kind, v.paint, v.dirt)
+	var old: Node3D = spares.pop_back()
+	var paint: Material = VehicleLook._paint(PAINTS[v.paint], v.dirt)
+	for part: Array in old.get_meta("painted", []):
+		if part[1] < 0:
+			(part[0] as MeshInstance3D).material_override = paint
+		else:
+			(part[0] as MeshInstance3D).set_surface_override_material(part[1], paint)
+	old.visible = true
+	return old
+
+
+func _new_node(kind: String, paint: int, dirt: float) -> Node3D:
+	var n: Node3D = _wrap_model(kind, paint, dirt) if _models.has(kind) else null
+	if n == null:
+		n = VehicleLook.build(KINDS[kind]["look"], KINDS[kind]["size"], PAINTS[paint], dirt, night)
+	_dress(n, kind)
+	add_child(n)
+	return n
+
+
+## The one place every new traffic vehicle passes through, once per node.
+## The flag is attached here, through VehicleFlag.attach(n, kind).
+func _dress(n: Node3D, kind: String) -> void:
+	_attach_flag(n, kind)
+
+
+static func _attach_flag(n: Node3D, kind: String) -> void:
+	if ResourceLoader.exists(FLAG_SCRIPT):
+		var script: GDScript = load(FLAG_SCRIPT) as GDScript
+		if script != null and script.has_method("attach"):
+			script.call("attach", n, kind)
+
+
+func _give(v: Vehicle) -> void:
+	v.node.visible = false
+	_pool.get_or_add(v.kind, []).append(v.node)
+	v.node = null
+
+
+## kind.glb, kind_lod1.glb and kind_lod2.glb. The far versions are optional.
+func _load_models() -> void:
+	_models.clear()
+	for k: String in KINDS:
+		var list: Array[PackedScene] = []
+		for tail: String in ["", "_lod1", "_lod2"]:
+			var path: String = "%s/%s%s.glb" % [MODEL_DIR, k, tail]
+			if ResourceLoader.exists(path):
+				var scene: PackedScene = load(path) as PackedScene
+				if scene != null:
+					list.append(scene)
+		if list.is_empty():
+			push_warning("Traffic: no model for %s, building a simple one" % k)
+		else:
+			_models[k] = list
+
+
+## Models are full scale, face -Z and stand on y = 0. Wheels are separate nodes named Wheel*.
+func _wrap_model(kind: String, colour: int, dirt: float) -> Node3D:
+	var list: Array = _models[kind]
+	var painted: Array = []
+	var root := Node3D.new()
+	var wheels: Array[Node3D] = []
+	var near: Array[float] = [0.0, 22.0, 75.0]
+	var paint: Material = VehicleLook._paint(PAINTS[colour], dirt)
+	for i: int in list.size():
+		var part: Node3D = (list[i] as PackedScene).instantiate() as Node3D
+		if part == null:
+			continue
+		root.add_child(part)
+		for m: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
+			m.visibility_range_begin = near[i]
+			m.visibility_range_end = near[i + 1] if i + 1 < list.size() else 0.0
+			if i == 0:
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			for q: int in m.mesh.get_surface_count():
+				var own: Material = m.mesh.surface_get_material(q)
+				if own != null and own.resource_name.begins_with("Paint") and not own.resource_name in ["Paint_Black", "Paint_Red"]:
+					m.set_surface_override_material(q, paint)
+					painted.append([m, q])
+		if i < 2:
+			for w: Node in part.find_children("*Wheel*", "Node3D", true, false):
+				wheels.append(w as Node3D)
+	if root.get_child_count() == 0:
+		root.free()
+		return null
+	root.set_meta("painted", painted)
+	root.set_meta("wheels", wheels)
+	root.set_meta("radius", maxf(0.28, wheels[0].position.y) if not wheels.is_empty() else 0.34)
+	_find_lenses(root)
+	VehicleLook.add_beam(root, KINDS[kind]["size"], night)
+	var size: Vector3 = KINDS[kind]["size"]  # length, width, height
+	root.add_child(Fx.contact_shadow(Vector2(size.y, size.x)))
+	return root
+
+
+## The models carry their own lamps: light the headlamps at night and the red lenses when braking.
+func _find_lenses(root: Node3D) -> void:
+	var tails: Array = []
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for q: int in m.mesh.get_surface_count():
+			var own: Material = m.mesh.surface_get_material(q)
+			if own == null:
+				continue
+			if own.resource_name in ["Lens_Red", "Lamp_RedDark", "LED_Red", "Lamp_Red"]:
+				tails.append([m, q])
+			elif night and own.resource_name in ["Lamp_Glass", "LED", "Lens"]:
+				m.set_surface_override_material(q, VehicleLook._lamp("head_night"))
+	var idle: String = "tail_night" if night else "tail_day"
+	for a: Array in tails:
+		(a[0] as MeshInstance3D).set_surface_override_material(a[1], VehicleLook._lamp(idle))
+	root.set_meta("lenses", tails)
+	root.set_meta("idle", idle)
+	root.set_meta("lit", false)
+
+
+## Unbranded vehicles built in code: lofted bodies with clearcoat paint, glass, lamps and wheels.
+class VehicleLook:
+	## Side profiles as x = distance from the nose (0..1), y = height (0..1).
+	const BODY := {
+		"sedan": [0.0, 0.42, 0.04, 0.50, 0.27, 0.60, 0.72, 0.64, 0.97, 0.60, 1.0, 0.50],
+		"hatch": [0.0, 0.42, 0.04, 0.50, 0.24, 0.60, 0.80, 0.64, 0.98, 0.62, 1.0, 0.50],
+		"wagon": [0.0, 0.42, 0.04, 0.50, 0.26, 0.59, 0.80, 0.62, 0.98, 0.61, 1.0, 0.48],
+		"suv": [0.0, 0.44, 0.03, 0.54, 0.25, 0.61, 0.80, 0.63, 0.98, 0.62, 1.0, 0.48],
+		"pickup": [0.0, 0.42, 0.03, 0.55, 0.27, 0.60, 0.60, 0.60, 0.99, 0.60, 1.0, 0.52],
+		"van": [0.0, 0.34, 0.03, 0.42, 0.16, 0.52, 0.50, 0.55, 0.99, 0.55, 1.0, 0.45],
+		"truck": [0.0, 0.32, 0.01, 0.42, 0.12, 0.44, 0.24, 0.44, 0.255, 0.27, 1.0, 0.27],
+		"bus": [0.0, 0.40, 0.01, 0.43, 0.30, 0.44, 0.70, 0.44, 0.99, 0.44, 1.0, 0.42],
+	}
+	## Cabin: base front, roof front, roof rear, base rear (0..1 from the nose), glass all round.
+	const CABIN := {
+		"sedan": [0.25, 0.41, 0.68, 0.86], "hatch": [0.22, 0.38, 0.82, 0.97],
+		"wagon": [0.24, 0.39, 0.87, 0.975], "suv": [0.24, 0.36, 0.86, 0.97],
+		"pickup": [0.25, 0.35, 0.55, 0.60], "van": [0.10, 0.25, 0.97, 0.99],
+		"truck": [0.01, 0.045, 0.225, 0.245], "bus": [0.005, 0.025, 0.985, 0.995],
+	}
+	static var _cache: Dictionary = {}
+	static var _mats: Dictionary = {}
+
+	static func build(kind: String, size: Vector3, paint: Color, dirt: float, night_on: bool) -> Node3D:
+		var root := Node3D.new()
+		var body := MeshInstance3D.new()
+		body.mesh = _body_mesh(kind, size)
+		body.material_override = _paint(paint, dirt)
+		root.add_child(body)
+		var cab: Array = CABIN[kind]
+		var belt: float = size.z * (0.60 if size.z < 2.0 else (0.53 if kind == "van" else 0.42))
+		var glass := MeshInstance3D.new()
+		glass.mesh = _cached("glass" + kind, func() -> Mesh: return _cabin_mesh(size, cab, belt, size.z * 0.955, 0.0))
+		glass.material_override = _glass()
+		root.add_child(glass)
+		var frame := MeshInstance3D.new()
+		frame.mesh = _cached("frame" + kind, func() -> Mesh: return _frame_mesh(kind, size, cab, belt))
+		frame.material_override = body.material_override
+		root.add_child(frame)
+		root.set_meta("painted", [[body, -1], [frame, -1]])
+		if kind == "truck":
+			var cargo := MeshInstance3D.new()
+			cargo.mesh = _cached("cargo", func() -> Mesh: return _loft(size, [0.262, 0.30 * size.z, size.z, 0.995, 0.30 * size.z, size.z], 0.05))
+			cargo.material_override = _paint(Color(0.66, 0.66, 0.63), 0.8)
+			root.add_child(cargo)
+		if kind == "pickup":
+			var bed := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(size.y * 0.80, 0.04, size.x * 0.34)
+			bed.mesh = bm
+			bed.position = Vector3(0.0, size.z * 0.603, size.x * 0.30)
+			bed.material_override = _plain("bedliner", Color(0.03, 0.03, 0.032), 0.0, 0.85)
+			root.add_child(bed)
+		_trim(root, size)
+		_wheels(root, kind, size)
+		add_lights(root, size, night_on)
+		return root
+
+	static func animate(n: Node3D, travelled: float, braking: bool) -> void:
+		if n.has_meta("wheels"):
+			var r: float = n.get_meta("radius")
+			for w: Node3D in n.get_meta("wheels"):
+				w.rotate_object_local(Vector3.RIGHT, -travelled / r)
+		if n.has_meta("lit") and bool(n.get_meta("lit")) != braking:
+			n.set_meta("lit", braking)
+			for a: Array in n.get_meta("lenses", []):
+				(a[0] as MeshInstance3D).set_surface_override_material(a[1], _lamp("brake" if braking else str(n.get_meta("idle"))))
+			for t: MeshInstance3D in n.get_meta("tail", []):
+				t.material_override = _lamp("brake" if braking else str(n.get_meta("idle")))
+
+	static func add_lights(root: Node3D, size: Vector3, night_on: bool) -> void:
+		var tails: Array[MeshInstance3D] = []
+		var idle: String = "tail_night" if night_on else "tail_day"
+		var y: float = minf(size.z * 0.47, 0.95)
+		for side: int in [-1, 1]:
+			for front: bool in [true, false]:
+				var m := MeshInstance3D.new()
+				var b := CapsuleMesh.new()
+				b.radius = 0.065
+				b.height = 0.36
+				b.radial_segments = 12
+				b.rings = 4
+				m.mesh = b
+				m.rotation.z = PI * 0.5
+				m.scale = Vector3(1.0, 1.0, 0.45)
+				m.position = Vector3(side * (size.y * 0.5 - 0.32), y, (-1.0 if front else 1.0) * (size.x * 0.5 - 0.02))
+				m.material_override = _lamp(("head_night" if night_on else "head_day") if front else idle)
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(m)
+				if not front:
+					tails.append(m)
+		add_beam(root, size, night_on)
+		root.set_meta("tail", tails)
+		root.set_meta("idle", idle)
+		root.set_meta("lit", false)
+
+	static func add_beam(root: Node3D, size: Vector3, night_on: bool) -> void:
+		var y: float = minf(size.z * 0.47, 0.95)
+		if night_on:
+			var spot := SpotLight3D.new()
+			spot.position = Vector3(0.0, y, -size.x * 0.5 - 0.1)
+			spot.rotation.x = -0.06
+			spot.spot_range = 32.0
+			spot.spot_angle = 30.0
+			spot.light_energy = 5.0
+			spot.light_color = Color(1.0, 0.93, 0.82)
+			spot.distance_fade_enabled = true
+			spot.distance_fade_begin = 90.0
+			spot.distance_fade_length = 30.0
+			root.add_child(spot)
+
+	static func _cached(key: String, make: Callable) -> Mesh:
+		if not _cache.has(key):
+			_cache[key] = make.call()
+		return _cache[key]
+
+	static func _body_mesh(kind: String, size: Vector3) -> Mesh:
+		return _cached("body" + kind, func() -> Mesh:
+			var pts: Array = BODY[kind]
+			var rows: Array = []
+			var low: float = 0.20 if size.z < 2.0 else 0.32
+			for i: int in range(0, pts.size(), 2):
+				rows.append_array([pts[i], low + (0.10 if i == 0 or i == pts.size() - 2 else 0.0), pts[i + 1] * size.z])
+			return _loft(size, rows, 0.16))
+
+	## rows: [z01, bottom, top] triples. Rounded sections joined nose to tail.
+	static func _loft(size: Vector3, rows: Array, corner: float) -> Mesh:
+		# Extra stations between the given ones, eased, so the shape is not faceted.
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var stations: Array[Vector3] = []
+		var n: int = rows.size() / 3
+		for i: int in n - 1:
+			for j: int in 4:
+				var t: float = j / 4.0
+				stations.append(Vector3(rows[i * 3], rows[i * 3 + 1], rows[i * 3 + 2]).lerp(
+						Vector3(rows[i * 3 + 3], rows[i * 3 + 4], rows[i * 3 + 5]), t))
+		stations.append(Vector3(rows[n * 3 - 3], rows[n * 3 - 2], rows[n * 3 - 1]))
+		var rings: Array[PackedVector3Array] = []
+		for p: Vector3 in stations:
+			var end: float = minf(p.x - stations[0].x, stations[-1].x - p.x) * size.x
+			var taper: float = 1.0 if corner < 0.1 else 1.0 - 0.13 * pow(1.0 - clampf(end / 0.7, 0.0, 1.0), 2.0)
+			rings.append(_section(size.y * 0.5 * taper, p.y, p.z, corner, (p.x - 0.5) * size.x))
+		var m: int = rings[0].size()
+		st.set_smooth_group(0)
+		for i: int in rings.size() - 1:
+			for j: int in m:
+				var k: int = (j + 1) % m
+				for v: Vector3 in [rings[i][j], rings[i + 1][j], rings[i][k], rings[i][k], rings[i + 1][j], rings[i + 1][k]]:
+					st.add_vertex(v)
+		st.set_smooth_group(-1)
+		for cap: int in 2:
+			var ring: PackedVector3Array = rings[0] if cap == 0 else rings[-1]
+			var mid := Vector3.ZERO
+			for v: Vector3 in ring:
+				mid += v / m
+			for j: int in m:
+				var a: Vector3 = ring[j]
+				var b: Vector3 = ring[(j + 1) % m]
+				for v: Vector3 in ([mid, a, b] if cap == 0 else [mid, b, a]):
+					st.add_vertex(v)
+		st.generate_normals()
+		return st.commit()
+
+	static func _section(half: float, low: float, high: float, corner: float, z: float) -> PackedVector3Array:
+		var out: PackedVector3Array = []
+		var r: float = minf(corner, minf(half, (high - low) * 0.5) * 0.9)
+		for q: int in 4:
+			var cx: float = (half - r) * (1.0 if q == 0 or q == 3 else -1.0)
+			var cy: float = (high - r) if q < 2 else (low + r)
+			for i: int in 5:
+				var a: float = (q + i / 4.0) * PI * 0.5
+				out.append(Vector3(cx + cos(a) * r, cy + sin(a) * r, z))
+		return out
+
+	## Cabin as a tapered solid. grow pushes it outward a little for the painted frame.
+	static func _cabin_mesh(size: Vector3, c: Array, y0: float, y1: float, grow: float) -> Mesh:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		var tumble: float = 0.80 if size.z < 2.0 else 0.95
+		var b: float = size.y * 0.5 * 0.955 + grow
+		var t: float = size.y * 0.5 * tumble + grow
+		var z: Array[float] = []
+		for f: float in c:
+			z.append((f - 0.5) * size.x)
+		_solid(st, [Vector3(-b, y0, z[0]), Vector3(b, y0, z[0]), Vector3(b, y0, z[3]), Vector3(-b, y0, z[3]),
+				Vector3(-t, y1, z[1]), Vector3(t, y1, z[1]), Vector3(t, y1, z[2]), Vector3(-t, y1, z[2])])
+		st.generate_normals()
+		return st.commit()
+
+	static func _solid(st: SurfaceTool, p: Array) -> void:
+		for f: Array in [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7], [3, 2, 1, 0]]:
+			for i: int in [0, 2, 1, 0, 3, 2]:
+				st.add_vertex(p[f[i]])
+
+	## Roof skin and pillars.
+	static func _frame_mesh(kind: String, size: Vector3, c: Array, y0: float) -> Mesh:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		var tumble: float = 0.80 if size.z < 2.0 else 0.95
+		var y1: float = size.z * 0.955
+		var b: float = size.y * 0.5 * 0.955
+		var t: float = size.y * 0.5 * tumble
+		var z0: float = (c[0] - 0.5) * size.x
+		var z1: float = (c[1] - 0.5) * size.x
+		var z2: float = (c[2] - 0.5) * size.x
+		var z3: float = (c[3] - 0.5) * size.x
+		var o: float = 0.02
+		_solid(st, [Vector3(-t - o, y1 - 0.03, z1 - o), Vector3(t + o, y1 - 0.03, z1 - o),
+				Vector3(t + o, y1 - 0.03, z2 + o), Vector3(-t - o, y1 - 0.03, z2 + o),
+				Vector3(-t * 0.92, size.z, z1 + 0.12), Vector3(t * 0.92, size.z, z1 + 0.12),
+				Vector3(t * 0.92, size.z, z2 - 0.12), Vector3(-t * 0.92, size.z, z2 - 0.12)])
+		var posts: Array = [[0.0, 0.0, 0.07], [1.0, 1.0, 0.09], [0.45, 0.42, 0.06]]
+		if kind in ["wagon", "suv"]:
+			posts.append([0.74, 0.70, 0.06])
+		if kind == "bus":
+			posts = [[0.0, 0.0, 0.1], [0.17, 0.17, 0.06], [0.34, 0.34, 0.06], [0.5, 0.5, 0.06], [0.67, 0.67, 0.06], [0.84, 0.84, 0.06], [1.0, 1.0, 0.1]]
+		for q: Array in posts:
+			var zb: float = lerpf(z0, z3, q[0])
+			var zt: float = lerpf(z1, z2, q[1])
+			for side: int in [-1, 1]:
+				var bo: float = side * (b + 0.012)
+				var bi: float = side * (b - 0.05)
+				var to: float = side * (t + 0.012)
+				var ti: float = side * (t - 0.05)
+				_solid(st, [Vector3(minf(bo, bi), y0, zb - q[2]), Vector3(maxf(bo, bi), y0, zb - q[2]),
+						Vector3(maxf(bo, bi), y0, zb + q[2]), Vector3(minf(bo, bi), y0, zb + q[2]),
+						Vector3(minf(to, ti), y1, zt - q[2]), Vector3(maxf(to, ti), y1, zt - q[2]),
+						Vector3(maxf(to, ti), y1, zt + q[2]), Vector3(minf(to, ti), y1, zt + q[2])])
+		if kind == "van":
+			# Solid cargo sides behind the front doors.
+			var w: float = b + 0.014
+			_solid(st, [Vector3(-w, y0, lerpf(z0, z3, 0.33)), Vector3(w, y0, lerpf(z0, z3, 0.33)), Vector3(w, y0, z3 - 0.1), Vector3(-w, y0, z3 - 0.1),
+					Vector3(-t - 0.014, y1, lerpf(z0, z3, 0.33)), Vector3(t + 0.014, y1, lerpf(z0, z3, 0.33)), Vector3(t + 0.014, y1, z3 - 0.1), Vector3(-t - 0.014, y1, z3 - 0.1)])
+		st.generate_normals()
+		return st.commit()
+
+	static func _trim(root: Node3D, size: Vector3) -> void:
+		var dark: Material = _plain("trim", Color(0.035, 0.035, 0.038), 0.0, 0.62)
+		var low: float = 0.36 if size.z < 2.0 else 0.50
+		var parts: Array = [
+			[Vector3(size.y * 0.90, 0.17, 0.12), Vector3(0.0, low, -size.x * 0.5 + 0.02)],
+			[Vector3(size.y * 0.90, 0.17, 0.12), Vector3(0.0, low, size.x * 0.5 - 0.02)],
+			[Vector3(size.y * 0.52, 0.10, 0.06), Vector3(0.0, low + 0.22, -size.x * 0.5 + 0.01)],
+			[Vector3(size.y * 0.86, 0.12, size.x * 0.90), Vector3(0.0, 0.24, 0.0)],
+			[Vector3(0.10, 0.13, 0.17), Vector3(-size.y * 0.5 - 0.06, minf(size.z * 0.66, 1.75), -size.x * 0.5 + minf(size.x * 0.29, 1.4))],
+			[Vector3(0.10, 0.13, 0.17), Vector3(size.y * 0.5 + 0.06, minf(size.z * 0.66, 1.75), -size.x * 0.5 + minf(size.x * 0.29, 1.4))],
+		]
+		var mesh: Mesh = _cached("trim%.1f" % size.x, func() -> Mesh:
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for p: Array in parts:
+				var b := BoxMesh.new()
+				b.size = p[0]
+				st.append_from(b, 0, Transform3D(Basis.IDENTITY, p[1]))
+			return st.commit())
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = dark
+		root.add_child(mi)
+
+	static func _wheels(root: Node3D, kind: String, size: Vector3) -> void:
+		var r: float = 0.33 if size.z < 1.6 else (0.37 if size.z < 2.6 else 0.48)
+		var mesh: Mesh = _cached("wheel%.2f" % r, func() -> Mesh: return _wheel_mesh(r))
+		var list: Array[Node3D] = []
+		var axles: Array[float] = [-size.x * 0.5 + minf(size.x * 0.19, 1.3), size.x * 0.5 - size.x * 0.20]
+		for z: float in axles:
+			for side: int in [-1, 1]:
+				var w := MeshInstance3D.new()
+				w.mesh = mesh
+				w.position = Vector3(side * (size.y * 0.5 - 0.095), r, z)
+				if side < 0:
+					w.rotation.y = PI
+				root.add_child(w)
+				if side > 0:
+					list.append(w)
+		root.set_meta("wheels", list)
+		root.set_meta("radius", r)
+
+	static func _wheel_mesh(r: float) -> Mesh:
+		var tyre := SurfaceTool.new()
+		tyre.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var turn := Basis(Vector3.FORWARD, PI * 0.5)
+		var c := CylinderMesh.new()
+		c.height = 0.17
+		c.top_radius = r * 0.97
+		c.bottom_radius = r * 0.97
+		c.radial_segments = 28
+		tyre.append_from(c, 0, Transform3D(turn, Vector3.ZERO))
+		var torus := TorusMesh.new()
+		torus.outer_radius = r
+		torus.inner_radius = r * 0.66
+		torus.rings = 28
+		torus.ring_segments = 10
+		tyre.append_from(torus, 0, Transform3D(turn, Vector3(0.03, 0.0, 0.0)))
+		var mesh: ArrayMesh = tyre.commit()
+		mesh.surface_set_material(0, _plain("tyre", Color(0.022, 0.022, 0.024), 0.0, 0.88))
+		var rim := SurfaceTool.new()
+		rim.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i: int in 7:
+			var spoke := BoxMesh.new()
+			spoke.size = Vector3(0.03, r * 0.60, r * 0.17)
+			var b := Basis(Vector3.RIGHT, TAU * i / 7.0)
+			rim.append_from(spoke, 0, Transform3D(b, Vector3(0.095, 0.0, 0.0) + b * Vector3(0.0, r * 0.33, 0.0)))
+		var hub := CylinderMesh.new()
+		hub.height = 0.05
+		hub.top_radius = r * 0.17
+		hub.bottom_radius = r * 0.17
+		rim.append_from(hub, 0, Transform3D(turn, Vector3(0.10, 0.0, 0.0)))
+		rim.commit(mesh)
+		mesh.surface_set_material(1, _plain("rim", Color(0.52, 0.53, 0.55), 0.95, 0.32))
+		return mesh
+
+	static func _plain(key: String, colour: Color, metal: float, rough: float) -> StandardMaterial3D:
+		if not _mats.has(key):
+			var m := StandardMaterial3D.new()
+			m.albedo_color = colour
+			m.metallic = metal
+			m.roughness = rough
+			_mats[key] = m
+		return _mats[key]
+
+	static func _glass() -> StandardMaterial3D:
+		if not _mats.has("glass"):
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.018, 0.024, 0.026)
+			m.metallic = 0.25
+			m.metallic_specular = 0.9
+			m.roughness = 0.05
+			m.clearcoat_enabled = true
+			m.clearcoat_roughness = 0.02
+			_mats["glass"] = m
+		return _mats["glass"]
+
+	static func _lamp(key: String) -> StandardMaterial3D:
+		var name_key: String = "lamp_" + key
+		if not _mats.has(name_key):
+			var m := StandardMaterial3D.new()
+			var red: bool = not key.begins_with("head")
+			m.albedo_color = Color(0.45, 0.02, 0.015) if red else Color(0.85, 0.87, 0.88)
+			m.roughness = 0.08
+			m.clearcoat_enabled = true
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.05, 0.02) if red else Color(1.0, 0.95, 0.86)
+			m.emission_energy_multiplier = {"head_day": 0.6, "head_night": 9.0, "tail_day": 0.15, "tail_night": 1.6, "brake": 6.0}[key]
+			_mats[name_key] = m
+		return _mats[name_key]
+
+	## Clearcoat paint with metallic flake and road dirt that thickens toward the sills.
+	static func _paint(colour: Color, dirt: float) -> ShaderMaterial:
+		var key: String = "paint%s%.1f" % [colour.to_html(), dirt]
+		if not _mats.has(key):
+			if not _mats.has("paint_shader"):
+				var sh := Shader.new()
+				sh.code = PAINT_CODE
+				_mats["paint_shader"] = sh
+			var m := ShaderMaterial.new()
+			m.shader = _mats["paint_shader"]
+			m.set_shader_parameter("paint", colour)
+			m.set_shader_parameter("dirt", dirt)
+			_mats[key] = m
+		return _mats[key]
+
+	const PAINT_CODE := """
+shader_type spatial;
+uniform vec3 paint : source_color;
+uniform float dirt = 0.3;
+varying vec3 lp;
+varying vec3 ln;
+float hash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+void vertex() { lp = VERTEX; ln = NORMAL; }
+void fragment() {
+	float n = noise(lp * 5.0) * 0.6 + noise(lp * 21.0) * 0.4;
+	float grime = clamp(dirt * (1.25 - lp.y * 1.1) + (n - 0.5) * 0.5 * dirt, 0.0, 0.85);
+	// Door gaps, drawn as thin dark seams on the sides.
+	float side = smoothstep(0.75, 0.95, abs(ln.x));
+	float seam = 0.0;
+	for (int i = 0; i < 3; i++) {
+		float d = abs(lp.z - (-0.75 + float(i) * 1.02));
+		seam = max(seam, 1.0 - smoothstep(0.004, 0.004 + fwidth(lp.z) * 1.5, d));
+	}
+	seam *= side * step(0.3, lp.y);
+	ALBEDO = mix(mix(paint, vec3(0.21, 0.17, 0.125), grime), vec3(0.01), seam * 0.85);
+	METALLIC = 0.35 * (1.0 - grime);
+	ROUGHNESS = mix(0.34 + n * 0.05, 0.92, grime);
+	CLEARCOAT = 1.0 - grime;
+	CLEARCOAT_ROUGHNESS = 0.05 + grime * 0.5;
+}
+"""

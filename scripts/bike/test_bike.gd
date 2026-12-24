@@ -1,0 +1,780 @@
+extends Node3D
+## Test bench for scripts/bike.
+##   godot --headless --path . scenes/test_bike.tscn -- --sim       numbers
+##   godot --path . scenes/test_bike.tscn -- --shots [--tag v1]     PNGs in previews/bike
+##   godot --path . scenes/test_bike.tscn                            ride it
+
+const DT := 1.0 / 120.0
+
+
+## Straight, crest, sweeping right-hander, straight.
+class StubTrack:
+	extends Node3D
+	var length := 6000.0
+	var flat := false
+	var bend_from := 1600.0
+	var bend_to := 2400.0
+	var bend_k := 1.0 / 260.0
+	var _pts: Array[Vector3] = []
+	var _yaw: Array[float] = []
+
+	func build() -> void:
+		_pts.clear()
+		_yaw.clear()
+		var p := Vector3.ZERO
+		var yaw := 0.0
+		for i in int(length) + 2:
+			_pts.append(p)
+			_yaw.append(yaw)
+			yaw -= curvature(i)
+			p += Vector3(-sin(yaw), 0, -cos(yaw))
+
+	func curvature(s: float) -> float:
+		return bend_k * smoothstep(bend_from, bend_from + 80.0, s) * (1.0 - smoothstep(bend_to - 80.0, bend_to, s))
+
+	func _height(s: float) -> float:
+		return 0.0 if flat else 3.2 * exp(-pow((s - 900.0) / 38.0, 2.0))
+
+	func grade(s: float) -> float:
+		return _height(s + 0.5) - _height(s - 0.5)
+
+	func half_width(_s: float) -> float:
+		return 6.0
+
+	func shoulder(_s: float) -> float:
+		return 4.0
+
+	func sample(s: float) -> Transform3D:
+		var i := clampi(int(s), 0, _pts.size() - 2)
+		var f := clampf(s - i, 0.0, 1.0)
+		var b := Basis(Vector3.UP, lerpf(_yaw[i], _yaw[i + 1], f)) * Basis(Vector3.RIGHT, atan(grade(s)))
+		return Transform3D(b, _pts[i].lerp(_pts[i + 1], f) + Vector3.UP * _height(s))
+
+	func strip(from: float, to: float, x0: float, x1: float, y: float, mat: Material, step := 4.0) -> void:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var s := from
+		while s < to:
+			var a := sample(s)
+			var b := sample(minf(s + step, to))
+			var q := [a * Vector3(x0, y, 0), a * Vector3(x1, y, 0), b * Vector3(x1, y, 0), b * Vector3(x0, y, 0)]
+			for k in [0, 2, 1, 0, 3, 2]:
+				st.set_normal(a.basis.y)
+				st.set_uv(Vector2((q[k] as Vector3).x, (q[k] as Vector3).z) * 0.25)
+				st.add_vertex(q[k])
+			s += step
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = mat
+		add_child(mi)
+
+	func dress() -> void:
+		strip(-0.0, 3600.0, -6.0, 6.0, 0.0, _mat(Color(0.075, 0.075, 0.08), 0.88))
+		strip(-0.0, 3600.0, 6.0, 90.0, -0.02, _mat(Color(0.23, 0.20, 0.13), 1.0))
+		strip(-0.0, 3600.0, -90.0, -6.0, -0.02, _mat(Color(0.23, 0.20, 0.13), 1.0))
+		strip(-0.0, 3600.0, 5.55, 5.70, 0.008, _mat(Color(0.75, 0.75, 0.72), 0.7))
+		strip(-0.0, 3600.0, -5.70, -5.55, 0.008, _mat(Color(0.75, 0.75, 0.72), 0.7))
+		var dash := _mat(Color(0.72, 0.58, 0.16), 0.7)
+		for i in 300:
+			strip(i * 12.0, i * 12.0 + 4.0, -0.07, 0.07, 0.008, dash, 2.0)
+		var post := BoxMesh.new()
+		post.size = Vector3(0.12, 1.0, 0.05)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = post
+		mm.instance_count = 400
+		for i in 400:
+			mm.set_instance_transform(i, sample(i / 2 * 18.0) * Transform3D(Basis.IDENTITY, Vector3(6.9 if i % 2 else -6.9, 0.5, 0)))
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.material_override = _mat(Color(0.8, 0.78, 0.72), 0.6)
+		add_child(node)
+
+	func _mat(c: Color, r: float) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = r
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return m
+
+
+var track: StubTrack
+var player: PlayerBike
+var cam: ChaseCamera
+var tag := "v1"
+var out_dir := "res://previews/bike/"
+var _live := false
+
+
+func _ready() -> void:
+	InputSetup.register()
+	var args := OS.get_cmdline_user_args()
+	if args.has("--tag"):
+		tag = args[args.find("--tag") + 1]
+	if args.has("--real"):
+		_real_road()
+		get_tree().quit()
+		return
+	if args.has("--faults"):
+		_faults()
+		get_tree().quit()
+		return
+	if args.has("--sim"):
+		_simulate()
+		get_tree().quit()
+		return
+	_world()
+	if args.has("--shots"):
+		await _shots()
+		get_tree().quit()
+		return
+	_live = true
+	Engine.physics_ticks_per_second = 120
+
+
+func _physics_process(dt: float) -> void:
+	if _live:
+		player.step(dt)
+		if Input.is_action_just_pressed("pause"):
+			player.crash(Vector3(2, 1, 0), "test")
+
+
+func _new_bike(stats: Dictionary, at := 0.0, visual := false) -> BikeBase:
+	var b := BikeBase.new()
+	b.make_visual = visual
+	b.setup(track, stats, "")
+	b.s = at
+	add_child(b)
+	return b
+
+
+## ---- numbers ------------------------------------------------------------------------------
+
+func _simulate() -> void:
+	track = StubTrack.new()
+	add_child(track)
+	track.flat = true
+	track.build()
+	for id: String in ["ditchdog", "hairpin", "nightjar"]:
+		_sim_speed(Bikes.by_id(id))
+	for id: String in ["ditchdog", "nightjar"]:
+		_sim_bend(Bikes.by_id(id), 1.0 / 260.0)
+		_sim_bend(Bikes.by_id(id), 1.0 / 130.0)
+	track.flat = false
+	track.bend_k = 1.0 / 260.0
+	track.build()
+	for v: float in [30.0, 45.0, 60.0, 78.0]:
+		_sim_jump(v)
+	for v: float in [12.0, 30.0, 50.0, 78.0]:
+		_sim_crash(v, false)
+	_sim_crash(50.0, true)
+	_sim_hits()
+	_sim_offroad()
+	_sim_skeleton(1.0)
+	_sim_skeleton(-1.0)
+
+
+func _sim_speed(st: Dictionary) -> void:
+	track.bend_k = 0.0
+	track.build()
+	var b := _new_bike(st)
+	b.throttle = 1.0
+	var t := 0.0
+	var t100 := -1.0
+	var t160 := -1.0
+	var shifts := [0]
+	b.gear_changed.connect(func(_g: int) -> void: shifts[0] += 1)
+	while t < 60.0:
+		b.step(DT)
+		if b.s > 5800.0:
+			b.s = 10.0
+		t += DT
+		if t100 < 0.0 and b.speed >= 27.78:
+			t100 = t
+		if t160 < 0.0 and b.speed >= 44.44:
+			t160 = t
+	var top := b.speed
+	b.throttle = 0.0
+	b.brake = 1.0
+	b.speed = 27.78
+	var s0 := b.s
+	while b.speed > 0.1:
+		b.step(DT)
+	print("SPEED %s: 0-100 %.2f s, 0-160 %.2f s, top %.1f km/h, 100-0 %.1f m, shifts %d" % [st["name"], t100, t160, top * 3.6, b.s - s0, shifts[0]])
+	b.queue_free()
+
+
+func _sim_bend(st: Dictionary, k: float) -> void:
+	track.bend_k = k
+	track.build()
+	for frac: float in [0.5, 0.75, 1.0]:
+		for steer: float in [0.0, 1.0]:
+			var b := _new_bike(st, 1690.0)
+			b.speed = float(st["top_speed"]) * frac
+			var peak_slip := 0.0
+			var max_lean := 0.0
+			for i in 180:
+				b.throttle = 1.0 if b.speed < float(st["top_speed"]) * frac else 0.0
+				b.steer = steer
+				b.step(DT)
+				peak_slip = maxf(peak_slip, b.slip)
+				max_lean = maxf(max_lean, b.lean)
+			print("BEND R%d %s %3.0f km/h steer %.0f: x after 1.5 s %+.1f m, lean %.0f deg, slip %.2f" % [roundi(1.0 / k), st["id"], b.speed * 3.6, steer, b.x, rad_to_deg(max_lean), peak_slip])
+			b.queue_free()
+
+
+func _sim_jump(v: float) -> void:
+	var b := _new_bike({"top_speed": 80.0}, 820.0)
+	b.speed = v
+	b.throttle = 0.6
+	var impact := [0.0]
+	b.landed.connect(func(i: float) -> void: impact[0] = i)
+	var air := 0.0
+	var peak := 0.0
+	var s0 := 0.0
+	var dist := 0.0
+	for i in 600:
+		b.step(DT)
+		if b.state == BikeBase.State.AIRBORNE:
+			if air == 0.0:
+				s0 = b.s
+			air += DT
+			peak = maxf(peak, b.h)
+			dist = b.s - s0
+	print("JUMP at %.0f km/h: air %.2f s, height %.2f m, distance %.0f m, impact %.1f, wobble left %.2f, state %d" % [v * 3.6, air, peak, dist, impact[0], b.wobble, b.state])
+	b.queue_free()
+
+
+func _sim_crash(v: float, hold: bool) -> void:
+	var b := _new_bike({"top_speed": 80.0}, 100.0)
+	b.speed = v
+	b.auto_remount = not hold
+	b.crash(Vector3(2, 1, 0), "test")
+	var clock := [0.0]
+	var marks := {}
+	var gap := 0.0
+	var slide := 0.0
+	b.state_changed.connect(func(n: int) -> void: marks[n] = clock[0])
+	b.state = BikeBase.State.CRASHED
+	while b.state != BikeBase.State.RIDING and clock[0] < 15.0:
+		if hold:
+			b.throttle = 1.0 if b.down_time > 3.0 else 0.0
+			b.steer = 1.0          # running off to the side, never reaches the bike
+		b.step(DT)
+		clock[0] += DT
+		if b.state == BikeBase.State.CRASHED:
+			gap = absf(b.s - b.rider_s)
+			slide = b.rider_s - 100.0
+	print("CRASH at %.0f km/h%s: slide %.1f m, gap %.1f m, on foot %.2f s, remount %.2f s, riding %.2f s, protected %s, bike %.0f" % [v * 3.6, " (hold to respawn)" if hold else "", slide, gap,
+		marks.get(BikeBase.State.ON_FOOT, -1.0), marks.get(BikeBase.State.REMOUNTING, -1.0), clock[0], b.protected, b.bike_health])
+	b.queue_free()
+
+
+func _sim_hits() -> void:
+	var b := _new_bike({}, 100.0)
+	b.speed = 40.0
+	b.throttle = 1.0
+	var x0 := b.x
+	b.hit(6.0, 3.0, null, "kick")
+	var w := b.wobble
+	for i in 120:
+		b.step(DT)
+	print("HIT kick +3 m/s: moved %.2f m in 1 s, wobble %.2f, health %.0f" % [b.x - x0, w, b.health])
+	var n := 0
+	while b.is_riding():
+		b.hit(16.0, 1.5, null, "pipe")
+		n += 1
+	print("HIT pipe: %d more hits to knock off, cause %s" % [n, b.crash_cause])
+	b.queue_free()
+
+
+func _sim_offroad() -> void:
+	var b := _new_bike({}, 100.0)
+	b.speed = 50.0
+	b.throttle = 1.0
+	b.x = 9.0
+	var t := 0.0
+	while b.speed > 52.8 * 0.5 and t < 10.0:
+		b.step(DT)
+		b.x = 9.0
+		t += DT
+	for i in 600:
+		b.step(DT)
+		b.x = 9.0
+	print("OFFROAD: 180 km/h to half top speed in %.1f s, settles at %.0f%% of top speed" % [t, b.speed / 52.8 * 100.0])
+	b.queue_free()
+
+
+## Rides every venue on the real road with a simple autopilot.
+func _real_road() -> void:
+	for venue: Dictionary in Venues.all():
+		var road := RoadTrack.new()
+		add_child(road)
+		road.build(venue, 3000.0, 7)
+		var b := BikeBase.new()
+		b.make_visual = false
+		b.setup(road, Bikes.by_id("hairpin"), "", 5.0, 2.0)
+		add_child(b)
+		var jumps := [0, 0.0]
+		var air := 0.0
+		b.landed.connect(func(i: float) -> void:
+			jumps[0] += 1
+			jumps[1] = maxf(jumps[1], i))
+		var t := 0.0
+		var top := 0.0
+		var off := 0.0
+		var slid := 0.0
+		var bad := false
+		while b.s < 2950.0 and t < 200.0:
+			var k: float = road.curvature(b.s + b.speed * 0.6)
+			b.steer = clampf((2.0 - b.x) * 0.35 - b.lateral_v * 0.08 + k * b.speed * b.speed * 0.028, -1.0, 1.0)
+			b.throttle = 1.0
+			b.step(DT)
+			t += DT
+			top = maxf(top, b.speed)
+			air = maxf(air, b.air_time)
+			off += DT if b.off_road > 0.1 else 0.0
+			slid += DT if b.slip > 0.2 else 0.0
+			bad = bad or not b.global_position.is_finite() or b.global_position.distance_to(road.sample(b.s).origin) > 25.0
+		print("ROAD %s: 3 km in %.0f s, average %.0f km/h, top %.0f, jumps %d, longest air %.2f s, hardest landing %.1f, off road %.1f s, sliding %.1f s, bad positions %s" % [venue.get("id"), t, 2.95 / t * 3600.0, top * 3.6, jumps[0], air, jumps[1], off, slid, bad])
+		b.free()
+		road.free()
+
+
+## Binds a made-up T-pose skeleton facing -Z (face 1) or +Z (face -1) and checks where the
+## hands and feet land. Also times the per-frame animation.
+func _sim_skeleton(face: float) -> void:
+	var b := _new_bike(Bikes.by_id("hairpin"), 100.0, true)
+	b.speed = 30.0
+	b.throttle = 0.5
+	var t0 := Time.get_ticks_usec()
+	for i in 240:
+		b.step(DT)
+	var t1 := Time.get_ticks_usec()
+	for i in 240:
+		b.visual.animate(DT)
+	var t2 := Time.get_ticks_usec()
+	var root := Node3D.new()
+	var sk := Skeleton3D.new()
+	root.add_child(sk)
+	var add := func(n: String, parent: String, at: Vector3) -> void:
+		var id := sk.add_bone(n)
+		var from := Vector3.ZERO
+		if parent != "":
+			var p := sk.find_bone(parent)
+			sk.set_bone_parent(id, p)
+			from = sk.get_bone_global_rest(p).origin
+		var to := at * Vector3(face, 1, face)
+		var pb := sk.get_bone_global_rest(sk.find_bone(parent)).basis if parent != "" else Basis.IDENTITY
+		var own := Basis.from_euler(Vector3(0.3, 0.5, -0.4) * float(id % 3))   # awkward bone rolls on purpose
+		sk.set_bone_rest(id, Transform3D(pb.inverse() * own, pb.inverse() * (to - from)))
+	add.call("Hips", "", Vector3(0, 0.95, 0))
+	add.call("Spine", "Hips", Vector3(0, 1.08, 0))
+	add.call("Spine1", "Spine", Vector3(0, 1.25, 0))
+	add.call("Neck", "Spine1", Vector3(0, 1.48, 0))
+	add.call("Head", "Neck", Vector3(0, 1.56, 0))
+	for side: String in ["Left", "Right"]:
+		var q := -1.0 if side == "Left" else 1.0
+		add.call(side + "Arm", "Spine1", Vector3(q * 0.18, 1.42, 0))
+		add.call(side + "ForeArm", side + "Arm", Vector3(q * 0.47, 1.42, 0))
+		add.call(side + "Hand", side + "ForeArm", Vector3(q * 0.73, 1.42, 0))
+		add.call(side + "UpLeg", "Hips", Vector3(q * 0.10, 0.92, 0))
+		add.call(side + "Leg", side + "UpLeg", Vector3(q * 0.10, 0.50, -0.01))
+		add.call(side + "Foot", side + "Leg", Vector3(q * 0.10, 0.09, 0))
+	sk.reset_bone_poses()
+	var v := b.visual
+	v.rider_root.add_child(root)
+	var ok := v._bind_skeleton(root)
+	v.using_glb_rider = ok
+	for i in 120:
+		v.animate(DT)
+	var err := 0.0
+	var spots := {"LeftHand": v._pose.hand[0], "RightHand": v._pose.hand[1], "LeftFoot": v._pose.foot[0], "RightFoot": v._pose.foot[1]}
+	for n: String in spots:
+		var at := v.rider_root.global_transform.affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n)).origin)
+		err = maxf(err, at.distance_to(spots[n]))
+	print("SKELETON facing %+.0f: bound %s, worst hand/foot error %.3f m; step %.0f us, animate %.0f us per bike" % [face, ok, err, (t1 - t0) / 240.0, (t2 - t1) / 240.0])
+	b.queue_free()
+
+
+## Checks for the faults found in review. Prints OK or FAULT for each.
+func _faults() -> void:
+	track = StubTrack.new()
+	add_child(track)
+	track.flat = true
+	track.bend_k = 0.0
+	track.build()
+	_fault_run_back()
+	for from: int in [BikeBase.State.CRASHED, BikeBase.State.ON_FOOT, BikeBase.State.REMOUNTING]:
+		_fault_bust(from)
+	_fault_wreck()
+	_fault_lights()
+
+
+func _verdict(ok: bool, what: String) -> void:
+	print("%s %s" % ["OK   " if ok else "FAULT", what])
+
+
+## Throttle only, with the bike at every sideways and lengthwise offset.
+func _fault_run_back() -> void:
+	var worst := 0.0
+	var stuck := 0
+	var called := 0
+	var n := 0
+	for steer: float in [0.0, 1.0]:
+		for dx: float in [-6.0, -3.0, -2.0, -1.5, 0.0, 1.5, 2.0, 3.0, 6.0]:
+			for ds: float in [-10.0, -3.0, -1.0, 0.0, 1.0, 3.0, 10.0]:
+				var p := PlayerBike.new()
+				p.make_visual = false
+				p.setup(track, {}, "", 200.0, dx)
+				add_child(p)
+				p.speed = 20.0
+				p.crash(Vector3.ZERO, "test")
+				p.s = 200.0
+				p.x = dx
+				p.speed = 0.0
+				p.rider_s = 200.0 - ds
+				p.rider_x = 0.0
+				p.rider_h = 0.0
+				p.rider_speed = 0.0
+				p.down_time = 2.4
+				p._set_state(BikeBase.State.ON_FOOT)
+				Input.action_press("throttle", 1.0)
+				if steer > 0.0:
+					Input.action_press("right", 1.0)
+				var t := 0.0
+				while p.state == BikeBase.State.ON_FOOT and t < 12.0:
+					p.step(DT)
+					t += DT
+				Input.action_release("throttle")
+				Input.action_release("right")
+				n += 1
+				if p.state == BikeBase.State.ON_FOOT:
+					stuck += 1
+				elif steer == 0.0:
+					worst = maxf(worst, t)
+					called += 1 if p._remount_len > BikeBase.REMOUNT_TIME else 0
+				p.free()
+	_verdict(stuck == 0, "run back: %d of %d starts never remount; throttle only: slowest %.1f s, %d paid the respawn penalty" % [stuck, n, worst, called])
+
+
+func _fault_bust(from: int) -> void:
+	var p := PlayerBike.new()
+	p.input_enabled = false
+	p.setup(track, Bikes.by_id("hairpin"), "", 300.0, 1.0)
+	add_child(p)
+	var c := ChaseCamera.new()
+	c.auto_step = false
+	add_child(c)
+	c.follow(p)
+	p.speed = 40.0
+	p.crash(Vector3(2, 1, 0), "test")
+	var guard := 0
+	while guard < 2400 and (p.state != from or (from == BikeBase.State.REMOUNTING and p.remount01() < 0.5)):
+		if p.state == BikeBase.State.ON_FOOT:
+			p.rider_s = move_toward(p.rider_s, p.s, 8.0 * DT)
+			p.rider_x = move_toward(p.rider_x, p.x, 8.0 * DT)
+		p.step(DT)
+		p.visual.animate(DT)
+		c.step(DT)
+		guard += 1
+	for i in 40 if from == BikeBase.State.CRASHED else 0:
+		p.step(DT)
+		p.visual.animate(DT)
+		c.step(DT)
+	p.bust()
+	var last := p.visual.rider_root.global_position
+	var jump := 0.0
+	for i in 360:
+		p.step(DT)
+		p.visual.animate(DT)
+		c.step(DT)
+		var now := p.visual.rider_root.global_position
+		jump = maxf(jump, now.distance_to(last))
+		last = now
+	var from_bike := p.visual.rider_root.global_position.distance_to(p.global_position)
+	var seat := (p.visual._sprung.global_basis.y).dot(Vector3.UP)
+	var upright := p.visual.rider_root.global_basis.y.dot(Vector3.UP)
+	var ok := from_bike > 0.7 and seat < 0.4 and upright > 0.98 and jump < 0.35 \
+		and c.global_position.distance_to(p.rider_position()) < 8.0 and p.state == BikeBase.State.BUSTED
+	_verdict(ok, "bust while %s: after 3 s rider %.1f m from bike, bike uprightness %.2f, rider uprightness %.2f, biggest step %.2f m, camera %.1f m from rider" % [
+		BikeBase.State.keys()[from], from_bike, seat, upright, jump, c.global_position.distance_to(p.rider_position())])
+	c.free()
+	p.free()
+
+
+## A wrecked rival, watched by the real traffic code.
+func _fault_wreck() -> void:
+	for x0: float in [-4.4, 0.5, 4.4]:
+		var b := _new_bike(Bikes.by_id("ditchdog"), 600.0)
+		b.x = x0
+		b.speed = 35.0
+		b.bike_health = 3.0
+		b.crash(Vector3(1, 1, 0), "test")
+		var t := 0.0
+		var settled := -1.0
+		var turned := 0.0
+		var travelled := 0.0
+		while t < 40.0:
+			var h0 := b.rider_heading
+			var at := Vector2(b.rider_s, b.rider_x)
+			b.step(DT)
+			t += DT
+			if b.state == BikeBase.State.FINISHED and settled < 0.0:
+				settled = t
+			if t > 20.0:
+				turned += absf(angle_difference(h0, b.rider_heading))
+				travelled += at.distance_to(Vector2(b.rider_s, b.rider_x))
+		var blocks := b.state != BikeBase.State.FINISHED      # the test Traffic itself uses
+		_verdict(not blocks and turned < 0.01 and travelled < 0.01 and absf(b.x) > 6.0 and not b.can_be_hit(),
+			"wreck at x %+.1f: retired after %.1f s, bike x %+.1f, rider moved %.2f m and turned %.2f rad in the last 20 s, traffic stops for it: %s" % [x0, settled, b.x, travelled, turned, blocks])
+		b.queue_free()
+
+
+class NightTrack:
+	extends StubTrack
+	var venue: Dictionary = {}
+
+
+func _fault_lights() -> void:
+	for id: String in ["ironside", "gullcoast"]:
+		var road := NightTrack.new()
+		road.flat = true
+		road.venue = Venues.get_venue(id)
+		add_child(road)
+		road.build()
+		var b := BikeBase.new()
+		add_child(b)                    # same order as Race: tree first, then setup
+		b.setup(road, Bikes.by_id("hairpin"), "", 50.0, 1.0)
+		var lit := 0
+		for l in b.visual.find_children("*", "SpotLight3D", true, false):
+			lit += 1 if (l as SpotLight3D).visible and not l.is_queued_for_deletion() else 0
+		var want := 1 if Graphics.is_night(road.venue) else 0
+		_verdict(lit == want, "headlight at %s: %d lit, %d expected" % [id, lit, want])
+		b.free()
+		road.free()
+
+
+## ---- pictures -----------------------------------------------------------------------------
+
+func _world() -> void:
+	track = StubTrack.new()
+	add_child(track)
+	track.build()
+	track.dress()
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.75, 0.7, 0)
+	sun.light_energy = 2.2
+	sun.light_color = Color(1.0, 0.95, 0.87)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 90.0
+	add_child(sun)
+	var env := Environment.new()
+	var sky := Sky.new()
+	var pan := ProceduralSkyMaterial.new()
+	pan.sky_top_color = Color(0.20, 0.36, 0.62)
+	pan.sky_horizon_color = Color(0.66, 0.72, 0.78)
+	pan.ground_bottom_color = Color(0.16, 0.14, 0.10)
+	pan.ground_horizon_color = Color(0.55, 0.52, 0.46)
+	sky.sky_material = pan
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.ssao_enabled = true
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	player = PlayerBike.new()
+	player.setup(track, Bikes.by_id("hairpin"), "", 40.0, 1.5)
+	add_child(player)
+	cam = ChaseCamera.new()
+	cam.auto_step = _live
+	add_child(cam)
+	cam.make_current()
+	cam.follow(player)
+
+
+## Runs the simulation for a while with fixed inputs, drawing nothing in between.
+func _advance(b: BikeBase, seconds: float, thr := 0.0, brk := 0.0, str_in := 0.0) -> void:
+	var n := maxi(1, roundi(seconds / DT))
+	for i in n:
+		if b is PlayerBike:
+			(b as PlayerBike).input_enabled = false
+		b.throttle = thr
+		b.brake = brk
+		b.steer = str_in
+		_raw_step(b, thr, brk, str_in)
+		b.visual.animate(DT)
+		cam.step(DT)
+
+
+## PlayerBike.step() would replace the scripted inputs with the keyboard's.
+func _raw_step(b: BikeBase, thr: float, brk: float, str_in: float) -> void:
+	if b is PlayerBike:
+		Input.action_press("throttle", thr) if thr > 0.0 else Input.action_release("throttle")
+		Input.action_press("brake", brk) if brk > 0.0 else Input.action_release("brake")
+		Input.action_press("right", str_in) if str_in > 0.0 else Input.action_release("right")
+		Input.action_press("left", -str_in) if str_in < 0.0 else Input.action_release("left")
+		(b as PlayerBike).input_enabled = true
+	b.step(DT)
+
+
+func _snap(shot: String, view: Camera3D = null) -> void:
+	set_process(false)
+	for b in find_children("*", "BikeVisual", true, false):
+		b.set_process(false)
+	(view if view != null else cam).make_current()
+	await get_tree().process_frame
+	for i in 3:
+		RenderingServer.force_draw(false)   # works even when the window is hidden
+	var img := get_viewport().get_texture().get_image()
+	var path := ProjectSettings.globalize_path("%s%s_%s.png" % [out_dir, shot, tag])
+	img.save_png(path)
+	print("saved ", path)
+	cam.make_current()
+
+
+## A still camera placed relative to a node.
+func _view(node: Node3D, from: Vector3, look: Vector3, fov := 38.0) -> Camera3D:
+	var c := Camera3D.new()
+	c.fov = fov
+	add_child(c)
+	var t := node.global_transform
+	c.global_position = t * from
+	c.look_at(t * look, Vector3.UP)
+	return c
+
+
+func _shots() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
+	var only := ""
+	var args := OS.get_cmdline_user_args()
+	if args.has("--only"):
+		only = args[args.find("--only") + 1]
+	await get_tree().process_frame
+	player.s = 200.0
+	player.speed = 30.0
+	_advance(player, 1.5, 0.6)
+	if only == "" or only.contains("beauty"):
+		await _snap("riding_side", _view(player, Vector3(3.4, 1.0, -0.4), Vector3(0, 0.72, 0.0)))
+		await _snap("riding_front", _view(player, Vector3(1.5, 1.1, -3.3), Vector3(0, 0.75, 0)))
+		await _snap("riding_rear", _view(player, Vector3(-1.5, 1.35, 3.0), Vector3(0, 0.8, 0)))
+		for d: float in [12.0, 20.0, 60.0]:
+			await _snap("lod_%02dm" % int(d), _view(player, Vector3(0.7 * d, 1.0, -0.7 * d), Vector3(0, 0.7, 0), 90.0 / d * 1.6))
+		var flag := VehicleFlag.attach(player, "bike")
+		if flag != null:
+			for i in 60:
+				flag._process(DT)
+			await _snap("flag_mount", _view(player, Vector3(-2.6, 1.3, 2.4), Vector3(0, 0.95, 0.2)))
+			flag.queue_free()
+		var twin := BikeBase.new()
+		twin.setup(track, Bikes.by_id("bellwether"), "Dutch Marrow", player.s + 40.0, 1.0)
+		twin.speed = 25.0
+		add_child(twin)
+		_advance(twin, 1.0, 0.5)
+		await _snap("roadster_side", _view(twin, Vector3(3.4, 1.0, -0.4), Vector3(0, 0.76, 0.0)))
+		await _snap("roadster_front", _view(twin, Vector3(-1.6, 1.2, -3.2), Vector3(0, 0.78, 0)))
+		twin.queue_free()
+	if only == "" or only.contains("chase"):
+		cam.snap()
+		_advance(player, 0.6, 1.0)
+		await _snap("chase_cruise")
+		player.speed = 64.0
+		_advance(player, 1.2, 1.0)
+		await _snap("chase_top_speed")
+	if only == "" or only.contains("lean"):
+		player.s = 1640.0
+		player.x = 2.0
+		player.speed = 42.0
+		_advance(player, 0.8, 0.8, 0.0, 0.8)
+		await _snap("lean_right_chase")
+		await _snap("lean_right_front", _view(player, Vector3(-0.8, 0.9, -4.0), Vector3(0, 0.6, 0)))
+	if only == "" or only.contains("attack"):
+		await _attack_shots()
+	if only == "" or only.contains("air"):
+		player.s = 840.0
+		player.x = 1.0
+		player.speed = 52.0
+		var guard := 0
+		while player.state != BikeBase.State.AIRBORNE and guard < 600:
+			_advance(player, DT, 1.0)
+			guard += 1
+		_advance(player, 0.25, 1.0)
+		await _snap("airborne_chase")
+		await _snap("airborne_side", _view(player, Vector3(4.2, 0.3, -0.5), Vector3(0, 0.5, 0)))
+		_advance(player, 1.5, 0.5)
+	if only == "" or only.contains("crash"):
+		player.s = 1200.0
+		player.x = 0.5
+		player.speed = 45.0
+		_advance(player, 0.3, 1.0)
+		player.crash(Vector3(3, 1, 0), "test")
+		for t: Array in [[0.12, "crash_1_thrown"], [0.33, "crash_2_tumble"], [0.6, "crash_3_slide"]]:
+			_advance(player, t[0])
+			await _snap(t[1])
+		while player.rider_speed > 0.0 or player.speed > 0.0:
+			_advance(player, DT)
+		_advance(player, 0.1)
+		await _snap("crash_4_down")
+		while player.state == BikeBase.State.CRASHED:
+			_advance(player, DT)
+		_advance(player, 0.18, 1.0)
+		await _snap("camera_orbit")
+		_advance(player, 0.35, 1.0)
+		await _snap("on_foot_run")
+		await _snap("on_foot_side", _view(player.visual.rider_root, Vector3(3.2, 1.0, -0.6), Vector3(0, 0.85, 0)))
+		var lim := 0
+		while player.state == BikeBase.State.ON_FOOT and lim < 900:
+			var dx := (player.x - player.rider_x) * player.foot_dir
+			_advance(player, DT, 1.0, 0.0, clampf(dx, -1.0, 1.0))
+			lim += 1
+		_advance(player, 0.22)
+		await _snap("remount_lift")
+		await _snap("remount_lift_side", _view(player, Vector3(-player.crash_side * 1.6, 1.2, 3.2), Vector3(0, 0.6, 0)))
+		_advance(player, 0.36)
+		await _snap("remount_swing")
+		await _snap("remount_swing_side", _view(player, Vector3(-player.crash_side * 2.4, 1.3, 2.4), Vector3(0, 0.8, 0)))
+		_advance(player, 1.2, 1.0)
+		await _snap("remounted")
+
+
+func _attack_shots() -> void:
+	player.s = 300.0
+	player.x = 0.0
+	player.speed = 38.0
+	_advance(player, 0.8, 0.6)
+	for kind: String in ["punch", "kick", "pipe", "chain"]:
+		for side: int in [-1, 1]:
+			player.weapon = kind if kind in ["pipe", "chain"] else ""
+			player.s = 300.0
+			player.x = 0.0
+			player.lateral_v = 0.0
+			_advance(player, 0.4, 0.6)
+			player.attack_anim = kind
+			player.attack_side = side
+			var w: Vector3 = BikeVisual.SWING[kind]
+			var total := w.x + w.y + w.z
+			var t := 0.0
+			var shot_wind := false
+			var shot_hit := false
+			while t < total:
+				t += DT
+				player.attack_t = t / total
+				_advance(player, DT, 0.6)
+				var name_ := "%s_%s" % [kind, "left" if side < 0 else "right"]
+				if not shot_wind and side > 0 and t > w.x * 0.92:
+					shot_wind = true
+					await _snap("attack_%s_windup" % name_, _view(player, Vector3(0.5, 1.5, 3.4), Vector3(0.2, 1.0, 0)))
+				if not shot_hit and t > w.x + w.y * 0.8:
+					shot_hit = true
+					await _snap("attack_%s_chase" % name_)
+					if side > 0:
+						await _snap("attack_%s_front" % name_, _view(player, Vector3(0.9, 1.4, -3.5), Vector3(0.3, 0.95, 0)))
+			player.attack_anim = ""
+			player.attack_t = 0.0
+	player.weapon = "pipe"
+	_advance(player, 0.5, 0.6)
+	await _snap("pipe_carried", _view(player, Vector3(-1.4, 1.6, 2.6), Vector3(0, 1.0, 0)))
+	player.weapon = ""

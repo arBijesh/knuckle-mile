@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://cnegtopun3hd8"
+
+[deps]
+
+files=["res://licenses/vehicle_audio.title.translation", "res://licenses/vehicle_audio.author.translation", "res://licenses/vehicle_audio.source.translation", "res://licenses/vehicle_audio.licence.translation", "res://licenses/vehicle_audio.changes.translation"]
+
+source_file="res://licenses/vehicle_audio.csv"
+dest_files=["res://licenses/vehicle_audio.title.translation", "res://licenses/vehicle_audio.author.translation", "res://licenses/vehicle_audio.source.translation", "res://licenses/vehicle_audio.licence.translation", "res://licenses/vehicle_audio.changes.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

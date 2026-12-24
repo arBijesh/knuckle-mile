@@ -1,0 +1,153 @@
+extends Node3D
+## Renders venues to PNG and measures them, then quits.
+## godot --path . res://scenes/test_road.tscn -- venues=saltpan,cutter tag=v1 shots=900,2600 len=5000 fps=1 gfx=high
+## check=1 runs geometry checks only and works headless.
+
+var _track: RoadTrack = null
+var _cam: Camera3D = null
+var _args: Dictionary[String, String] = {}
+
+
+func _ready() -> void:
+	for a: String in OS.get_cmdline_user_args():
+		var kv: PackedStringArray = a.split("=")
+		_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	_run()
+
+
+func _run() -> void:
+	var ids: Array[String] = Venues.ORDER.duplicate()
+	if _args.has("venues"):
+		ids.assign(Array(_args["venues"].split(",")))
+	var length: float = float(_args.get("len", "5000"))
+	_cam = Camera3D.new()
+	_cam.fov = 75.0
+	_cam.far = 4000.0
+	_cam.near = 0.1
+	add_child(_cam)
+	_cam.make_current()
+	for id: String in ids:
+		if _track != null:
+			_track.queue_free()
+			await get_tree().process_frame
+		_track = RoadTrack.new()
+		add_child(_track)
+		_track.build(Venues.get_venue(id), length, int(_args.get("seed", str(Venues.seed_for(id)))))
+		print("%s: built in %d ms, %d nodes, %d crests, %d crossings" % [id, _track.build_ms, _track.scenery.get_child_count(), _track.crests.size(), _track.crossings.size()])
+		_check(id)
+		if _args.has("check"):
+			continue
+		var gfx: String = _args.get("gfx", "")
+		if gfx != "" and ResourceLoader.exists("res://scripts/fx/graphics.gd"):
+			load("res://scripts/fx/graphics.gd").call("apply", gfx, _track.world_environment, _track.sun, _track.venue)
+		await _shoot(id)
+		if _args.has("fps"):
+			await _ride(id)
+	get_tree().quit()
+
+
+func _place(s: float, height: float = 1.75, x: float = 1.5) -> void:
+	var t: Transform3D = _track.sample(s)
+	var a: Transform3D = _track.sample(s + 14.0)
+	_cam.global_position = t * Vector3(x, height, 0.0)
+	_cam.look_at(a * Vector3(x * 0.7, height * 0.72, 0.0), t.basis.y)
+
+
+func _shoot(id: String) -> void:
+	var tag: String = _args.get("tag", "v1")
+	var dir: String = _args.get("out", "res://previews/road")
+	var shots: PackedStringArray = _args.get("shots", "8,900,2300").split(",")
+	for i: int in shots.size():
+		_place(float(shots[i]), float(_args.get("h", "1.75")), float(_args.get("x", "1.5")))
+		for f: int in 12:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var img: Image = get_viewport().get_texture().get_image()
+		var suffix: String = "" if shots.size() == 1 else "_" + ["a", "b", "c", "d", "e", "f"][i % 6]
+		img.save_png(ProjectSettings.globalize_path("%s/%s_%s%s.png" % [dir, id, tag, suffix]))
+		print("  s=%s draws=%d prims=%d objects=%d" % [shots[i], _info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+				_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), _info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)])
+
+
+func _info(what: RenderingServer.RenderingInfo) -> int:
+	return RenderingServer.get_rendering_info(what)
+
+
+## Rides the road at 60 m/s with V-Sync off and reports frame times.
+func _ride(id: String) -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var ms: Array[float] = []
+	var s: float = 0.0
+	var worst_draws: int = 0
+	var last: int = Time.get_ticks_usec()
+	var secs: float = float(_args.get("secs", "20"))
+	var t0: int = last
+	while Time.get_ticks_usec() - t0 < secs * 1e6:
+		await get_tree().process_frame
+		var now: int = Time.get_ticks_usec()
+		var dt: float = (now - last) / 1000.0
+		last = now
+		s += 60.0 * dt / 1000.0
+		_place(s)
+		worst_draws = maxi(worst_draws, _info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		ms.append(dt)
+	ms = ms.slice(20)
+	ms.sort()
+	print("  %s ride: median %.2f ms, 1%% low %.2f ms, worst %.2f ms, max draws %d" % [id, ms[ms.size() / 2], ms[int(ms.size() * 0.99)], ms[-1], worst_draws])
+
+
+func _check(id: String) -> void:
+	var bad: int = 0
+	var max_k: float = 0.0
+	var max_g: float = 0.0
+	var prev: Transform3D = _track.sample(-600.0)
+	var s: float = -599.0
+	while s < _track.length + 1300.0:
+		var t: Transform3D = _track.sample(s)
+		var step: float = prev.origin.distance_to(t.origin)
+		if absf(step - 1.0) > 0.02 or (-t.basis.z).dot(t.origin - prev.origin) < 0.98 or not t.basis.is_conformal():
+			bad += 1
+		if t.origin.z >= prev.origin.z:
+			bad += 1
+		max_k = maxf(max_k, absf(_track.curvature(s)))
+		max_g = maxf(max_g, absf(_track.grade(s)))
+		prev = t
+		s += 1.0
+	# terrain must stay below the road plane at the shoulder edge
+	var poke: int = 0
+	var near_bad: int = 0
+	var edge: float = _track.half_width(0.0) + _track.shoulder(0.0)
+	for i: int in 400:
+		var q: float = _track.length * i / 400.0
+		for sg: float in [-1.0, 1.0]:
+			if _track.surface_offset(q, sg * (edge + 0.5)) > 0.12:
+				poke += 1
+		if absf(_track.nearest_s(_track.to_global(_track.sample(q).origin)) - q) > 0.5:
+			near_bad += 1
+	var solid_on_road: int = 0
+	var total: int = 0
+	var brk: int = 0
+	var o_s: float = 0.0
+	while o_s < _track.length:
+		for o: Dictionary in _track.obstacles_near(o_s, 25.0):
+			total += 1
+			if o["breakable"]:
+				brk += 1
+			if absf(float(o["x"])) - float(o["radius"]) < edge - 0.4:
+				solid_on_road += 1
+		o_s += 50.0
+	print("  check %s: discontinuities %d, min radius %.0f m, max grade %.0f%%, shoulder pokes %d, nearest_s errors %d, obstacles %d (%d breakable), intruding %d"
+			% [id, bad, 1.0 / maxf(max_k, 0.0001), max_g * 100.0, poke, near_bad, total, brk, solid_on_road])
+	var fell: int = 0
+	var broke: int = 0
+	for o: Dictionary in _track.obstacles_near(500.0, 200.0):
+		if o["breakable"]:
+			broke += 1
+			var left: int = _track.scenery._breakables.size()
+			_track.break_obstacle(o)
+			fell += left - _track.scenery._breakables.size()
+	print("  broke %d breakables, %d fell, %d still reported" % [broke, fell, _track.obstacles_near(500.0, 200.0).filter(func(o: Dictionary) -> bool: return o["breakable"]).size()])
+	var t0: int = Time.get_ticks_usec()
+	for i: int in 20000:
+		_track.sample(i * 0.2)
+	print("  sample(): %.2f us" % ((Time.get_ticks_usec() - t0) / 20000.0))

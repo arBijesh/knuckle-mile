@@ -1,0 +1,27 @@
+# Rebuilt by Godot
+.godot/
+*.translation
+
+# Built apps, raw downloads and test pictures (several GB)
+build/
+_incoming/
+previews/
+
+# Cache that the scene test can rebuild
+scripts/slice/cache/
+
+# Local tools for this Mac only
+tools/dashboard/
+tools/integrate_*.py
+tools/review_fixes.py
+tools/add_timing.py
+tools/queue_first.py
+*.new
+
+# Not shared until their sources are confirmed in licenses/models.csv
+assets/models/riders/
+assets/models/bikes/
+
+.DS_Store
+__pycache__/
+*.blend1

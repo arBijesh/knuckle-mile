@@ -1,0 +1,39 @@
+# Visual target: photorealistic (user requirement; overrides "slightly stylised" and earlier limits)
+Original designs only: no real brands or logos, no other game's bikes, characters, places or look.
+
+Rendering (F, scripts/fx/ and assets/shaders/fx_*): physically based light, HDRI sky and matching sun,
+AgX tonemapping, auto exposure, SSAO + SSIL, SSR on wet/night roads, restrained glow, height/aerial fog,
+volumetric fog and SDFGI on Ultra only, soft shadows with well-tuned cascades, TAA or MetalFX temporal
+upscaling, per-object/camera motion blur via CompositorEffect, light depth of field in menus and crash shots,
+heat haze, subtle grain and vignette. No heavy colour filter.
+Presets: Medium / High (default, 60 fps at 1080p output on Apple M5) / Ultra (30+ fps).
+API: class_name Graphics, static apply(preset: String, env: WorldEnvironment, sun: DirectionalLight3D,
+venue: Dictionary); motion_blur 0..1.
+
+Road (A): asphalt with macro variation, cracks, patches, tyre marks, oil stains, worn paint, normal and
+roughness detail, no visible tiling; puddles/wetness parameter; soft gravel-to-grass edge; terrain blended
+by slope; dense wind-moved grass near the road; real-scale scanned rocks and trees with LODs.
+Bikes and riders (B): clearcoat metallic paint, anisotropic/brushed metal, chrome, rubber, glass visor with
+reflections, leather with normal detail and creases, dirt; working head, brake lights; bevelled edges;
+natural poses with IK to bars and pegs, weight shift and suspension travel.
+Traffic (C): clearcoat paint, glass, lights at night, dirt, contact shadows, no flat single-colour boxes.
+Impacts: sparks, tyre smoke, dust, debris, skid decals. No blood or gore.
+Assets: real-scale PBR (albedo/normal/roughness/AO), scanned where possible. Low-poly toy-style packs are
+not acceptable for anything near the camera.
+
+## Quality bar (user feedback: current graphics are "so bad"; wants modern big-budget open-world realism)
+Benchmark the QUALITY of current big-budget open-world games, never their content. Do not recreate any
+other game's city, map, landmarks, characters, vehicles, logos, interface, posters or screenshots, and do
+not use their images as textures or trace them. The reference for every decision is photographs of real roads.
+1. Light first: physically plausible sun/sky ratio, warm key and cool fill, bounce light, soft contact
+   shadows everywhere, haze that builds with distance, believable exposure. Nothing floats or glows.
+2. Density: no bare ground near the road. Layer grass, weeds, litter, gravel, bushes, trees, poles, wires,
+   fences, buildings, distant hills. Vary scale, rotation, tint and age; no visible repeats.
+3. Surfaces: every material has albedo variation, roughness variation and normal detail. Dirt, wear, stains,
+   cracks, tar lines, faded paint, dust on vehicles. No pure flat colour anywhere.
+4. Life: moving traffic with lights, wind in plants, drifting dust, birds, lit windows at night.
+5. People and bikes: natural proportions and posture, cloth and leather creases, real contact with bars,
+   pegs and seat, suspension and weight transfer.
+6. Camera: real lens feel, restrained motion blur, fine grain, no heavy bloom, tint or vignette.
+Reject any screenshot that shows primitives, untextured shapes, hovering objects, tiling, plastic skin or
+empty horizons. Stand-ins must never appear in a finished screen; use a photo-lit real asset or nothing.
