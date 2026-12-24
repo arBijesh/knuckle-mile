@@ -44,7 +44,7 @@ def spokes(group, y, z, r0, r1, n, m='paint_secondary', style='Y', phase=0., wid
             h = PI / n * .36; arm(a + h * .55, a + h * 1.7, r0, r1, wid * .55, wid * .42, dep * 1.3, dep * .85); arm(a - h * .55, a - h * 1.7, r0, r1, wid * .55, wid * .42, dep * 1.3, dep * .85)
         else: arm(a, a + .10, r0, r1, wid, wid * .7, dep * 1.3, dep * .85)
 
-def wire_spokes(group, y, z, r0, r1, xh, n=40, m='chrome'):
+def wire_spokes(group, y, z, r0, r1, xh, n=40, m='metal'):
     for k in range(n):
         s = 1 if k % 2 else -1; a = 2 * PI * k / n; b = a + .62 * (1 if (k // 2) % 2 else -1)
         p0 = V((s * xh, y + r0 * math.cos(a), z + r0 * math.sin(a))); p1 = V((s * .008, y + r1 * math.cos(b), z + r1 * math.sin(b)))
@@ -204,7 +204,7 @@ def heel_hanger(y, z, side, xi, G='Body', brake=True, m='metal_dark'):
     sweep(P, lambda i, s: rrect(.009, .013 - .004 * s, .003, 2), 'metal', G, 0, up=(0, 0, 1), name='pedal'); lathe([(0, 0), (.0062, 0), (.0062, .036), (0, .036)], (side, 0, 0), P[-1], 12, 'metal' if brake else 'rubber', G, 0)
     for a, b in ((y + .107, z + .114), (y - .046, z + .126), (y, z)): bolt((side * (xi + .005), a, b), (side, 0, 0), .006, G)
 
-def arch(G, y, z, R, w, a0, a1, m, drop=.035, th=.003, n=30, k=15, taper=(.55, .5), lod=2, bev=.0008, name='mudguard', pw=2.2):
+def arch(G, y, z, R, w, a0, a1, m, drop=.035, th=.003, n=30, k=15, taper=(.55, .5), lod=2, bev=.0008, name='mudguard', pw=2.2, band=None):
     """curved fender around a wheel. angles in degrees (0 = +Y, 90 = up)"""
     rows = []
     for i in range(n + 1):
@@ -212,5 +212,8 @@ def arch(G, y, z, R, w, a0, a1, m, drop=.035, th=.003, n=30, k=15, taper=(.55, .
         for j in range(k): s = -1 + 2 * j / (k - 1); r = R - drop * f * abs(s) ** pw; row.append(V((w * f * s, y + r * math.cos(a), z + r * math.sin(a))))
         rows.append(row)
     o = loft(rows, m, G, lod, False, 0, name, False); me = o.data; c = V((0, y, z))
+    if band:        # painted stripe: a material split on whole columns, so the edge is one clean line
+        me.materials.append(mat(band[0]))
+        for q in me.polygons: q.material_index = int(abs((q.index % (k - 1)) + .5 - (k - 1) / 2) < band[1])
     if sum((p.center - c).dot(p.normal) for p in me.polygons) < 0: me.flip_normals()
     return finish_shell(o, th, bev, False)

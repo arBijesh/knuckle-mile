@@ -87,9 +87,9 @@ assets/models/props/bush_green.glb,Searsia Lucida,James Ray Cock; Jenelle van He
 assets/models/props/fir_young.glb,Fir Sapling Medium,Rob Tuytel; Rico Cilliers,https://polyhaven.com/a/fir_sapling_medium,CC0 1.0,"Converted to GLB, re-centred on ground, textures resized, three LOD nodes"
 assets/models/props/boulder_a.glb,Boulder 01,Rico Cilliers,https://polyhaven.com/a/boulder_01,CC0 1.0,Converted and simplified by the road builder
 assets/models/props/cliff_b.glb,Mountainside,Dario Barresi; Rico Cilliers,https://polyhaven.com/a/mountainside,CC0 1.0,Converted and simplified by the road builder
-assets/models/props/fern_a.glb to fern_d.glb,Fern 02,Rob Tuytel; Rico Cilliers,https://polyhaven.com/a/fern_02,CC0 1.0,Converted and simplified by the road builder
-assets/models/props/rooibos_a.glb to rooibos_e.glb,Wild Rooibos Bush,James Ray Cock; Jenelle van Heerden,https://polyhaven.com/a/wild_rooibos_bush,CC0 1.0,Converted and simplified by the road builder
-assets/models/props/shrub_02_a.glb to shrub_02_d.glb,Shrub 02,Rico Cilliers,https://polyhaven.com/a/shrub_02,CC0 1.0,Converted and simplified by the road builder
+assets/models/props/fern_a.glb; fern_b.glb; fern_c.glb; fern_d.glb,Fern 02,Rob Tuytel; Rico Cilliers,https://polyhaven.com/a/fern_02,CC0 1.0,Converted and simplified by the road builder
+assets/models/props/rooibos_a.glb; rooibos_b.glb; rooibos_c.glb; rooibos_d.glb; rooibos_e.glb,Wild Rooibos Bush,James Ray Cock; Jenelle van Heerden,https://polyhaven.com/a/wild_rooibos_bush,CC0 1.0,Converted and simplified by the road builder
+assets/models/props/shrub_02_a.glb; shrub_02_b.glb; shrub_02_c.glb; shrub_02_d.glb,Shrub 02,Rico Cilliers,https://polyhaven.com/a/shrub_02,CC0 1.0,Converted and simplified by the road builder
 assets/models/props/shrub_04.glb,Shrub 04,Rico Cilliers,https://polyhaven.com/a/shrub_04,CC0 1.0,Converted and simplified by the road builder
 assets/models/props/oak_tree.glb,Oak Tree,vinish.dev,https://vinish.dev/free-3d-models/trees,CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),Converted and simplified by the road builder
 assets/models/props/pine_tree.glb,Pine Tree,vinish.dev,https://vinish.dev/free-3d-models/trees,CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),Converted and simplified by the road builder
@@ -142,3 +142,7 @@ scripts/slice/cache/t_gravel*.res,Gravel Floor 02,"Jenelle van Heerden, Dimitrio
 "scripts/slice/cache/t_rock, t_rock_n, t_rock_r.res",Rock Face 03,"Dario Barresi, Rico Cilliers",https://polyhaven.com/a/rock_face_03,CC0 1.0,Resized and compressed; meshes simplified
 scripts/slice/cache/t_dirt*.res,Dirt,Charlotte Baglioni,https://polyhaven.com/a/dirt,CC0 1.0,Resized and compressed; meshes simplified
 scripts/slice/cache/t_sky.res,Belfast Sunset (Pure Sky),"Greg Zaal, Dimitrios Savva, Jarod Guest",https://polyhaven.com/a/belfast_sunset_puresky,CC0 1.0,Resized and compressed; meshes simplified
+assets/textures/impostors/pine_tree_0.png; pine_tree_1.png,Pine Tree,vinish.dev,https://vinish.dev/free-3d-models/trees,CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),Two side views rendered from the model as flat distance pictures
+assets/textures/impostors/oak_tree_0.png; oak_tree_1.png,Oak Tree,vinish.dev,https://vinish.dev/free-3d-models/trees,CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),Two side views rendered from the model as flat distance pictures
+assets/textures/impostors/fan_palm_0.png; fan_palm_1.png,Fan Palm,vinish.dev,https://vinish.dev/free-3d-models/trees,CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),Two side views rendered from the model as flat distance pictures
+assets/textures/impostors/coconut_palm_0.png; coconut_palm_1.png,Coconut Palm Tree,Mint (mint.gg),https://mint.gg/free-3d-models/coconut-palm-tree,CC0 1.0,Two side views rendered from the model as flat distance pictures

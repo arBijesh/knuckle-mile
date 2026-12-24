@@ -1,5 +1,5 @@
 # continues rider2.py (same namespace): fabric bake, skin, poses, export
-COLORS.update({'paint_primary': (.46, .17, .018), 'paint_secondary': (.020, .021, .024), 'leather_accent': (.40, .135, .016), 'plate': (.75, .74, .70)})
+COLORS.update({'paint_primary': (.46, .17, .018), 'paint_secondary': (.020, .021, .024), 'leather_accent': (.40, .135, .016), 'plate': (.75, .74, .70), 'leather_trim': (.048, .047, .050)})
 for m_ in list(MATS.values()): m_.name = '_old_' + m_.name
 MATS.clear()
 for o, *_ in OUT:                                         # rebuild with final colours
@@ -20,20 +20,20 @@ def fabric():
             else: L.new(v, n.inputs[i])
         return n.outputs[0]
     d = None
-    for i in range(6): q = M('ABSOLUTE', at(f'f{i}')); d = q if d is None else M('MINIMUM', d, q)
+    for i in range(7): q = M('ABSOLUTE', at(f'f{i}')); d = q if d is None else M('MINIMUM', d, q)
     tc = nt.nodes.new('ShaderNodeTexCoord').outputs['Object']
     def tex(t, sc, **k):
         n = nt.nodes.new(t); L.new(tc, n.inputs['Vector']); n.inputs['Scale'].default_value = sc; [setattr(n, a, v) for a, v in k.items()]; return n
     vo = tex('ShaderNodeTexVoronoi', 330, feature='DISTANCE_TO_EDGE').outputs[0]; nz = tex('ShaderNodeTexNoise', 34).outputs[0]; nf = tex('ShaderNodeTexNoise', 9).outputs[0]
     cell = M('MINIMUM', M('MULTIPLY', vo, 5.0), 1.0); st = at('st'); rb = M('ABSOLUTE', M('SINE', M('MULTIPLY', at('rib'), PI / .0085)))
-    seam = M('MULTIPLY', M('SMOOTH_MIN', M('DIVIDE', d, .0030), 1.0, .4), .0013)
+    seam = M('MULTIPLY', M('SMOOTH_MIN', M('DIVIDE', d, .0030), 1.0, .4), .0021)
     sx = nt.nodes.new('ShaderNodeSeparateXYZ'); L.new(tc, sx.inputs[0]); dash = M('GREATER_THAN', M('SINE', M('MULTIPLY', M('ADD', M('ADD', sx.outputs[0], sx.outputs[1]), sx.outputs[2]), 1500)), -.35); line = M('LESS_THAN', M('ABSOLUTE', M('SUBTRACT', d, .0046)), .0007); stitch = M('MULTIPLY', line, dash)
     inv = M('SUBTRACT', 1.0, st); h = M('ADD', M('ADD', seam, M('MULTIPLY', stitch, .0004)), M('ADD', M('MULTIPLY', M('ADD', M('MULTIPLY', cell, .00016), M('MULTIPLY', nz, .0009)), inv), M('MULTIPLY', M('MULTIPLY', rb, st), .0024)))
     bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 1; bp.inputs['Distance'].default_value = 1; L.new(h, bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Normal'])
     # albedo: worn black leather, matte stretch fabric, pale thread
-    v = M('ADD', .021, M('ADD', M('MULTIPLY', M('POWER', nf, 3.0), .060), M('MULTIPLY', nz, .008))); v = M('MULTIPLY', v, M('ADD', .45, M('MULTIPLY', M('MINIMUM', M('DIVIDE', d, .003), 1.0), .55))); v = M('ADD', M('MULTIPLY', v, inv), M('MULTIPLY', st, M('ADD', .010, M('MULTIPLY', rb, .012)))); v = M('ADD', v, M('MULTIPLY', M('MULTIPLY', stitch, inv), .10))
+    v = M('ADD', .021, M('ADD', M('MULTIPLY', M('POWER', nf, 3.0), .060), M('MULTIPLY', nz, .008))); v = M('MULTIPLY', v, M('ADD', .45, M('MULTIPLY', M('MINIMUM', M('DIVIDE', d, .003), 1.0), .55))); v = M('ADD', M('MULTIPLY', v, inv), M('MULTIPLY', st, M('ADD', .010, M('MULTIPLY', rb, .012)))); v = M('ADD', v, M('MULTIPLY', M('MULTIPLY', stitch, inv), .17))
     cc = nt.nodes.new('ShaderNodeCombineColor'); L.new(M('MULTIPLY', v, 1.04), cc.inputs[0]); L.new(v, cc.inputs[1]); L.new(M('MULTIPLY', v, .95), cc.inputs[2]); L.new(cc.outputs[0], b.inputs['Base Color'])
-    rg = M('ADD', M('ADD', .56, M('MULTIPLY', nz, .09)), M('MULTIPLY', cell, -.10)); rg = M('ADD', M('MULTIPLY', rg, inv), M('MULTIPLY', st, .80)); L.new(rg, b.inputs['Roughness'])
+    rg = M('ADD', M('ADD', .50, M('ADD', M('MULTIPLY', nz, .14), M('MULTIPLY', nf, .30))), M('MULTIPLY', cell, -.12)); rg = M('ADD', M('MULTIPLY', rg, inv), M('MULTIPLY', st, .80)); L.new(rg, b.inputs['Roughness'])
     hi.data.materials.clear(); hi.data.materials.append(m)
 fabric(); hi.modifiers.clear(); ss = hi.modifiers.new('s', 'SUBSURF'); ss.levels = ss.render_levels = 1
 lm = MATS['leather']; nt = lm.node_tree
@@ -108,6 +108,19 @@ def ride(name, seat, grip, gax, peg, lean, head, kneeout=.10, elbow=(.55, -.35, 
 ACT = {}; ACT['ride_naked'] = ride('ride_naked', (0, -.335, .835), (.318, .325, 1.040), (.13, -.05, -.010), (.225, -.240, .410), (12, 22, 30, 36), 4)
 _rt = os.path.join(os.path.dirname(os.path.abspath(kmlib.__file__)), 'ride_targets.py')
 if os.path.exists(_rt): exec(open(_rt).read())
+def grip_only(src, name='fingers_grip'):
+    """finger bones only, so the game can close the hands on top of its own arm IK"""
+    act = bpy.data.actions.new(name); arm.animation_data.action = act
+    for t in arm.animation_data.nla_tracks: t.mute = t.name != src
+    q = {}; arm.animation_data.action = None; SC.frame_set(1); bpy.context.view_layer.update()
+    for n in BN:
+        if any(k in n for k in ('Thumb', 'Index', 'Middle', 'Ring', 'Little')): q[n] = arm.pose.bones[n].matrix_basis.to_quaternion()
+    for t in arm.animation_data.nla_tracks: t.mute = True
+    arm.animation_data.action = act
+    for n, r in q.items():
+        for f in (1, 2): arm.pose.bones[n].rotation_quaternion = r; arm.pose.bones[n].keyframe_insert('rotation_quaternion', frame=f)
+    tr = arm.animation_data.nla_tracks.new(); tr.name = name; tr.strips.new(name, 1, act); tr.mute = True; arm.animation_data.action = None; log('fingers_grip bones', len(q))
+grip_only('ride_naked')
 def show(name):
     for t in arm.animation_data.nla_tracks: t.mute = t.name != name
     if not name:
@@ -115,9 +128,11 @@ def show(name):
     SC.frame_set(1); bpy.context.view_layer.update()
 def gexport(path):
     show(None); [setattr(t, 'mute', False) for t in arm.animation_data.nla_tracks]; bpy.ops.object.select_all(action='DESELECT'); arm.select_set(True); suit.select_set(True)
+    final = path; path = os.path.join(os.path.dirname(os.path.abspath(kmlib.__file__)), 'cache', f'tmp_{os.getpid()}_' + os.path.basename(final))
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_skins=True, export_animations=True, export_animation_mode='NLA_TRACKS', export_rest_position_armature=True, export_image_format='AUTO')
-VW = {'q': ('', 32, 6, 5.0, (0, 0, .92)), 'back': ('', 158, 8, 5.0, (0, 0, .92)), 'helmet': ('', 40, 4, 1.5, (0, .05, 1.64)), 'torso': ('', 25, 4, 2.4, (0, 0, 1.28)), 'boots': ('', 50, 10, 1.7, (0, 0, .28)), 'hand': ('', 70, 5, 1.0, (.42, .08, .88)),
-      'ride': ('ride_naked', 130, 9, 5.0, (0, 0, .72)), 'rideq': ('ride_naked', 40, 8, 5.0, (0, 0, .72)), 'rides': ('ride_naked', 90, 4, 5.0, (0, 0, .72)), 'rideh': ('ride_naked', 60, 14, 1.4, (.28, .30, 1.05)), 'rsport': ('ride_sport', 60, 8, 5.0, (0, 0, .72)), 'rcruiser': ('ride_cruiser', 60, 8, 5.0, (0, 0, .72)), 'chase': ('ride_naked', 180, 14, 5.0, (0, 0, .85))}
+    os.replace(path, final)
+VW = {'q': ('', 32, 6, 5.0, (0, 0, .92)), 'back': ('', 158, 8, 5.0, (0, 0, .92)), 'helmet': ('', 40, 4, 1.5, (0, .05, 1.64)), 'torso': ('', 25, 4, 2.4, (0, 0, 1.28)), 'hback': ('', 158, 6, 1.5, (0, .03, 1.60)), 'tback': ('', 172, 6, 2.4, (0, 0, 1.28)), 'boots': ('', 50, 10, 1.7, (0, 0, .28)), 'hand': ('', 70, 5, 1.0, (.42, .08, .88)),
+      'ride': ('ride_naked', 130, 9, 5.0, (0, 0, .72)), 'rideq': ('ride_naked', 40, 8, 5.0, (0, 0, .72)), 'rides': ('ride_naked', 90, 4, 5.0, (0, 0, .72)), 'rideh': ('ride_naked', 60, 14, 1.4, (.28, .30, 1.05)), 'rsport': ('ride_sport', 60, 8, 5.0, (0, 0, .72)), 'radv': ('ride_adventure', 60, 8, 5.4, (0, 0, .85)), 'rcruiser': ('ride_cruiser', 60, 8, 5.0, (0, 0, .72)), 'chase': ('ride_naked', 180, 14, 5.0, (0, 0, .85))}
 piv = studio((900, 900), 48 if MODE == 'final' else 24); bk = None
 for v in VIEWS:
     nm_, az_, el_, ds, tg = VW[v]; show(nm_)

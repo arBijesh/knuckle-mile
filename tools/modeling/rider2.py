@@ -24,6 +24,7 @@ def seams(P, W):
     def put(k, v, m): F[k][m] = v[m]
     put(0, ax - (.088 + .035 * np.clip((z - 1.05 * s) / .35, -.4, 1.2)), g & fr); put(0, ax - (.075 + .050 * np.clip((z - 1.05 * s) / .35, -.4, 1.2) ** 2), g & ~fr)
     put(1, z - (1.030 * s), g); put(2, z - (1.315 * s + .25 * ax), g & ~fr); put(2, z - (1.375 * s - .16 * ax), g & fr)
+    bk_ = g & ~fr & (z > 1.03 * s) & (z < 1.30 * s); put(6, np.minimum(ax, np.abs(z - (1.215 * s + .30 * ax))), bk_); put(6, ax, g & ~fr & (z < 1.03 * s))
     st = np.zeros(n); rib = np.zeros(n)
     lo = g & ~fr & (np.abs(z - 1.085 * s) < .055) & (ax < .115); st[lo] = 1; rib[lo] = z[lo]
     for S, sg in SG.items():
@@ -111,7 +112,10 @@ for S, sg in SG.items():
     of_ = np.array([sg, .22, 0]); q = lframe(P, kn + sl * .040 + of_ * .05, sl, of_); f = ell(q, 0, (.044, .030, .06), exp=3); overlay(S + 'slider', np.where(lg, np.minimum(f, q[:, 2] + .035), -.05), 'plastic', .003, .014, .003, .008, .02)
     t, a_, r, L = limb(P, hp, kn, of_); f = np.minimum.reduce([.026 - np.abs(a_ * r), t - .10, L - .125 - t]); overlay(S + 'thighstripe', np.where(g_(W, S + 'UpperLeg') > .5, f, -.05), ACC, .0014, .003, .001)
 # torso: hump, diagonal sash, belt, zip, collar, back plate
-overlay('hump', np.minimum(ell(P, np.array([0, -.10, 1.355 * s]), (.074, .16, .150), exp=2.3), -.02 - y), ACC, .003, .008, .003, .026, .065, pw=.75)
+overlay('hump', smooth_field(np.minimum(ell(P, np.array([0, -.10, 1.355 * s]), (.074, .16, .150), exp=2.3), -.02 - y), 4, EL), ACC, .003, .008, .003, .026, .065, pw=.75)
+for sg in (1, -1):
+    ax_ = sg * x; overlay(f'scapula{sg}', smooth_field(np.minimum.reduce([.036 - np.abs(ax_ - .108 - .16 * (z - 1.245 * s)), .075 - np.abs(z - 1.245 * s), -.02 - y, (tor - .5) * .2]), 3, EL), TRIM, .0022, .005, .002, .006, .03)
+for k in range(3): overlay(f'spine{k}', np.minimum(ell(P, np.array([0, -.10, (1.183 - .032 * k) * s]), (.050 - .005 * k, .16, .0135), exp=2.6), -.02 - y), TRIM, .0024, .005, .002, .006, .012)
 d = np.array([.80, .60]); f = .030 - np.abs((x - .02) * d[1] * 1. + (z - 1.265 * s) * d[0]); lim = np.minimum.reduce([.158 - np.abs(x), 1.40 * s - z]); overlay('sash', np.minimum.reduce([f, lim, (y + .01) * .8, (tor - .55) * .2]), ACC, .0022, .003, .001, src_=(PF, TRI, W))
 f = .014 - np.abs(z - 1.030 * s - .010 * (y < 0)); overlay('belt', np.where(tor + g_(W, 'LeftUpperLeg', 'RightUpperLeg') > .8, f, -.05), TRIM, .0022, .004, .0014)
 overlay('zip', np.where((y > .02), np.minimum.reduce([.0060 - np.abs(x), z - 1.05 * s, 1.435 * s - z]), -.05), 'metal', .0052, .003, .0009, src_=(PF, TRI, W)); overlay('zipflap', np.where((y > .02), np.minimum.reduce([.017 - np.abs(x), z - 1.045 * s, 1.44 * s - z]), -.05), TRIM, .0028, .003, .001, src_=(PF, TRI, W))
@@ -158,11 +162,13 @@ boot('Right'); boot('Left')
 hk = .945 if F_ else .975; HC = np.array([0, .054 * s, 1.574 * s]); wH = np.zeros(len(BN)); wH[BI['Head']] = 1
 def hsurf(D):
     D = np.asarray(D, float); az = np.arctan2(D[:, 0], D[:, 1]); eln = np.arctan2(D[:, 2], np.hypot(D[:, 0], D[:, 1])); fr = D[:, 1] > 0; up = D[:, 2] > 0
-    a = .1275 * np.where(up, 1, 1 - .16 * np.clip(-D[:, 2], 0, 1) ** 1.5); b = np.where(fr, .158, .160); c = np.where(up, .144, .170); p = 2.22
+    a = .1275 * np.where(up, 1, 1 - .16 * np.clip(-D[:, 2], 0, 1) ** 1.5); b = np.where(fr, .158, .160); c = np.where(up, .139, .166); p = 2.22
     r = ((np.abs(D[:, 0]) / a) ** p + (np.abs(D[:, 1]) / b) ** p + (np.abs(D[:, 2]) / c) ** p) ** (-1 / p)
     r += .020 * np.exp(-((eln + .62) / .30) ** 2) * np.exp(-(az / .55) ** 2)                               # chin bar
     r -= .006 * np.exp(-((eln + .30) / .10) ** 2) * np.exp(-((np.abs(az) - 1.15) / .45) ** 2)               # cheek scallop
-    r += .016 * np.exp(-((eln - .30) / .16) ** 2) * np.exp(-((np.abs(az) - PI) / .55) ** 2)                 # rear spoiler lip
+    r += .021 * np.exp(-((eln - .30) / .13) ** 2) * np.exp(-((np.abs(az) - PI) / .55) ** 2)                 # rear spoiler lip
+    r -= .008 * np.exp(-((eln - .02) / .13) ** 2) * np.exp(-((np.abs(az) - PI) / .75) ** 2)                # waist under the spoiler
+    r += .006 * np.exp(-((eln + .30) / .09) ** 2) * np.exp(-((np.abs(az) - PI) / 1.0) ** 2)                # rear skirt crease
     r += .0045 * np.exp(-(D[:, 0] / .10) ** 2) * (eln > -.1) * np.clip(D[:, 2], 0, 1)                      # crown ridge
     return r * hk
 nu, nv = 88, 48; D = []; 
@@ -173,10 +179,11 @@ D = np.array(D); HR = hsurf(D); HP = D * HR[:, None]; HT = np.array([t for i in 
 nn = np.cross(HP[HT[:, 1]] - HP[HT[:, 0]], HP[HT[:, 2]] - HP[HT[:, 0]])
 if np.einsum('ij,ij->i', nn, HP[HT].mean(1)).sum() < 0: HT = HT[:, ::-1]
 az = np.arctan2(D[:, 0], D[:, 1]); hx, hy, hz_ = HP.T / hk; HWt = np.tile(wH, (len(HP), 1)); hs_ = (HP + HC, HT, HWt)
-cut_ = hz_ + .122 + .13 * hy * (hy > 0) + .05 * hy * (hy < 0); arc = az * .125
+cut_ = hz_ + .122 + .13 * hy * (hy > 0) + .225 * hy * (hy < 0); arc = az * .125
 def port(gx, gz, zc=.004): return (1 - ((np.abs(arc) / gx) ** 3.6 + (np.abs(hz_ - zc - .010 * np.cos(az * 1.2)) / gz) ** 3.0) ** (1 / 3.2)) * gz
 eye = port(.158, .050); hv = lambda n, f, m, *q, **kw: overlay('helmet ' + n, f * hk, m, *q, src_=hs_, **kw)
 hv('shell', np.minimum(cut_, -eye), 'paint_secondary', 0, .012, .002); hv('visor', port(.170, .056), 'visor', .0022, .0025, .001); hv('gasket', np.minimum(port(.164, .0535), .006 - port(.164, .0535)), 'rubber', .0008, .002, .0006)
+hv('extractor', np.where(hy < -.05, np.minimum(.052 - np.abs(hx), .0115 - np.abs(hz_ + .030)), -.05), 'plastic', .001, .005, .0016, dome=.004, R=.010); [hv(f'extractor slot{q}', np.where(hy < -.05, np.minimum(.015 - np.abs(hx - q * .027), .0034 - np.abs(hz_ + .030)), -.05), 'rubber', .0056, .002, .0008) for q in (-1, 1)]
 hv('pivot R', np.where(hx > 0, .021 - np.hypot(hy + .012, hz_ - .006), -.05), 'plastic', .0045, .006, .0018, dome=.002, R=.02); hv('pivot L', np.where(hx < 0, .021 - np.hypot(hy + .012, hz_ - .006), -.05), 'plastic', .0045, .006, .0018, dome=.002, R=.02)
 hv('blade', np.minimum.reduce([.021 - np.abs(hz_ + .035 + .50 * (hy + .01)) * .85, .070 - hy, cut_ - .012, -eye - .010, hz_ + .100]), 'paint_primary', .0006, .0008, .0006)
 hv('crown', np.minimum.reduce([.024 - np.abs(hx - .030), hz_ - .068, -eye - .012]), 'paint_primary', .0006, .0008, .0006); hv('crown pin', np.minimum.reduce([.0035 - np.abs(hx + .006), hz_ - .068, -eye - .012]), 'plate', .0006, .0008, .0006)
@@ -184,10 +191,20 @@ hv('chin vent', np.where((hy > .1), np.minimum(.030 - np.abs(hx), .0085 - np.abs
 for q in (-1, 1): hv('brow vent' + str(q), np.where(hy > 0, np.minimum(.013 - np.abs(hx - q * .042), .015 - np.abs(hz_ - .108)), -.05), 'plastic', .0008, .004, .0014, dome=.0035, R=.010); hv('exhaust vent' + str(q), np.where(hy < -.05, np.minimum(.014 - np.abs(hx - q * .045), .010 - np.abs(hz_ - .062)), -.05), 'plastic', .001, .004, .0014, dome=.003, R=.010)
 hv('spoiler', np.where((hy < -.05), np.minimum(.075 - np.abs(hx), .012 - np.abs(hz_ - .040)), -.05), 'plastic', .001, .006, .002, dome=.008, R=.012)
 c = clip(HP * .90 + HC, HT, HWt, np.minimum(cut_ + .010, 1)); reg('helmet liner', *c, 'seat')
-rim_ = clip(HP * .965 + HC, HT, HWt, np.minimum(cut_ - .001, .016 - cut_)); reg('neck roll', *rim_, 'seat')
+rim_ = clip(HP * .925 + HC, HT, HWt, np.minimum(cut_ + .030, .012 - cut_)); reg('neck roll', *rim_, 'seat')
 # neck roll thickness
 def nearest_w(o, P0, W0_):
     from mathutils.kdtree import KDTree
     kd = KDTree(len(P0)); [kd.insert(q, i) for i, q in enumerate(P0)]; kd.balance(); return W0_[[kd.find(v.co)[1] for v in o.data.vertices]]
-finish_shell(OUT[-1][0], .010, .006, False); log('overlays', len(OUT), 'tris', tris([o for o, *_ in OUT]))
+finish_shell(OUT[-1][0], .010, .006, False)
+def cut_loop(k, dz, n=64):
+    """closed curve along the helmet's lower shell edge"""
+    out = []
+    for a in np.linspace(0, 2 * PI, n, endpoint=False):
+        e = np.linspace(-1.35, .1, 240); D_ = np.c_[np.cos(e) * math.sin(a), np.cos(e) * math.cos(a), np.sin(e)]; H_ = D_ * hsurf(D_)[:, None] / hk
+        c_ = H_[:, 2] + .122 + .13 * H_[:, 1] * (H_[:, 1] > 0) + .225 * H_[:, 1] * (H_[:, 1] < 0); i = int(np.argmax(c_ > 0)); out.append(V(H_[i] * hk * k + HC + np.array([0, 0, dz])))
+    return out
+for k, dz, r_, m_n in ((.995, .0, .0042, 'rubber'), (.905, -.010, .0125, 'seat')):
+    sw = tube(cut_loop(k, dz), r_, m_n, 'x', closed=True, smooth_path=False, seg=8); kmlib.parts.clear(); OUT.append([sw, np.array([v.co[:] for v in sw.data.vertices]), np.tile(wH, (len(sw.data.vertices), 1))])
+log('overlays', len(OUT), 'tris', tris([o for o, *_ in OUT]))
 P, W = P_low, W_low

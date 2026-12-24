@@ -3,7 +3,7 @@ from kmparts import *
 NAME = 'km_naked'
 COL = {'paint_primary': (.012, .135, .150), 'paint_secondary': (.022, .023, .026)}
 
-def wheels_sport(g, Rf=.300, Rr=.318, wr=.092, style='Y', rimc='paint_secondary', sw=True):
+def wheels_sport(g, Rf=.300, Rr=.318, wr=.092, style='Y', rimc='metal_dark', sw=True):
     y, z = g.yf, g.zf; G = 'WheelF'
     tyre(G, y, z, Rf, .061, .2159, .036); rim(G, y, z, .2159, .048, rimc); spokes(G, y, z, .036, .196, 5, rimc, style, PI / 2, .036, .030)
     hub(G, y, z, [(.0125, -.062), (.030, -.062), (.046, -.056), (.048, -.050), (.034, -.040), (.032, 0), (.034, .040), (.048, .050), (.046, .056), (.030, .062), (.0125, .062)], rimc)

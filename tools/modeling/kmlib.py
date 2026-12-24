@@ -81,6 +81,12 @@ def tread(style, n=(1024, 512)):
         for s, o in ((1, 0), (-1, .5)):
             groove(o + .02, s * .10, o + .34, s * .46, .030, .3); groove(o + .34, s * .46, o + .42, s * .80, .021, .6)
             groove(o + .46, s * .30, o + .74, s * .68, .024, .5)
+    elif style == 'trail':      # chunky dual-purpose blocks
+        for q in np.linspace(0, 1, 5)[:-1]:
+            groove(q, -.30, q + .05, .02, .046); groove(q + .125, .30, q + .175, -.02, .046)
+            for s, o in ((1, .06), (-1, .185)): groove(q + o, s * .34, q + o + .03, s * .92, .044)
+        for c in (-.32, .32):
+            for i in range(8): groove(i / 8, c + .03 * (-1) ** i, (i + 1) / 8, c - .03 * (-1) ** i, .034)
     else:
         for c in (-.22, .22):
             for a in np.linspace(0, 1, 17)[:-1]: groove(a, c + .035 * math.sin(a * 4 * PI), a + 1 / 16, c + .035 * math.sin((a + 1 / 16) * 4 * PI), .024)
@@ -506,8 +512,10 @@ def decimate(objs, target):
 def export(path, objs):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs: o.select_set(True)
+    final = path; tmp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache'); os.makedirs(tmp, exist_ok=True); path = os.path.join(tmp, f'tmp_{os.getpid()}_' + os.path.basename(final))
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=False, export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False,
                               export_image_format='AUTO', export_tangents=False, export_animations=False, export_extras=False)
+    os.replace(path, final)     # never leave a half-written GLB in the game folder
 
 # ---------------------------------------------------------------- studio
 def studio(res=(1280, 860), samples=64, dark=False):
