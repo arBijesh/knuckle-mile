@@ -91,6 +91,8 @@ func _shaders_ready() -> bool:
 
 
 func _note_shaders_ready() -> void:
+	if DisplayServer.get_name() == "headless": # background tests draw nothing, so nothing is prepared
+		return
 	var f := FileAccess.open("user://graphics_ready.txt", FileAccess.WRITE)
 	if f != null:
 		f.store_string(_build_id())

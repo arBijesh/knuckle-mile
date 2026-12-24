@@ -121,6 +121,16 @@ BIKE_EDITS = [
 	("const OFF_ROAD_CAP := 0.45     ## of top speed\n", ""),
 ]
 RIVAL_EDITS = [
+	# Balance for the new riding: a new career is winnable, and wins are shared around.
+	("TIER_EASE: Array[float] = [0.975, 0.99, 1.0]", "TIER_EASE: Array[float] = [0.937, 0.99, 1.0]"),
+	('"easy": [0.97, 0.7]', '"easy": [0.945, 0.7]'),
+	('"Dutch Marrow", "pace": 0.963', '"Dutch Marrow", "pace": 0.974'),
+	('"Sister Voltage", "pace": 0.972', '"Sister Voltage", "pace": 0.946'),
+	('"Pike Odom", "pace": 0.960', '"Pike Odom", "pace": 0.980'),
+	('"Big Tamsin", "pace": 0.962', '"Big Tamsin", "pace": 0.958'),
+	('"Hollis Crane", "pace": 0.966', '"Hollis Crane", "pace": 0.970'),
+	('"Juno Rask", "pace": 0.965', '"Juno Rask", "pace": 0.969'),
+	("_rng.randf_range(0.985, 1.015)", "_rng.randf_range(0.98, 1.02)"),
 	("speed * speed * DRIFT\n", "speed * speed * RideModel.DRIFT\n"),
 	('	var brk: float = float(stats.get("brake", 11.0)) * lerpf(0.55, 0.75, skill)\n'
 	 '	var grip: float = 10.0 * float(stats.get("handling", 1.0)) * lerpf(0.66, 0.84, skill)\n',
