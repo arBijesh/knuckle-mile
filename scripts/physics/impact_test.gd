@@ -227,7 +227,7 @@ func _batch() -> void:
 				push_error("no rig")
 				return
 			started += 1
-			live.append({"rig": r, "sc": sc, "e0": 0.0, "gain": 0.0, "gap": 0.0, "low": 0.0, "bend": 0.0, "fast": 0.0, "far": 0.0, "out": 0.0})
+			live.append({"from": Vector2(r.start_s, r.start_x), "rig": r, "sc": sc, "e0": 0.0, "gain": 0.0, "gap": 0.0, "low": 0.0, "bend": 0.0, "fast": 0.0, "far": 0.0, "out": 0.0})
 		await get_tree().physics_frame
 		for i: int in range(live.size() - 1, -1, -1):
 			var l: Dictionary = live[i]
@@ -245,10 +245,21 @@ func _batch() -> void:
 				if car != null:
 					road.cars.erase(car)
 				l["valid"] = _valid(r)
+				l["drift"] = _drift(r)
 				r.release()
 				done.append(l)
 				live.remove_at(i)
 	_report(done, kinds, (Time.get_ticks_msec() - wall) / 1000.0)
+
+
+## Largest distance between the hand-over and what is drawn now, and what was there one tick earlier
+## carried on by its own speed.
+func _drift(r: CrashRig) -> float:
+	var worst: float = 0.0
+	var now: Dictionary = r.rider_pose()
+	for n: String in CrashRig.ORDER:
+		worst = maxf(worst, ((r.result["pose"][n] as Transform3D).origin).distance_to((now[n] as Transform3D).origin))
+	return maxf(worst, (r.result["bike_transform"] as Transform3D).origin.distance_to(r.bike_transform().origin))
 
 
 ## Energy measured here, apart from the rig's own guard.
@@ -274,6 +285,21 @@ func _lowest(r: CrashRig) -> float:
 func _watch(l: Dictionary, r: CrashRig) -> void:
 	if r.phase != CrashRig.Phase.MOVING or r.time < DT * 0.5:
 		return
+	# Movement that the speeds do not explain is a jump.
+	var at: Array[Vector3] = [r._centre_of_rider(), r.bike_transform() * Vector3(0, 0.5, 0)]
+	var bv: Vector3 = r.bike_velocity()
+	var speeds: Array[float] = [r._rider_velocity().length(), bv.length()]
+	if l.has("at"):
+		for i: int in 2:
+			var hop: float = at[i].distance_to(l["at"][i]) - maxf(speeds[i], l["speeds"][i]) * DT
+			l["hop"] = maxf(l.get("hop", 0.0), hop)
+			if r.time > 1.0:
+				l["late_hop"] = maxf(l.get("late_hop", 0.0), hop)
+	l["at"] = at
+	l["speeds"] = speeds
+	if int(args.get("follow", -1)) == int(roundf(l["sc"]["data"]["s"])) and int(r.time * 120.0) % 6 == 1:
+		print("    t %.2f bike %.2f,%.2f h %.2f v %.1v | rider %.2f,%.2f h %.2f v %.1v | car %s" % [r.time, r.bike_s - r.start_s, r.bike_x, r.bike_h,
+			r.bike_velocity(), r.rider_s - r.start_s, r.rider_x, r.rider_h, r._rider_velocity(), "%.2f %.1f" % [l["sc"]["car"].s - l["sc"]["car"].half_len - r.start_s, l["sc"]["car"].speed] if l["sc"]["car"] != null else ""])
 	var e: float = _energy_of(r)
 	var y0: float = r._base_y * CrashRig.GRAVITY * (r.get_part("bike").mass + 91.2)
 	if float(l["e0"]) == 0.0:
@@ -317,15 +343,19 @@ func _watch(l: Dictionary, r: CrashRig) -> void:
 	l["out"] = maxf(l["out"], maxf(absf(r.rider_x) - world.limit(r.rider_s, int(signf(r.rider_x))), absf(r.bike_x) - world.limit(r.bike_s, int(signf(r.bike_x)))))
 
 
+## Both lie where a person on foot can go: inside the walls, not in a solid prop, not on or under a vehicle,
+## at ground level.
 func _valid(r: CrashRig) -> bool:
-	var s: float = r.result["s"]
-	var x: float = absf(r.result["x"])
-	if not is_finite(s) or not is_finite(x) or x > world.edge(s) or x < float(track.half_width(s)) or absf(s - r.bike_s) > 24.0:
-		return false
-	for o: Dictionary in track.obstacles_near(s, 2.0):
-		if not bool(o["breakable"]) and Vector2(float(o["s"]) - s, float(o["x"]) - float(r.result["x"])).length() < float(o["radius"]) + 0.3:
+	for p: Vector2 in [Vector2(r.result["rider_s"], r.result["rider_x"]), Vector2(r.result["bike_s"], r.result["bike_x"])]:
+		if not p.is_finite() or absf(p.y) > world.limit(p.x, 1 if p.y > 0.0 else -1) + 0.3:
 			return false
-	return true
+		for o: Dictionary in track.obstacles_near(p.x, 2.0):
+			if not bool(o["breakable"]) and Vector2(float(o["s"]) - p.x, float(o["x"]) - p.y).length() < float(o["radius"]):
+				return false
+		for c: Dictionary in world.vehicle_boxes(p.x, 14.0):
+			if absf(float(c["s"]) - p.x) < float(c["half_len"]) and absf(float(c["x"]) - p.y) < float(c["half_wid"]):
+				return false
+	return r._road_place(r.result["rider_point"], r.rider_s).y < 0.8
 
 
 func _report(done: Array[Dictionary], kinds: Dictionary, secs: float) -> void:
@@ -338,7 +368,12 @@ func _report(done: Array[Dictionary], kinds: Dictionary, secs: float) -> void:
 		if float(l["bend"]) < -0.9 or float(l["wrong"]) > 0.08: why.append("bent back")
 		if float(l["far"]) > 25.0: why.append("too far")
 		if float(l["res"]["time"]) > 3.05 or float(l["res"]["lost"]) > 5.0: why.append("too long")
-		if not l["valid"]: why.append("return")
+		if not l["valid"]: why.append("unreachable")
+		if float(l["res"]["gap"]) > 10.0: why.append("apart")
+		if float(l["res"]["ahead"]) < -0.5: why.append("rider ahead")
+		if _opposed(l): why.append("opposite ways")
+		if float(l["drift"]) > 0.001: why.append("hand-over")
+		if float(l.get("late_hop", 0.0)) > 0.05: why.append("late jump")
 		if float(l["out"]) > 1.0: why.append("left the verge")
 		if float(l["res"]["tilt"]) < 0.7: why.append("standing")
 		for w: String in why:
@@ -346,12 +381,29 @@ func _report(done: Array[Dictionary], kinds: Dictionary, secs: float) -> void:
 		if (not why.is_empty() and args["verbose"] != "0") or args["verbose"] == "2":
 			var d: Dictionary = l["sc"]["data"]
 			var c: Car = l["sc"]["car"]
-			print("  %-9s s=%.0f x=%.1f v=%.0f lat=%.1f h=%.1f %s | gain %.3f gap %.2f low %.2f/%.2f bend %.2f far %.1f out %.1f t %.2f lost %.1f tilt %.2f resc %d gov %d mend %d run %.1f valid %s %s" % [
+			print("  %-9s s=%.0f x=%.1f v=%.0f lat=%.1f h=%.1f %s | gain %.3f gap %.2f low %.2f/%.2f bend %.2f far %.1f out %.1f t %.2f lost %.1f way %.0f dv %.0v tilt %.2f resc %d gov %d mend %d run %.1f valid %s %s" % [
 				l["sc"]["name"], d["s"], d["x"], -(d["velocity"] as Vector3).z, (d["velocity"] as Vector3).x, d["h"], "%s %.0f" % [c.kind, c.speed * c.dir] if c != null else "",
-				l["gain"], l["gap"], l["low"], l["rest_low"], l["bend"], l["far"], l["out"], l["res"]["time"], l["res"]["lost"], l["res"]["tilt"], l["rescues"], l["governed"], l["mended"],
-				absf(float(l["res"]["s"]) - float(l["res"]["rider_s"])), l["valid"], why])
+				l["gain"], l["gap"], l["low"], l["rest_low"], l["bend"], l["far"], l["out"], l["res"]["time"], l["res"]["lost"], l["res"]["way"], d["bike_dv"], l["res"]["tilt"], l["rescues"], l["governed"], l["mended"],
+				l["res"]["ahead"], l["valid"], why])
 	print("BATCH %s seed %s: %d crashes in %.1f s, failures %s" % [args["venue"], args["seed"], done.size(), secs, fails])
 	_spread("rider slide m", done.map(func(l: Dictionary) -> float: return l["res"]["slide"]))
+	_spread("bike beyond rider m", done.map(func(l: Dictionary) -> float: return l["res"]["ahead"]))
+	_spread("rider to bike m", done.map(func(l: Dictionary) -> float: return l["res"]["gap"]))
+	_spread("largest jump m", done.map(func(l: Dictionary) -> float: return l.get("hop", 0.0)))
+	_spread("jump after 1 s m", done.map(func(l: Dictionary) -> float: return l.get("late_hop", 0.0)))
+	_spread("rider speed at end", done.map(func(l: Dictionary) -> float: return (l["res"]["rider_velocity"] as Vector3).length()))
+	_spread("bike speed at end", done.map(func(l: Dictionary) -> float: return (l["res"]["bike_velocity"] as Vector3).length()))
+	var lies: Dictionary = {}
+	var near: Dictionary = {}
+	for l: Dictionary in done:
+		lies[l["res"]["lie"]] = int(lies.get(l["res"]["lie"], 0)) + 1
+		var who: String = l["sc"]["name"]
+		near[who] = (near.get(who, [0, 0]) as Array).duplicate()
+		near[who][1] += 1
+		if float(l["res"]["ahead"]) >= 3.0 and float(l["res"]["gap"]) <= 8.0:
+			near[who][0] += 1
+	print("  bike 3-8 m beyond the rider, by crash [yes, of] ", near)
+	print("  lying ", lies)
 	_spread("bike travel m", done.map(func(l: Dictionary) -> float: return l["res"]["bike_travel"]))
 	_spread("time to settle s", done.map(func(l: Dictionary) -> float: return l["res"]["time"]))
 	_spread("total time lost s", done.map(func(l: Dictionary) -> float: return l["res"]["lost"]))
@@ -366,6 +418,13 @@ func _report(done: Array[Dictionary], kinds: Dictionary, secs: float) -> void:
 		done.filter(func(l: Dictionary) -> bool: return l["res"]["forced"]).size(), done.filter(func(l: Dictionary) -> bool: return absf(l["res"]["bike_x"]) > 6.0).size()])
 	print("  contact events ", kinds)
 	print("CSV " + ",".join(done.map(func(l: Dictionary) -> String: return "%.1f/%.2f/%.1f" % [l["res"]["slide"], l["res"]["time"], l["res"]["lost"]])))
+
+
+func _opposed(l: Dictionary) -> bool:
+	var d: Dictionary = l["res"]
+	var r := Vector2(float(d["rider_s"]) - float(l["from"].x), float(d["rider_x"]) - float(l["from"].y))
+	var b := Vector2(float(d["bike_s"]) - float(l["from"].x), float(d["bike_x"]) - float(l["from"].y))
+	return r.length() > 1.5 and b.length() > 1.5 and r.dot(b) < 0.0
 
 
 func _spread(what: String, a: Array) -> void:

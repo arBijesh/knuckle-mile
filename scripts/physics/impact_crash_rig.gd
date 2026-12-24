@@ -12,11 +12,11 @@ enum Phase { IDLE, MOVING, SETTLED }
 
 const GRAVITY := 14.7            ## 1.5 g: livelier than real, softer than the 22 used for jumps
 const SLIDE_LIMIT := 25.0
-const RIDER_SLIDE := 21.0        ## what the braking aims for
-const BIKE_SLIDE := 17.0
-const BIKE_BACK := 7.0           ## the same when a vehicle knocks it backwards
+const BIKE_SLIDE := 21.0         ## what the braking aims for
+const BIKE_BACK := 11.0          ## the same when a vehicle knocks both backwards
+const LEAD := 5.5                ## the bike comes to rest this far beyond the rider, less after slow crashes
+const LEAD_MAX := 8.0
 const HARD_BRAKE := 60.0         ## most the added braking may do, m/s^2
-const GAP := 9.0                ## furthest the rider should end up from the bike
 const TIME_LIMIT := 3.0          ## both are stopped by now, whatever happens
 const EASE_AFTER := 1.9          ## extra damping from here on
 const EASY_SPEED := 28.0         ## faster launches are compressed toward this
@@ -84,11 +84,14 @@ var _shoulder := Vector3(0.185, 0.47, 0.0)
 var _hip := Vector3(0.095, -0.02, 0.0)
 var _neck := Vector3(0, 0.508, -0.012)
 var _joints: Array[Joint3D] = []
-var _rider_goal: float = RIDER_SLIDE
+var _way: float = 1.0            # 1 both slide up the road, -1 both are knocked back down it
+var _lead: float = LEAD
+var _rider_goal: float = BIKE_SLIDE - LEAD
 var _bike_goal: float = BIKE_SLIDE
 var _energy: float = INF
 var _base_y: float = 0.0
 var _apart: bool = false
+var _spent: bool = false         # the vehicle that was hit has already given its knock
 var _pushed: float = 0.0         # seconds since a moving vehicle last touched anything
 var _calm: float = 0.0
 var _tilt: float = 0.0
@@ -298,6 +301,31 @@ func start(data: Dictionary, who: Node3D = null) -> void:
 
 	var vb: Vector3 = _ease(v + bike_dv)
 	var vr: Vector3 = _ease(v + rider_dv + Vector3(side * 0.8, 1.2, 0.0))
+	# Stopped by something ahead: both come off it backwards, clear of it, instead of dropping in a heap.
+	# Behind a vehicle that keeps moving they only fall back, since it is about to brake.
+	if bike_dv.z > 4.0 and vb.z <= 0.0:
+		if vb.z > -6.0:
+			vb.z = minf(4.5 + bike_dv.z * 0.10, 8.5)
+			vb.x += side * 1.2
+		else:
+			vb.z *= 0.55
+	elif vb.z > 0.0 and vb.z < 8.5:
+		vb.z = maxf(vb.z, minf(4.5 + bike_dv.z * 0.10, 8.5))
+	# Clipped by something still coming: both are knocked out of its path, or it would sweep up one of them.
+	for c: Dictionary in world.vehicle_boxes(start_s, 16.0):
+		var dx: float = start_x - float(c["x"])
+		var coming: bool = float(c["vel"]) < -0.5 and vb.z <= -6.0 and float(c["s"]) > start_s and absf(dx) < float(c["half_wid"]) + 0.8
+		var alongside: bool = absf(start_s - float(c["s"])) < float(c["half_len"]) and absf(dx) < float(c["half_wid"]) + 0.8
+		if coming or alongside:
+			var out: float = signf(dx) if dx != 0.0 else side
+			vb.x = out * maxf(vb.x * out, 3.5)
+	# Rider and bike always leave the same way, the bike a little faster: it slides better than leathers.
+	_way = -1.0 if vb.z > 0.5 else 1.0
+	vr.z = -_way * clampf(-vr.z * _way, absf(vb.z) * 0.7, absf(vb.z) * 0.95)
+	if absf(vb.x) > 1.0:
+		vr.x = signf(vb.x) * clampf(vr.x * signf(vb.x), absf(vb.x) * 0.6, absf(vb.x) * 1.1)
+	else:
+		vr.x = clampf(vr.x, -1.5, 1.5)
 	vb.y = clampf(vb.y, -8.0, 3.5)
 	vr.y = clampf(vr.y, -8.0, 5.0)
 	_bike.mass = float(data.get("mass", 180.0))
@@ -339,10 +367,12 @@ func start(data: Dictionary, who: Node3D = null) -> void:
 		_wake(b, at, vr_world + spin.cross(at.origin + at.basis * _centre(n) - middle), spin)
 		_twist[n] = (at.basis.inverse() * (source[n] as Transform3D).basis.orthonormalized()).orthonormalized()
 
-	# The bike's likely slide decides how far the rider may go, so the run back stays short.
+	# The bike's likely slide decides where the rider stops, so the walk to it stays short.
 	var flat: float = Vector2(vb.x, vb.z).length()
-	_bike_goal = BIKE_SLIDE if vb.z <= 0.0 else BIKE_BACK
-	_rider_goal = clampf(minf(BIKE_SLIDE, flat * flat / 13.0) + GAP, 6.0, RIDER_SLIDE)
+	_bike_goal = BIKE_SLIDE if _way > 0.0 else BIKE_BACK
+	var reach: float = minf(_bike_goal, flat * flat / 13.0)
+	_lead = clampf(reach * 0.62, 1.5, LEAD)
+	_rider_goal = maxf(1.2, reach - _lead)
 	phase = Phase.MOVING
 	time = 0.0
 	result = {}
@@ -354,6 +384,11 @@ func start(data: Dictionary, who: Node3D = null) -> void:
 	_energy = INF
 	_base_y = here.origin.y
 	_apart = false
+	# Its knock is in bike_dv and rider_dv. Without this the overlap at the start would count it twice.
+	_spent = bike_dv.length() > 4.0 and not world.vehicle_boxes(start_s, 10.0).is_empty()
+	if _spent:
+		for b: RigidBody3D in _all:
+			b.collision_mask &= ~ImpactWorld.LAYER_VEHICLE
 	_pushed = 1.0
 	_calm = 0.0
 	_bike_calm = false
@@ -492,6 +527,10 @@ func _physics_process(dt: float) -> void:
 	for c: Dictionary in world.vehicle_boxes(bike_s, 14.0) + world.vehicle_boxes(rider_s, 14.0):
 		if absf(float(c["vel"])) > 0.3 and _beside(c):
 			_pushed = 0.0
+	if _spent and time > 0.1 and (time > 0.5 or not _over_a_vehicle()):
+		_spent = false
+		for b: RigidBody3D in _all:
+			b.collision_mask |= ImpactWorld.LAYER_VEHICLE
 	_guard_energy()
 	_brake_rider(dt)
 	_brake_bike(dt)
@@ -559,11 +598,10 @@ func _rider_velocity() -> Vector3:
 ## every part so that the joints feel nothing.
 func _brake_rider(dt: float) -> void:
 	var v: Vector3 = _rider_velocity()
-	# Also stop short of leaving the bike too far behind.
-	var off: Vector3 = _last_rider - _last_bike
-	var left: float = _rider_goal - rider_travel
-	if off.dot(v - _bike.linear_velocity) > 0.0:
-		left = minf(left, GAP + 1.0 - off.length())
+	# Whatever the bike has met on the way, stop behind the place where it will.
+	var vb: Vector3 = _bike.linear_velocity
+	var bike_left: float = minf(maxf(_bike_goal - bike_travel, 0.0), (vb.x * vb.x + vb.z * vb.z) / 13.0)
+	var left: float = minf(_rider_goal - rider_travel, (bike_s - rider_s) * _way + bike_left - _lead)
 	# Never come to rest on a bonnet or on top of the bike: slide off to the side.
 	if rider_h > 0.42 and time > 0.6 and Vector2(v.x, v.z).length() < 2.6:
 		var f: Transform3D = world.track.sample(rider_s)
@@ -632,7 +670,10 @@ func _mend() -> void:
 
 func _brake_bike(dt: float) -> void:
 	var v: Vector3 = _bike.linear_velocity
-	var cut: Vector3 = _missing_brake(v, _bike_goal - bike_travel, 6.0 if bike_h < 0.6 else 0.0, bike_s, bike_x, dt)
+	var vr: Vector3 = _rider_velocity()
+	var rider_left: float = minf(maxf(_rider_goal - rider_travel, 0.0), (vr.x * vr.x + vr.z * vr.z) / 13.0)
+	var left: float = minf(_bike_goal - bike_travel, (rider_s - bike_s) * _way + rider_left + LEAD_MAX - 1.0)
+	var cut: Vector3 = _missing_brake(v, left, 6.0 if bike_h < 0.6 else 0.0, bike_s, bike_x, dt)
 	var late: float = exp(-5.0 * dt) if time > EASE_AFTER else 1.0
 	v = (v + cut) * Vector3(late, 1.0, late)
 	# Curl gently toward the nearer shoulder, so that it does not come to rest in a lane.
@@ -703,6 +744,14 @@ func _guard_energy() -> void:
 	_energy = total
 
 
+func _over_a_vehicle() -> bool:
+	for c: Dictionary in world.vehicle_boxes(bike_s, 14.0):
+		for at: Vector2 in [Vector2(bike_s, bike_x), Vector2(rider_s, rider_x)]:
+			if absf(at.x - float(c["s"])) < float(c["half_len"]) + 0.9 and absf(at.y - float(c["x"])) < float(c["half_wid"]) + 0.4:
+				return true
+	return false
+
+
 func _beside(c: Dictionary) -> bool:
 	for at: Vector2 in [Vector2(bike_s, bike_x), Vector2(rider_s, rider_x)]:
 		if absf(at.x - float(c["s"])) < float(c["half_len"]) + 1.6 and absf(at.y - float(c["x"])) < float(c["half_wid"]) + 1.6:
@@ -726,8 +775,10 @@ func _lift(b: RigidBody3D, local: Vector3, near_s: float) -> void:
 		return
 	rescues += 1
 	var f: Transform3D = world.track.sample(p.z)
-	var x: float = clampf(p.x, -e + 0.8, e - 0.8)
-	var move: Vector3 = world.surface_point(p.z, x) + f.basis.y * 0.30 - b.global_transform * local
+	var x: float = clampf(p.x, -e, e)
+	var move: Vector3 = world.surface_point(p.z, x) + f.basis.y * maxf(p.y, 0.05) - b.global_transform * local
+	if move.length() < 0.8:
+		move = move.limit_length(0.05)      # over a few ticks, so that nothing is seen to jump
 	# The rider moves as one, or the joints would be torn.
 	var group: Array[RigidBody3D] = [_bike]
 	if b != _bike:
@@ -813,16 +864,17 @@ func _finish() -> void:
 	if absf(lying) > 0.15:
 		side = signf(lying)
 	var fwd: Vector3 = -_bike.global_basis.z
-	var safe: Vector2 = safe_place(bike_s, bike_x)
-	var run: float = Vector2(rider_s - safe.x, rider_x - safe.y).length()
+	var run: float = Vector2(rider_s - bike_s, rider_x - bike_x).length()
 	result = {
-		"s": safe.x, "x": safe.y,                  # roadside spot to run to and remount at
 		"bike_s": bike_s, "bike_x": bike_x, "rider_s": rider_s, "rider_x": rider_x,
 		"side": side, "spin": atan2(-fwd.dot(f.basis.x), fwd.dot(-f.basis.z)), "tilt": up.angle_to(f.basis.y),
 		"time": time, "rider_travel": rider_travel, "bike_travel": bike_travel,
 		"slide": Vector2(rider_s - start_s, rider_x - start_x).length(),
 		"lost": time + 0.7 + run / RUN_SPEED + 0.8, "forced": time >= TIME_LIMIT,
+		"s": bike_s, "x": bike_x,                  # it is picked up where it lies
+		"way": _way, "gap": run, "ahead": (bike_s - rider_s) * _way,
 	}
+	result.merge(handover())       # before _sleep(), which would zero the velocities
 	# The bike's place is now where its tyres meet its centre line, which is where BikeBase puts it.
 	var foot: Vector3 = _road_place(_bike.global_position, bike_s)
 	bike_s = foot.z
@@ -830,9 +882,34 @@ func _finish() -> void:
 	rider_h = 0.0                  # gets up on the road, see rise_pose()
 	result["bike_s"] = bike_s
 	result["bike_x"] = bike_x
+	result["s"] = bike_s
+	result["x"] = bike_x
 	phase = Phase.SETTLED
 	_sleep()
 	settled.emit(result)
+
+
+## Exactly how rider and bike are at this moment, for getting up without a jump. Also part of `result`,
+## where it is the last moving tick; the bodies do not move after that.
+## pose: world transforms by joint name. lie: "front", "back" or "side" (lie_side -1 on the left side,
+## 1 on the right). rider_yaw: direction from hips to head about the road's up axis, 0 up the road, positive left.
+func handover() -> Dictionary:
+	var pose: Dictionary = rider_pose()
+	var chest: Transform3D = pose["chest"]
+	var f: Transform3D = world.track.sample(rider_s)
+	var face: float = -chest.basis.z.dot(f.basis.y)
+	var right: float = chest.basis.x.dot(f.basis.y)
+	var lie: String = "side"
+	if absf(face) >= absf(right):
+		lie = "back" if face > 0.0 else "front"
+	var to_head: Vector3 = (pose["head"] as Transform3D).origin - (pose["pelvis"] as Transform3D).origin
+	return {
+		"pose": pose, "lie": lie, "lie_side": -1.0 if right > 0.0 else 1.0,
+		"rider_yaw": atan2(-to_head.dot(f.basis.x), -to_head.dot(f.basis.z)),
+		"rider_point": _centre_of_rider(), "rider_velocity": _rider_velocity(),
+		"rider_spin": (_parts["chest"] as RigidBody3D).angular_velocity,
+		"bike_transform": _bike.global_transform, "bike_velocity": _bike.linear_velocity, "bike_spin": _bike.angular_velocity,
+	}
 
 
 ## Nearest spot on the hard shoulder that is clear of traffic lanes, solid props and vehicles.
