@@ -219,8 +219,10 @@ func heading() -> float:
 
 ## Road frame that also works before the start and past the end of the track.
 func road_frame(at_s: float) -> Transform3D:
-	var limit := float(track.get("length")) if track.get("length") != null else INF
-	var inside := clampf(at_s, 0.0, limit)
+	var first := float(track.call("min_s")) if track.has_method("min_s") else 0.0
+	var last := float(track.call("max_s")) if track.has_method("max_s") \
+			else (float(track.get("length")) if track.get("length") != null else INF)
+	var inside := clampf(at_s, first, last)
 	var t: Transform3D = track.sample(inside)
 	if at_s != inside:
 		t.origin -= t.basis.z * (at_s - inside)

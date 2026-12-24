@@ -52,6 +52,7 @@ var bike: BikeBase
 var using_glb_bike := false
 var using_glb_rider := false
 var rider_root: Node3D
+var _drawn_state := -1
 var flag_mount: Node3D           ## at the tail beside the seat; also findable as "FlagMount"
 
 var _lean: Node3D                 # rolls about the tyre contact line
@@ -673,6 +674,10 @@ func _root_target() -> Transform3D:
 
 
 func _animate_rider(dt: float) -> void:
+	var body_now := bike.body_state()
+	if body_now != _drawn_state and bike.state == BikeBase.State.BUSTED and body_now == BikeBase.State.ON_FOOT:
+		_on_state(body_now)
+	_drawn_state = body_now
 	var root := _root_target()
 	_off.ground = root
 	_mix = move_toward(_mix, 0.0, dt / _mix_len)
