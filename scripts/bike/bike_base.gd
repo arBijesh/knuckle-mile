@@ -311,6 +311,17 @@ func crash(impulse: Vector3, cause: String) -> void:
 		wrecked.emit()
 
 
+## 0..1, how hard the last crash was, for the damage that shows.
+func crash_severity() -> float:
+	return clampf(_launch / 42.0, 0.08, 1.0)
+
+
+## The bike looks as good as new; its health is the caller's business.
+func reset_damage() -> void:
+	if visual != null and visual.has_method("reset_damage"):
+		visual.reset_damage()
+
+
 func bust() -> void:
 	attack_anim = ""
 	_ended_off = is_dismounted()

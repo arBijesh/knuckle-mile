@@ -121,6 +121,10 @@ func _ready() -> void:
 		_jumps()
 		get_tree().quit()
 		return
+	if args.has("--damage"):
+		_damage()
+		get_tree().quit()
+		return
 	if args.has("--faults"):
 		_faults()
 		get_tree().quit()
@@ -607,6 +611,84 @@ func _fault_lights() -> void:
 		_verdict(lit == want, "headlight at %s: %d lit, %d expected" % [id, lit, want])
 		b.free()
 		road.free()
+
+
+## ---- damage -------------------------------------------------------------------------------
+
+## Crashes each body style softly and hard, then checks pieces, grips, wheels, flag mount and repair.
+func _damage() -> void:
+	var road := RoadTrack.new()
+	road.create_atmosphere = false
+	add_child(road)
+	road.build(Venues.get_venue("saltpan"), 3000.0, 7)
+	seed(5)
+	for id: String in ["ditchdog", "plainsman", "mudlark", "hairpin", "fallback"]:
+		if id == "fallback":
+			BikeVisual._scenes[BikeVisual.BIKE_DIR] = []
+		var t0 := Time.get_ticks_msec()
+		var b := BikeBase.new()
+		b.auto_remount = true
+		add_child(b)
+		b.setup(road, Bikes.by_id("ditchdog" if id == "fallback" else id), "Hollis Crane", 400.0, 2.0)
+		b.visual.set_process(false)
+		var d: BikeDamage = b.visual.damage
+		var built := Time.get_ticks_msec() - t0
+		var found := {}
+		for e: Array in d._shells:
+			if BikeDamage._cuts.has(e[1]):
+				for p: String in BikeDamage._cuts[e[1]]["parts"]:
+					found[p] = int(found.get(p, 0)) + 1
+		print("%s: built in %d ms, %d pieces; levels per piece %s" % [id, built, found.size(), found])
+		_verdict(found.size() == d._pieces.size(), "%s: every listed piece found (%d of %d)" % [id, found.size(), d._pieces.size()])
+		b.visual.animate(DT)
+		var tyre0 := _tyre_low(b)
+		for v: float in [9.0, 24.0, 45.0]:
+			b.bike_health = 90.0
+			b.speed = v
+			b.crash(Vector3(2.0, 1.0, 0.0), "traffic" if v > 40.0 else "bike")
+			var worst_step := 0.0
+			for i in int(16.0 / DT):
+				b.step(DT)
+				var u := Time.get_ticks_usec()
+				b.visual.animate(DT)
+				worst_step = maxf(worst_step, (Time.get_ticks_usec() - u) / 1000.0)
+				if is_instance_valid(LooseParts._self):
+					LooseParts._self._physics_process(DT)
+				if b.state == BikeBase.State.RIDING:
+					break
+			b.speed = 20.0
+			for i in 200:
+				b.step(DT)
+				b.visual.animate(DT)
+			var off := 0.0
+			var grips: Array[Vector3] = b.visual._grips()
+			for i in 2:
+				off = maxf(off, b.visual._last_root.affine_inverse().basis.get_scale().x * (b.visual._last_root * b.visual._pose.hand[i]).distance_to(grips[i]))
+			print("  %2.0f m/s: wear %s, bars %.1f deg, lamp broken %s, off: %s, hand to grip %.3f m, tyre height %.4f m (new %.4f), slowest frame %.1f ms" % [v, d.wear.snappedf(0.01),
+				rad_to_deg(d.twist.get_euler().y), d.lamp_broken, d.gone.keys(), off, _tyre_low(b), tyre0, worst_step])
+			_verdict(absf(_tyre_low(b) - tyre0) < 0.02 and b.state == BikeBase.State.RIDING, "%s at %.0f m/s: rides on, tyre on the road" % [id, v])
+		var low := 0.0
+		var pieces := 0
+		if is_instance_valid(LooseParts._self):
+			for p in LooseParts._self._pieces:
+				if p.age < LooseParts.KEEP:
+					pieces += 1
+					low = maxf(low, absf(p.h - LooseParts._self._ground(p)))
+		_verdict(low < 0.02, "%s: %d pieces on the road, furthest from the surface %.3f m" % [id, pieces, low])
+		_verdict(b.visual.find_child("FlagMount", true, false) != null, "%s: flag mount still there" % id)
+		b.bike_health = 100.0
+		b.visual.animate(DT)
+		var same := d.wear == Vector4.ZERO and d.gone.is_empty() and d.twist == Basis.IDENTITY and not d.lamp_broken
+		for e: Array in d._shells:
+			same = same and (e[0] as MeshInstance3D).mesh == e[1] and (e[0] as MeshInstance3D).material_overlay == null
+		_verdict(same, "%s: like new after the repair" % id)
+		b.free()
+
+
+func _tyre_low(b: BikeBase) -> float:
+	var hub: Vector3 = (b.visual._node["WheelF"] as Node3D).global_position
+	var f: Transform3D = b.track.sample(b.track.nearest_s(hub))
+	return (hub - f.origin).dot(f.basis.y)
 
 
 ## ---- continuity ---------------------------------------------------------------------------

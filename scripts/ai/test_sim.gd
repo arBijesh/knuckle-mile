@@ -73,12 +73,224 @@ func _ready() -> void:
 		_blows(args["blows"])
 		get_tree().quit()
 		return
+	if args.has("damage"):      # damage=1: dents on every traffic model
+		_damage()
+		get_tree().quit()
+		return
 	var rows: Array[Dictionary] = []
 	for i: int in int(args["seeds"]):
 		for v: Dictionary in _venues():
 			rows.append(_race(v, 1000 + i * 37))
 	_summary(rows)
 	get_tree().quit()
+
+
+## Hits every traffic model at the front, rear and flanks and checks where the metal moved.
+func _damage() -> void:
+	const Damage := preload("res://scripts/ai/vehicle_damage.gd")
+	var bad: Array[int] = [0]
+	var fail := func(what: String) -> void:
+		bad[0] += 1
+		print("DAMAGE FAIL ", what)
+	# Cutting a flat square finer must not open gaps: only its rim may have edges used once.
+	var g := Damage.Panel3.new()
+	g.v = [Vector3(-2, 0, 0), Vector3(2, 0, 0), Vector3(2, 3, 0), Vector3(-2, 3, 0)]
+	g.n = [Vector3.FORWARD, Vector3.FORWARD, Vector3.FORWARD, Vector3.FORWARD]
+	var boxes: Array[AABB] = [AABB(Vector3(-0.4, 0.3, -0.3), Vector3(0.8, 0.8, 0.6))]
+	var fine: PackedInt32Array = []
+	g.split(0, 1, 2, boxes, 0.1, 0, fine)
+	g.split(0, 2, 3, boxes, 0.1, 0, fine)
+	var uses: Dictionary = {}
+	for i: int in fine.size():
+		var p: Vector3 = g.v[fine[i]]
+		var q: Vector3 = g.v[fine[i + 1 if i % 3 < 2 else i - 2]]
+		var key: Array = [p, q] if p < q else [q, p]
+		uses[key] = int(uses.get(key, 0)) + 1
+	var rim: float = 0.0
+	for key: Array in uses:
+		if uses[key] == 1:
+			rim += (key[0] as Vector3).distance_to(key[1])
+	print("DAMAGE square: %d triangles, rim %.3f m of 14" % [fine.size() / 3, rim])
+	if absf(rim - 14.0) > 0.001:
+		fail.call("gaps in the square")
+	var road := StubTrack.new()
+	road.make(5000.0, 3)
+	add_child(road)
+	Fx.attach(self)
+	var none: Array[BikeBase] = []
+	var traffic := Traffic.new()
+	add_child(traffic)
+	traffic.setup(road, none, 1, 5, 0.0)
+	var slowest: int = 0
+	for kind: String in Traffic.KINDS:
+		var size: Vector3 = Traffic.KINDS[kind]["size"]
+		var line: String = ""
+		for hit: Array in [["front", 0.4, -1.0, true, 40.0], ["front", -0.2, -1.0, true, 12.0], ["rear", 0.0, 1.0, true, 25.0],
+				["left", -1.0, 0.1, false, 9.0], ["right", 1.0, -0.6, false, 0.0]]:
+			for dir: int in ([1, -1] if hit[4] == 40.0 else [1]):
+				var v := Traffic.Vehicle.new()
+				v.kind = kind
+				v.mass_kg = Traffic.KINDS[kind]["mass"]
+				v.dir = dir
+				v.s = 500.0
+				v.x = 1.0
+				v.node = traffic._take(v)
+				var hulls: Dictionary = v.node.get_meta("hulls")
+				var flags: int = v.node.get_child_count()
+				# Local (right, back) turned into road positions by hand, as a check on mark().
+				var lx: float = hit[1] * (size.y * 0.5 if not hit[3] else 1.0)
+				var lz: float = hit[2] * (size.x * 0.5 if hit[3] else 1.5)
+				traffic.mark(v, v.s - lz * dir, v.x + lx * dir, hit[4], hit[3])
+				var t0: int = Time.get_ticks_msec()
+				while not traffic._repairs.is_empty() or not traffic._job.is_empty():
+					traffic._update_damage(0.0)
+					OS.delay_msec(1)
+				slowest = maxi(slowest, Time.get_ticks_msec() - t0)
+				var d: Variant = v.damage.dents[0]
+				if not d.found and kind == "semi_tanker" and not hit[3]:
+					line += " | %s: open space beside the frame, no mark" % hit[0]
+					traffic._give(v)
+					continue
+				if not d.found or v.damage.meshes.is_empty():
+					fail.call("%s %s: nothing to dent" % [kind, hit[0]])
+					traffic._give(v)
+					continue
+				var want := Vector3(lx, d.at.y, lz)
+				if (Vector2(d.at.x - lx, d.at.z - lz) * (Vector2(1.0, 0.4) if hit[3] else Vector2(0.4, 1.0))).length() > 0.5:
+					fail.call("%s %s: dent at %s, bike at %s" % [kind, hit[0], d.at, want])
+				var deep: PackedStringArray = []
+				var scuffs: int = 0
+				for lod: int in 3:
+					var most: float = 0.0
+					var where := Vector3.ZERO
+					for hull: String in ["Body", "Trailer"]:
+						var key: String = "%d/%s" % [lod, hull]
+						if not hulls.has(key):
+							continue
+						var now: Mesh = (hulls[key][0] as MeshInstance3D).mesh
+						var base: Mesh = hulls[key][1]
+						if now == base:
+							continue
+						scuffs += (hulls[key][0] as MeshInstance3D).get_child_count()
+						for q: int in base.get_surface_count():
+							if now.surface_get_material(q) != base.surface_get_material(q):
+								fail.call("%s: material %d changed" % [kind, q])
+							var a: PackedVector3Array = base.surface_get_arrays(q)[Mesh.ARRAY_VERTEX]
+							var b: PackedVector3Array = now.surface_get_arrays(q)[Mesh.ARRAY_VERTEX]
+							for i: int in a.size():
+								var m: float = a[i].distance_to(b[i])
+								if m > most:
+									most = m
+									where = a[i]
+								if m > 0.002 and not (d.box() as AABB).grow(0.01).has_point(a[i]):
+									fail.call("%s: moved outside the dent" % kind)
+									break
+							for i: int in range(a.size(), b.size()):   # points added on large flat panels
+								var o: Vector3 = b[i] - d.at
+								if absf(o.dot(d.along)) < d.ru and absf(o.y) < d.rv and o.dot(d.dir) < d.depth * 1.35:
+									most = maxf(most, o.dot(d.dir))
+					deep.append("%.0f" % (most * 100.0))
+					if lod == 0 and args.has("obj") and dir == 1 and kind in args["obj"].split(","):
+						_write_obj("build/dent/%s_%s%.0f.obj" % [kind, hit[0], hit[4]], hulls)
+					if most > d.depth * 1.4 + 0.002:
+						fail.call("%s %s: moved %.2f m, depth %.2f" % [kind, hit[0], most, d.depth])
+				if scuffs == 0:
+					fail.call("%s %s: no scratches" % [kind, hit[0]])
+				if hit[4] == 40.0 and float(deep[0]) < d.depth * 45.0:
+					fail.call("%s %s: hardly moved" % [kind, hit[0]])
+				if dir == 1:
+					line += " | %s %.0f: %.0f cm at y %.2f, lods %s%s" % [hit[0], hit[4], d.depth * 100.0, d.at.y, "/".join(deep), " lamp" if v.damage.lamp_broken else ""]
+				# Out of sight and back keeps the marks; another vehicle on the same node has none.
+				var node: Node3D = v.node
+				traffic._give(v)
+				for key: String in hulls:
+					if (hulls[key][0] as MeshInstance3D).mesh != hulls[key][1]:
+						fail.call("%s: pooled node still dented" % kind)
+				if node.has_meta("scuffs") or node.get_child_count() != flags:
+					fail.call("%s: pooled node still scratched, or lost a part" % kind)
+				v.node = traffic._take(v)
+				traffic._show_damage(v.node, v.damage)
+				if not v.node.has_meta("scuffs"):
+					fail.call("%s: marks lost when it came back" % kind)
+				traffic._give(v)
+		print("DAMAGE %s%s" % [kind, line])
+	# The whole way: a rider runs into the back of a car.
+	var world := Node3D.new()
+	add_child(world)
+	var b := BikeBase.new()
+	b.make_visual = false
+	world.add_child(b)
+	b.setup(road, Bikes.by_id("ditchdog"), "a", 400.0, 1.3)
+	b.speed = 35.0
+	var car := Traffic.Vehicle.new()
+	car.kind = "sedan"
+	car.mass_kg = 1550.0
+	car.dir = 1
+	car.half_len = 2.4
+	car.half_wid = 0.96
+	car.height = 1.5
+	car.s = 403.2
+	car.x = 1.0
+	car.speed = 10.0
+	car.node = traffic._take(car)
+	traffic.vehicles.append(car)
+	traffic._rebin()
+	var riders: Array[BikeBase] = [b]
+	var combat := Combat.new()
+	var crashes := CrashSystem.new()
+	world.add_child(combat)
+	world.add_child(crashes)
+	combat.setup(riders, road)
+	crashes.setup(road, riders, traffic, combat)
+	crashes.tick(DT)
+	while not traffic._repairs.is_empty() or not traffic._job.is_empty():
+		traffic._update_damage(DT)
+		OS.delay_msec(1)
+	var ok: bool = b.state == BikeBase.State.CRASHED and car.damage != null and car.node.has_meta("scuffs") and traffic._pieces != null
+	print("DAMAGE rider into a car at 25 m/s: crashed %s, dent %s" % [b.state == BikeBase.State.CRASHED,
+			"%.2f m at %s" % [car.damage.dents[0].depth, car.damage.dents[0].at] if car.damage != null else "none"])
+	if not ok:
+		fail.call("no damage after a real crash")
+	for i: int in 600:
+		traffic._pieces.step(DT)
+	for e: Dictionary in traffic._pieces._all:
+		var at: Vector3 = (e["node"] as Node3D).global_position
+		if e["moving"] or not at.is_finite():
+			fail.call("a loose piece never settled: %s" % at)
+	print("DAMAGE slowest %d ms on the worker, failures %d" % [slowest, bad[0]])
+
+
+## For looking at a dent without a window: body and scratches as one OBJ file, scratches in their own group.
+func _write_obj(path: String, hulls: Dictionary) -> void:
+	var f := FileAccess.open("res://" + path, FileAccess.WRITE)
+	var from: int = 1
+	for key: String in hulls:
+		if not key.begins_with("0/"):
+			continue
+		var m: MeshInstance3D = hulls[key][0]
+		var list: Array = [[m.mesh, "body"]]
+		if m.get_child_count() > 0:
+			list.append([(m.get_child(0) as MeshInstance3D).mesh, "scuff"])
+		for part: Array in list:
+			for q: int in (1 if part[1] == "scuff" else (part[0] as Mesh).get_surface_count()):
+				var a: Array = (part[0] as Mesh).surface_get_arrays(q)
+				var own: Material = (hulls[key][1] as Mesh).surface_get_material(q) if part[1] == "body" else null
+				f.store_line("usemtl %s" % (own.resource_name if own != null else "scuff"))
+				var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+				var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+				var uv: Variant = a[Mesh.ARRAY_TEX_UV]
+				for i: int in v.size():
+					f.store_line("v %f %f %f" % [v[i].x, v[i].y, v[i].z])
+					f.store_line("vn %f %f %f" % [n[i].x, n[i].y, n[i].z])
+					f.store_line("vt %f %f" % ([uv[i].x, 1.0 - uv[i].y] if uv != null else [0.0, 0.0]))
+				var idx: Variant = a[Mesh.ARRAY_INDEX]
+				var count: int = idx.size() if idx != null else v.size()
+				for i: int in range(0, count, 3):
+					var c: Array[int] = []
+					for k: int in [0, 2, 1]:           # Godot winds the other way round
+						c.append((idx[i + k] if idx != null else i + k) + from)
+					f.store_line("f %d/%d/%d %d/%d/%d %d/%d/%d" % [c[0], c[0], c[0], c[1], c[1], c[1], c[2], c[2], c[2]])
+				from += v.size()
 
 
 ## The player presses once at a rider who is passing or being passed, throttle held all the time.

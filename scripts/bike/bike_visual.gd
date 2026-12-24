@@ -51,6 +51,7 @@ static var _scenes: Dictionary = {}
 var bike: BikeBase
 var using_glb_bike := false
 var using_glb_rider := false
+var damage := BikeDamage.new()    ## what crashes did to the look of the bike
 var rider_root: Node3D
 var _drawn_state := -1
 var flag_mount: Node3D           ## at the tail beside the seat; also findable as "FlagMount"
@@ -173,7 +174,13 @@ func setup(p_bike: BikeBase) -> void:
 	_build_rider()
 	_off.measure(_arm, _leg, _shoulder, _hip, _neck)
 	_build_weapons()
+	damage.build(self)
 	set_headlight(_headlight or _is_night())
+
+
+## The bike looks new again. Also happens by itself when bike_health goes back to 100.
+func reset_damage() -> void:
+	damage.reset()
 
 
 func _is_night() -> bool:
@@ -214,10 +221,12 @@ func set_headlight(on: bool) -> void:
 		_spot.distance_fade_begin = 90.0
 		_spot.distance_fade_length = 30.0
 		_sprung.add_child(_spot)
-	_spot.visible = on
+	# Rivals ride on in the dark; the player keeps a weak beam, or a night race could not be finished.
+	_spot.visible = on and (not damage.lamp_broken or bike.is_player)
+	_spot.light_energy = 3.5 if damage.lamp_broken else 9.0
 	if _node.has("LightHead"):
 		for mi in _meshes(_node["LightHead"]):
-			mi.set_instance_shader_parameter("lamp_on", 1.0 if on else 0.18)
+			mi.set_instance_shader_parameter("lamp_on", (0.25 if on and bike.is_player else 0.0) if damage.lamp_broken else (1.0 if on else 0.18))
 
 
 func _child(parent: Node, n: String) -> Node3D:
@@ -591,6 +600,7 @@ func animate(dt: float) -> void:
 	_clock += dt
 	_step_dt = dt
 	_bend_done.clear()
+	damage.tick(dt)
 	_animate_bike(dt)
 	_animate_rider(dt)
 	_animate_weapon(dt)
@@ -632,7 +642,7 @@ func _animate_bike(dt: float) -> void:
 	_spin = fposmod(_spin + bike.speed * dt / 0.31, TAU)
 	if _node.has("Fork"):
 		var f: Node3D = _node["Fork"]
-		f.transform = (_rest["Fork"] as Transform3D) * Transform3D(Basis(Vector3.UP, _bars), Vector3.ZERO)
+		f.transform = (_rest["Fork"] as Transform3D) * Transform3D(Basis(Vector3.UP, _bars) * damage.twist, Vector3.ZERO)
 	_place_wheel("WheelF", front)
 	_place_wheel("WheelR", rear)
 
@@ -650,12 +660,16 @@ func _place_wheel(n: String, lift: float) -> void:
 	var parent := w.get_parent() as Node3D
 	var up := _sprung.global_basis.y
 	var local_up := parent.global_basis.inverse() * up
+	if n == "WheelF" and parent == _node.get("Fork"):
+		rest = Transform3D(damage.twist.inverse(), Vector3.ZERO) * rest     # only the bars are out of line, not the wheel
 	w.transform = Transform3D(rest.basis * Basis(Vector3.RIGHT, -_spin), rest.origin - local_up * lift)
 
 
 ## ---- rider ----------------------------------------------------------------------------------
 
 func _on_state(next: int) -> void:
+	if next == BikeBase.State.CRASHED:
+		damage.add(bike.crash_severity(), bike.crash_side, bike.crash_cause)
 	# Blend out of the last drawn pose, so nothing ever pops.
 	if _fresh or rider_root == null:
 		return

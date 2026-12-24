@@ -27,6 +27,7 @@ const KINDS := {
 	"semi_van": {"size": Vector3(21.70, 2.62, 4.20), "w": 0.6, "v": 17.0, "mass": 24000.0, "look": "truck"},
 }
 const MODEL_DIR := "res://assets/models/traffic"
+const VehicleDamage := preload("res://scripts/ai/vehicle_damage.gd")
 const FLAG_SCRIPT := "res://scripts/flags/vehicle_flag.gd"
 const BIN := 100.0
 const SHOW_AHEAD := 620.0
@@ -68,6 +69,7 @@ class Vehicle:
 	## Its half_len and half_wid are swapped so that they still mean along and across the road.
 	var across: int = 0
 	var going: bool = false
+	var damage: VehicleDamage   ## null until something hits it
 	var skip: BikeBase          ## the rider this car already let pass or crossed for
 	func vel() -> float:
 		return speed * dir
@@ -88,6 +90,9 @@ var _pool: Dictionary = {}      # "kind:paint" -> Array[Node3D]
 var _models: Dictionary = {}    # kind -> Array[PackedScene]
 var _rng := RandomNumberGenerator.new()
 var _show_wait: float = 0.0
+var _repairs: Array[Vehicle] = [] # waiting for their dents to be worked out
+var _job: Dictionary = {}       # the one being worked out now
+var _pieces: VehicleDamage.Pieces
 
 
 ## per_km is optional; by default 6 a km in tier 1, 9 in tier 2, 12 in tier 3.
@@ -132,6 +137,22 @@ func show_now() -> void:
 		var spare: Node3D = _new_node(kind, 0, 0.4)
 		spare.visible = false
 		_pool.get_or_add(kind, []).append(spare)
+	# Draws both scrape materials once behind the loading screen, so the first crash does not wait for them.
+	var warm := MeshInstance3D.new()
+	var dot := QuadMesh.new()
+	dot.size = Vector2(0.01, 0.01)
+	var pair := ArrayMesh.new()
+	var a: Array = dot.get_mesh_arrays()
+	var white: PackedColorArray = [Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE]
+	a[Mesh.ARRAY_COLOR] = white
+	a[Mesh.ARRAY_TANGENT] = null
+	for q: int in 2:
+		pair.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		pair.surface_set_material(q, VehicleDamage.scuff_materials()[q])
+	warm.mesh = pair
+	warm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(warm)
+	warm.global_transform = track.sample(focus.s + 8.0).translated_local(Vector3(0.0, 0.02, 0.0))
 
 
 func add_bike(b: BikeBase) -> void:
@@ -148,6 +169,7 @@ func tick(dt: float) -> void:
 	_rebin()
 	if visuals_enabled:
 		_update_visuals(dt)
+		_update_damage(dt)
 
 
 ## Vehicles with any part between two road positions.
@@ -161,18 +183,39 @@ func between(from_s: float, to_s: float) -> Array[Vehicle]:
 	return out
 
 
-## A rider ran into this vehicle. It brakes, stands for a moment, then drives on unharmed.
-func struck(v: Vehicle, strength: float) -> void:
+## A rider ran into this vehicle. It brakes, stands for a moment, then drives on, dented where it was hit.
+## at_s and at_x: where the bike was; closing in m/s.
+func struck(v: Vehicle, strength: float, at_s: float = INF, at_x: float = 0.0, closing: float = 0.0) -> void:
 	v.hold = maxf(v.hold, 1.2 + strength * 1.5)
 	_sound_horn(v)
+	if is_finite(at_s):
+		mark(v, at_s, at_x, closing, true)
+
+
+## Dents or scrapes a vehicle. Looks only: it changes nothing about how it drives. Along the flank (end_on
+## false) hard is how fast the bike moved into it.
+func mark(v: Vehicle, at_s: float, at_x: float, hard: float, end_on: bool) -> void:
+	if not visuals_enabled or not _models.has(v.kind) or v.node == null:
+		return
+	var turn: float = -PI * 0.5 * v.across if v.across != 0 else (PI if v.dir < 0 else 0.0)
+	var local: Vector3 = Basis(Vector3.UP, -turn) * Vector3(at_x - v.x, 0.0, v.s - at_s)
+	if v.across != 0:                  # its flank faces the riders
+		end_on = not end_on
+	if v.damage == null:
+		v.damage = VehicleDamage.new()
+	if v.damage.add(KINDS[v.kind]["size"], v.mass_kg, local, end_on, hard) != null and not _repairs.has(v):
+		_repairs.append(v)
 
 
 ## Free roam: a fresh spread of vehicles along the road, clear of a rider who starts again at at_s.
 func spread_around(at_s: float) -> void:
 	var ways: Array[Array] = [[], []]
+	if _pieces != null:
+		_pieces.clear()
 	for v: Vehicle in vehicles:
 		if v.node != null:
 			_give(v)
+		v.damage = null
 		if v.across == 0:
 			ways[0 if v.dir > 0 else 1].append(v)
 	for list: Array in ways:
@@ -418,6 +461,10 @@ func _recycle(v: Vehicle, to_s: float) -> void:
 	v.s = to_s
 	v.speed = v.cruise
 	v.x = _lane_x(v)
+	if v.damage != null:        # comes back as another vehicle
+		v.damage = null
+		if v.node != null:
+			_show_damage(v.node, null)
 
 
 func _sound_horn(v: Vehicle) -> void:
@@ -449,6 +496,8 @@ func _update_visuals(dt: float, budget: int = 1) -> void:
 				var spare: bool = not (_pool.get(v.kind, []) as Array).is_empty()
 				if spare or budget > 0 or absf(d) < 250.0:
 					v.node = _take(v)
+					if v.damage != null:
+						_show_damage(v.node, v.damage)
 					if not spare:
 						budget -= 1
 			elif not show and v.node != null:
@@ -506,8 +555,128 @@ static func _attach_flag(n: Node3D, kind: String) -> void:
 
 func _give(v: Vehicle) -> void:
 	v.node.visible = false
+	_show_damage(v.node, null)
 	_pool.get_or_add(v.kind, []).append(v.node)
 	v.node = null
+
+
+# --- Damage ------------------------------------------------------------------------------------
+
+## One vehicle at a time is worked out on another thread, then shown.
+func _update_damage(dt: float) -> void:
+	if _pieces != null:
+		_pieces.step(dt)
+	if not _job.is_empty() and WorkerThreadPool.is_task_completed(_job["task"]):
+		_finish_job()
+	if _job.is_empty() and not _repairs.is_empty():
+		var v: Vehicle = _repairs.pop_front()
+		if v.damage != null:
+			_start_job(v)
+
+
+func _start_job(v: Vehicle) -> void:
+	var names: Dictionary = {}
+	if v.node != null:
+		var hulls: Dictionary = v.node.get_meta("hulls", {})
+		for key: String in hulls:
+			var list: Array[String] = []
+			var base: Mesh = hulls[key][1]
+			for q: int in base.get_surface_count():
+				var m: Material = base.surface_get_material(q)
+				list.append(m.resource_name if m != null else "")
+			names[key] = list
+	if names.is_empty():
+		return
+	var out: Dictionary = {"names": names}
+	var hits: Array[VehicleDamage.Dent] = v.damage.dents.duplicate()
+	_job = {"v": v, "damage": v.damage, "version": v.damage.version, "out": out,
+			"task": WorkerThreadPool.add_task(VehicleDamage.work.bind(v.kind, hits, out), false, "vehicle dents")}
+
+
+func _finish_job() -> void:
+	WorkerThreadPool.wait_for_task_completion(_job["task"])
+	var v: Vehicle = _job["v"]
+	var damage: VehicleDamage = _job["damage"]
+	var out: Dictionary = _job["out"]
+	var newest: bool = damage.version == _job["version"]
+	_job = {}
+	if v.damage != damage or not newest:   # gone, or hit again meanwhile and already waiting
+		return
+	damage.meshes = out["meshes"]
+	if v.node != null:
+		_show_damage(v.node, damage)
+		if not damage.dents.is_empty() and damage.dents[-1].found and damage.dents[-1].depth > 0.03:
+			_scatter(v, damage.dents[-1], bool(out["lamp"]) and not damage.lamp_broken)
+	damage.lamp_broken = damage.lamp_broken or bool(out["lamp"])
+
+
+func _scatter(v: Vehicle, d: VehicleDamage.Dent, lamp: bool) -> void:
+	if _pieces == null:
+		_pieces = VehicleDamage.Pieces.new()
+		_pieces.track = track
+		add_child(_pieces)
+	var at: Vector3 = v.node.global_transform * (d.at - d.dir * 0.08)
+	var out_dir: Vector3 = -(v.node.global_basis * d.dir)
+	var vel: Vector3 = -track.sample(v.s).basis.z * v.vel() + out_dir * 2.5
+	var mats: Array[Material] = [VehicleLook._plain("trim", Color(0.035, 0.035, 0.038), 0.0, 0.62)]
+	if not (v.node.get_meta("painted", []) as Array).is_empty():
+		mats.append(VehicleLook._paint(PAINTS[v.paint], v.dirt))
+	_pieces.throw(at, vel, mats, clampi(roundi(d.depth * 28.0), 1, 4))
+	if lamp:
+		Fx.spawn(&"glass", at, out_dir, 0.8, vel)
+
+
+## Puts the dented meshes on a vehicle, or with null the shared ones back.
+func _show_damage(n: Node3D, damage: VehicleDamage) -> void:
+	if not n.has_meta("hulls") or (damage == null and not n.has_meta("scuffs")):
+		return
+	for old: MeshInstance3D in n.get_meta("scuffs", []):
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	n.remove_meta("scuffs")
+	var hulls: Dictionary = n.get_meta("hulls")
+	var scuffs: Array[MeshInstance3D] = []
+	for key: String in hulls:
+		var m: MeshInstance3D = hulls[key][0]
+		var base: Mesh = hulls[key][1]
+		var made: Array = damage.meshes.get(key, []) if damage != null else []
+		if made.is_empty() or (made[0] as Mesh).get_surface_count() != base.get_surface_count():
+			_swap_mesh(m, base)
+			continue
+		for q: int in base.get_surface_count():
+			(made[0] as ArrayMesh).surface_set_material(q, base.surface_get_material(q))
+		_swap_mesh(m, made[0])
+		if made[1] != null:
+			var s := MeshInstance3D.new()
+			s.mesh = made[1]
+			var mats: Array[Material] = VehicleDamage.scuff_materials()
+			for q: int in 2:
+				s.set_surface_override_material(q, mats[q])
+			s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			s.visibility_range_begin = m.visibility_range_begin
+			s.visibility_range_end = m.visibility_range_end
+			m.add_child(s)
+			scuffs.append(s)
+	if damage != null:
+		n.set_meta("scuffs", scuffs)
+
+
+## Paint and lamp colours are set per vehicle and must survive the change of mesh.
+func _swap_mesh(m: MeshInstance3D, to: Mesh) -> void:
+	if m.mesh == to:
+		return
+	var own: Array[Material] = []
+	for q: int in m.get_surface_override_material_count():
+		own.append(m.get_surface_override_material(q))
+	m.mesh = to
+	for q: int in mini(own.size(), m.get_surface_override_material_count()):
+		m.set_surface_override_material(q, own[q])
+
+
+func _exit_tree() -> void:
+	if not _job.is_empty():
+		WorkerThreadPool.wait_for_task_completion(_job["task"])
+		_job = {}
 
 
 ## kind.glb, kind_lod1.glb and kind_lod2.glb. The far versions are optional.
@@ -533,6 +702,7 @@ func _wrap_model(kind: String, colour: int, dirt: float) -> Node3D:
 	var painted: Array = []
 	var root := Node3D.new()
 	var wheels: Array[Node3D] = []
+	var hulls: Dictionary = {}   # "lod/node" -> [mesh instance, shared mesh]
 	var near: Array[float] = [0.0, 22.0, 75.0]
 	var paint: Material = VehicleLook._paint(PAINTS[colour], dirt)
 	for i: int in list.size():
@@ -541,6 +711,8 @@ func _wrap_model(kind: String, colour: int, dirt: float) -> Node3D:
 			continue
 		root.add_child(part)
 		for m: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
+			if String(m.name) in VehicleDamage.HULLS:
+				hulls["%d/%s" % [i, m.name]] = [m, m.mesh]
 			m.visibility_range_begin = near[i]
 			m.visibility_range_end = near[i + 1] if i + 1 < list.size() else 0.0
 			if i == 0:
@@ -557,6 +729,7 @@ func _wrap_model(kind: String, colour: int, dirt: float) -> Node3D:
 		root.free()
 		return null
 	root.set_meta("painted", painted)
+	root.set_meta("hulls", hulls)
 	root.set_meta("wheels", wheels)
 	root.set_meta("radius", maxf(0.28, wheels[0].position.y) if not wheels.is_empty() else 0.34)
 	_find_lenses(root)

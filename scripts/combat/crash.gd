@@ -120,7 +120,7 @@ func _against_traffic(b: BikeBase, dt: float) -> void:
 		var outcome: String = resolve({"with": "vehicle", "end_on": end_on, "closing": closing, "overlap": pen_x,
 				"into": into, "mass_a": bike_mass(b), "mass_b": v.mass_kg})
 		if end_on and outcome == "crash":
-			traffic.struck(v, clampf(closing / 40.0, 0.0, 1.0))
+			traffic.struck(v, clampf(closing / 40.0, 0.0, 1.0), b.s, b.x, closing)
 			impact.emit("debris", pos, track.sample(b.s).basis.z, clampf(closing / 45.0, 0.2, 1.0))
 			start_crash(b, Vector3(side * 2.5, 2.0 + closing * 0.06, closing * 0.4), "traffic")
 			# The bike stops against the vehicle and is thrown aside, not through it.
@@ -129,6 +129,8 @@ func _against_traffic(b: BikeBase, dt: float) -> void:
 			b.lateral_v = side * 5.0
 			return
 		if end_on and closing > 0.0 and pen_x > 0.22:
+			if closing > 3.0:
+				traffic.mark(v, b.s, b.x, closing, true)
 			b.speed = maxf(0.0, v.vel())
 			b.s = v.s - signf(ds) * (v.half_len + BIKE_HALF_LEN)
 			_puff(b, "bump", pos, normal, 0.3)
@@ -136,6 +138,8 @@ func _against_traffic(b: BikeBase, dt: float) -> void:
 			b.x += side * 1.2 * dt
 			continue
 		# Along the flank: scrape, get pushed off, and go down if driven hard into it.
+		if into > 1.5 or absf(closing) > 6.0:
+			traffic.mark(v, b.s, b.x, maxf(into * 1.6, 0.0), false)
 		b.x = v.x + side * (v.half_wid + BIKE_HALF_WID)
 		if outcome == "crash":
 			start_crash(b, Vector3(side * 3.0, 1.5, 0.0), "traffic")
