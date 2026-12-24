@@ -2,9 +2,9 @@
 
 An original motorcycle combat racing game for Mac, made with [Godot 4](https://godotengine.org). You line up against seven rivals on open roads, dodge traffic, stay ahead of the police and settle arguments with fists, boots and whatever you can grab.
 
-![Racing along Gull Coast at sunset](docs/media/gullcoast.png)
+![The pack at Gull Coast at sunset](docs/media/gullcoast.png)
 
-> **Work in progress.** Riding, combat, traffic, police, crashes, the garage and saved progress all work. Physics, sound, bikes and scenery are still being improved.
+> **Work in progress.** Riding, combat, traffic, police, crashes, the garage and saved progress all work. Sound, crash physics and performance are still being improved.
 
 ## Features
 
@@ -13,9 +13,13 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 - Punches, kicks and weapons you can snatch from other riders
 - Two-way traffic, and motorcycle police who can arrest you
 - Prize money, repairs and eight invented bikes in the garage
-- Easy, Normal and Hard; keyboard and gamepad
+- Easy, Normal and Hard; adjustable steering help; keyboard and gamepad
 
 ![A red-rock canyon road at Cutter](docs/media/cutter.png)
+
+![The night streets of Ironside](docs/media/ironside.jpg)
+
+![The bikes and a rider](docs/media/bikes.jpg)
 
 ## Controls
 
@@ -27,7 +31,7 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 | Look back | C | LB |
 | Pause | Esc | Start |
 
-F3 shows the frame rate. After a crash, hold the throttle to run back to your bike.
+F3 shows the frame rate. After a crash, hold the throttle to run back to your bike. If the steering feels too hard, set **Options > Steering help** to High.
 
 ## Run it
 
