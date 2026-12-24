@@ -18,10 +18,6 @@ tools/add_timing.py
 tools/queue_first.py
 *.new
 
-# Not shared until their sources are confirmed in licenses/models.csv
-assets/models/riders/
-assets/models/bikes/
-
 .DS_Store
 __pycache__/
 *.blend1
