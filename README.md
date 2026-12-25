@@ -4,7 +4,7 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 
 ![The pack at Gull Coast at sunset](docs/media/gullcoast.png)
 
-> **Work in progress.** Riding, combat, traffic, police, crashes, the garage and saved progress all work. Sound, crash physics and performance are still being improved.
+> **Version 0.6.2, still being improved.** The whole game can be played from start to finish. Each version is one step in this repository's history.
 
 ## Features
 
@@ -12,8 +12,12 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 - Seven rivals with their own styles, who remember what you did to them
 - Punches, kicks and weapons you can snatch from other riders
 - Two-way traffic, and motorcycle police who can arrest you
+- Free roam on all five roads: no countdown, no places, no finish line
+- Jumps that follow real gravity, and bikes with weight: they roll, dive under the brakes and go light over crests
+- Crashes that leave their mark: bent bars, scraped tanks, dented cars, hanging truck bumpers and broken lamps
+- After a fall the rider gets up where he landed, lifts the bike and rides on
 - Prize money, repairs and eight invented bikes in the garage
-- Easy, Normal and Hard; adjustable steering help; keyboard and gamepad
+- Easy, Normal and Hard; adjustable steering help; keyboard and gamepad, with vibration you can turn off
 
 ![A red-rock canyon road at Cutter](docs/media/cutter.png)
 
@@ -62,6 +66,8 @@ The first start takes a few minutes while the graphics are prepared. To build th
 ## Credits and licences
 
 The game's name, riders, bikes, places and roads are invented. It contains no material from any other game.
+
+The bikes and vehicles carry the flag of Tamilaga Vettri Kazhagam (TVK) as a fan decoration. The party has not made, approved or endorsed this game. The source of the flag picture is in [`licenses/flags.csv`](licenses/flags.csv).
 
 Sounds, models and textures come from many creators under CC0, CC BY 4.0, SIL OFL and public domain terms. Each one is listed with its author, source and changes in [`licenses`](licenses). **Those terms apply to the files whatever happens to the rest of the project**, and CC BY 4.0 files need their credit kept.
 
