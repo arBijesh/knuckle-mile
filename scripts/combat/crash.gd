@@ -18,6 +18,7 @@ const BIKE_CRASH := 17.0
 const HARD_LANDING := 25.0      ## fall speed in m/s that gives full landing effects
 ## A straight landing is always survivable. Sideways motion and wobble are what throw a rider.
 const CROOKED_LANDING := 15.0
+const VAULT := 2.3              ## metres; over anything lower a rider is thrown, against anything taller he stops
 const SHOVE_CREDIT := 3.0       ## seconds a shove counts toward a takedown
 
 var track: Node3D
@@ -58,6 +59,13 @@ func tick(dt: float) -> void:
 		_fx_wait[b] = maxf(0.0, float(_fx_wait.get(b, 0.0)) - dt)
 		if b.state == BikeBase.State.FINISHED and traffic != null:
 			_roll_past_traffic(b)
+		if b.state == BikeBase.State.CRASHED:
+			if absf(b.speed) > 4.0 and absf(b.lean) > 1.2:     # pegs and bars grind along the road, or plough the verge
+				var f: Transform3D = track.sample(b.s)
+				var paved: bool = absf(b.x) < track.half_width(b.s)
+				_puff(b, "scrape" if paved else "dust", f * Vector3(b.x + b.crash_side * 0.3, 0.05, 0.0), f.basis.y, clampf(absf(b.speed) / 35.0, 0.15, 0.8))
+			if traffic != null:
+				_slide_into_traffic(b)
 		if not up(b):
 			continue
 		if traffic != null:
@@ -122,11 +130,17 @@ func _against_traffic(b: BikeBase, dt: float) -> void:
 		if end_on and outcome == "crash":
 			traffic.struck(v, clampf(closing / 40.0, 0.0, 1.0), b.s, b.x, closing)
 			impact.emit("debris", pos, track.sample(b.s).basis.z, clampf(closing / 45.0, 0.2, 1.0))
-			start_crash(b, Vector3(side * 2.5, 2.0 + closing * 0.06, closing * 0.4), "traffic")
-			# The bike stops against the vehicle and is thrown aside, not through it.
+			# The bike is stopped by the vehicle and falls beside it. He flies on over a car with what is left of
+			# his speed; against a truck he stops as well.
+			var other: float = v.vel()
+			var tall: bool = v.height > VAULT
+			var keep: float = clampf(other, -6.0, 40.0) if tall else maxf(other, 0.0) + (b.speed - maxf(other, 0.0)) * 0.28
+			start_crash(b, Vector3(side * 3.0, 0.8 if tall else 2.6 + closing * 0.05, b.speed - keep), "traffic")
 			b.s = v.s - signf(ds) * (v.half_len + BIKE_HALF_LEN)
-			b.speed = clampf(v.vel(), 0.0, 6.0)
+			b.speed = clampf(other, -6.0, 40.0) * 0.9
 			b.lateral_v = side * 5.0
+			b.clear_x = v.x + side * (v.half_wid + 0.95)
+			b.clear_side = side
 			return
 		if end_on and closing > 0.0 and pen_x > 0.22:
 			if closing > 3.0:
@@ -150,6 +164,24 @@ func _against_traffic(b: BikeBase, dt: float) -> void:
 		_wear(b, 5.0 * dt)
 		if not up(b):
 			return
+
+
+## Someone already down slides into a vehicle: it stops him, he goes on at its pace and ends beside it.
+func _slide_into_traffic(b: BikeBase) -> void:
+	for rider: bool in [true, false]:
+		var at_s: float = b.rider_s if rider else b.s
+		var at_x: float = b.rider_x if rider else b.x
+		var v_s: float = b.rider_speed if rider else b.speed
+		for v: Traffic.Vehicle in traffic.between(at_s - 0.6, at_s + 0.6):
+			var dx: float = at_x - v.x
+			var closing: float = (v_s - v.vel()) * signf(v.s - at_s)
+			if absf(dx) > v.half_wid + 0.25 or closing < 1.0 or b.thrown_past(rider, v.height > VAULT) or (b.rider_h if rider else b.h) > v.height * 0.6:
+				continue
+			var side: float = signf(dx) if dx != 0.0 else 1.0
+			b.block_slide(rider, clampf(v.vel(), -6.0, 40.0) * 0.9, v.x + side * (v.half_wid + (0.7 if rider else 0.95)))
+			if not rider and closing > 3.0:
+				traffic.struck(v, clampf(closing / 40.0, 0.0, 1.0), at_s, at_x, closing)
+				impact.emit("bump", track.sample(at_s) * Vector3(at_x, 0.4, 0.0), track.sample(at_s).basis.z, clampf(closing / 30.0, 0.2, 1.0))
 
 
 ## A finished bike is only coasting: it slows behind vehicles and slides along them, and never crashes.
@@ -209,8 +241,8 @@ func _against_scenery(b: BikeBase, dt: float) -> void:
 		var graze: bool = absf(dx) > r + BIKE_HALF_WID - 0.18
 		if resolve({"with": "solid", "end_on": true, "closing": b.speed, "overlap": r + BIKE_HALF_WID - absf(dx),
 				"into": 0.0, "mass_a": bike_mass(b), "mass_b": INF}) == "crash":
-			start_crash(b, Vector3(side * 2.0, 2.5, b.speed * 0.4), "obstacle")
-			b.speed *= 0.25
+			start_crash(b, Vector3(side * 2.0, 1.6 + b.speed * 0.05, b.speed * 0.72), "obstacle")
+			b.speed *= 0.12
 			return
 		b.x = float(o["x"]) + side * (r + BIKE_HALF_WID + 0.05)
 		b.lateral_v = side * 1.0

@@ -166,8 +166,7 @@ class Gait:
 			var rest := Vector3(side * lerpf(0.125, 0.07, go) * size, 0, -0.15 * size)
 			var at := inv * ball[i]
 			var face := inv.basis * way[i]
-			if not air[i]:
-				at.y = 0.0
+			if not air[i]:                        # stays where it was put down, also where the road bends upward
 				var off := (at - rest).length()
 				var turned := absf(angle_difference(atan2(-face.x, -face.z), -side * 0.12))
 				var behind := -(at - rest).dot(dir) if v > 0.05 else 0.0
@@ -194,7 +193,7 @@ class Gait:
 				if u >= 1.0:
 					air[i] = false
 					at.y = 0.0
-			bears[i] = move_toward(bears[i], 0.0 if air[i] else 1.0, dt * 16.0)
+			bears[i] = move_toward(bears[i], 0.0 if air[i] and share[i] < 0.75 else 1.0, dt * 16.0)     # in reach before it lands
 			ball[i] = g * at
 			way[i] = (g.basis * Vector3(face.x, 0, face.z)).normalized()
 
@@ -213,6 +212,7 @@ class Gait:
 var gait := Gait.new()
 var arm := 0.55
 var leg := 0.845
+var bones := Vector2(0.42, 0.425)            ## thigh, shin
 var shoulder := Vector3(0.18, 0.47, 0)
 var hip := Vector3(0.1, -0.03, 0)
 var neck := Vector3(0, 0.51, 0)
@@ -225,6 +225,7 @@ var _swing_q := Quaternion.IDENTITY
 func measure(p_arm: Vector2, p_leg: Vector2, p_shoulder: Vector3, p_hip: Vector3, p_neck: Vector3) -> void:
 	arm = p_arm.x + p_arm.y
 	leg = p_leg.x + p_leg.y
+	bones = p_leg
 	shoulder = p_shoulder
 	hip = p_hip
 	neck = p_neck
@@ -328,6 +329,11 @@ func _shoulder_at(b: Body, i: int) -> Vector3:
 
 ## Moves the hips until planted feet and holding hands can be reached. Weights 0..1.
 func _fit(b: Body, hands: Vector2, feet: Vector2) -> void:
+	# A foot that is letting go is let further away bit by bit, so the hips do not jump when it leaves the road.
+	var far := Vector2.ZERO
+	for i in 2:
+		var d := (b.foot[i] - (b.p + b.q * (hip * Vector3(-1.0 if i == 0 else 1.0, 1, 1)))).length()
+		far[i] = lerpf(maxf(d, leg * 0.955), leg * 0.955, feet[i])     # beyond 0.955 the drawn leg falls short and the foot slides
 	for n in 6:
 		for i in 2:
 			if hands[i] > 0.0:
@@ -336,7 +342,7 @@ func _fit(b: Body, hands: Vector2, feet: Vector2) -> void:
 		for i in 2:
 			if feet[i] > 0.0:
 				var d := b.foot[i] - (b.p + b.q * (hip * Vector3(-1.0 if i == 0 else 1.0, 1, 1)))
-				b.p += d.normalized() * maxf(0.0, d.length() - leg * 0.965) * feet[i]
+				b.p += d.normalized() * maxf(0.0, d.length() - far[i])
 
 
 func _planted() -> Vector2:
@@ -349,17 +355,41 @@ static func _above(y: float, limit: float) -> float:
 	return y if d > 8.0 else limit + 0.02 * log(1.0 + exp(d))
 
 
-## Nothing sinks into the road while he rolls.
-func _above_ground(b: Body) -> void:
+## Nothing sinks into the road while he rolls. floor: where the road is in ground space, below 0 while he flies.
+func _above_ground(b: Body, floor_y := 0.0) -> void:
 	for i in 2:
-		b.hand[i].y = _above(b.hand[i].y, 0.050)
-		b.foot[i].y = _above(b.foot[i].y, 0.080)
+		b.hand[i].y = floor_y + _above(b.hand[i].y - floor_y, 0.050)
+		b.foot[i].y = floor_y + _above(b.foot[i].y - floor_y, 0.080)
 	var low := b.p.y - 0.12
 	low = minf(low, (b.p + b.c * neck + b.h * Vector3(0, 0.13, 0)).y - 0.135)
 	for i in 2:
 		low = minf(low, _shoulder_at(b, i).y - 0.09)
+	low -= floor_y
 	if low < 0.0:
 		b.p.y -= low
+	for i in 2:
+		_knee_up(b, i, floor_y + 0.085)
+
+
+## Turns a bent leg about the line from hip to ankle until the knee is off the road.
+func _knee_up(b: Body, i: int, limit: float) -> void:
+	var root := b.p + b.q * (hip * Vector3(-1.0 if i == 0 else 1.0, 1, 1))
+	var d := b.foot[i] - root
+	var l := clampf(d.length(), leg * 0.16, leg * 0.999)
+	var dir := d.normalized()
+	var along := (bones.x * bones.x - bones.y * bones.y + l * l) / (2.0 * l)
+	var out := sqrt(maxf(0.0, bones.x * bones.x - along * along))
+	var up := Vector3.UP - dir * dir.y
+	var now := b.knee[i] - dir * b.knee[i].dot(dir)
+	if out < 0.01 or up.length() < 0.05 or now.length() < 0.001:
+		return
+	now = now.normalized()
+	var need := (limit - root.y - dir.y * along) / out
+	if now.y >= need:
+		return
+	var side := dir.cross(up.normalized())
+	var c := minf(need / up.length(), 1.0)
+	b.knee[i] = up.normalized() * c + side * sqrt(1.0 - c * c) * (1.0 if now.dot(side) >= 0.0 else -1.0)
 
 
 ## ---- phases ---------------------------------------------------------------------------------
@@ -373,20 +403,22 @@ func tumble(bike: BikeBase) -> Body:
 		_above_ground(up)
 		_fit(up, Vector2(up.flat[0], up.flat[1]), Vector2.ONE * smoothstep(0.6, 0.9, up01))
 		return up
-	var u := bike.slide01()
 	var key: PackedFloat32Array = (table[1] as Array)[0]
 	var flat := _decode(key, mirror)
-	if u >= 1.0:
+	var turned := clampf(bike.rider_tumble / bike._turn_go, 0.0, 1.0) if bike._planned else 0.0
+	var pace := absf(bike.rider_speed)
+	var luck := bike._launch * 1.7                              # no two falls alike
+	if bike.slide01() >= 1.0 and turned >= 1.0:
 		_above_ground(flat)
 		return flat
-	var left := bike._turn_go - bike.rider_tumble
+	var left := bike._turn_go - bike.rider_tumble if bike._planned else key[5]
+	var over := clampf(absf(bike._turn_go) / TAU, 0.3, 1.0)
 	var b := Body.new()
 	var spun := _turn(0.0, 0.0, key[5] - left, bike.rider_twist)
-	var settle := smoothstep(0.5, 0.86, u)
+	var settle := smoothstep(0.55, 1.0, turned)
 	# Thrown loose: he half twists as he goes over, back and head flop, arms and legs swing out on their own.
-	var loose := smoothstep(0.0, 0.2, u) * (1.0 - settle)
+	var loose := smoothstep(0.0, 0.2, turned) * (1.0 - settle) * over
 	var a := bike.rider_tumble
-	var luck := bike._launch * 1.7                              # no two falls alike
 	var way := -1.0 if mirror else 1.0
 	spun = spun * Quaternion(Vector3.UP, way * 0.75 * loose * sin(a * 0.55 + 0.4)) * Quaternion(Vector3.BACK, way * 0.22 * loose * sin(a * 0.8 + luck))
 	b.q = spun
@@ -402,19 +434,33 @@ func tumble(bike: BikeBase) -> Body:
 		b.knee[i] = b.q * Vector3(side * 0.25, 0, -1)
 		b.fb[i] = b.q * Quaternion(Vector3.RIGHT, -0.8)
 	_elbows(b)
-	b.toward_limbs(flat, settle)
+	b.toward_limbs(flat, settle, spun.slerp(flat.q, smoothstep(0.7, 1.0, turned)).normalized())
+	# His middle falls from the saddle to the road under gravity, together with rider_h; then he lies down flat.
 	var belly := Vector3(0, 0.2, 0)
-	var mid := Vector3(0, lerpf(1.10, 0.40, smoothstep(0.0, 0.34, u)), 0).lerp(flat.p + flat.q * belly, settle)
+	var fall := clampf(bike._slide_t / bike._air, 0.0, 1.0) if bike._planned else 0.0
+	var mid := Vector3(0, 0.40 + BikeBase.DROP * (1.0 - fall * fall), 0).lerp(flat.p + flat.q * belly, smoothstep(0.6, 1.0, turned) * fall * fall)
+	var floor_y := -bike.rider_h
 	var move := mid - b.q * belly - b.p
 	# When the feet come round underneath, they buckle, and carry him over only a little.
-	var sole := minf(b.foot[0].y, b.foot[1].y) + move.y
+	var sole := minf(b.foot[0].y, b.foot[1].y) + move.y - floor_y
 	move.y += 0.35 * (_above(sole, 0.08) - sole)
 	b.p += move
 	for i in 2:
 		b.hand[i] += move
 		b.foot[i] += move
-		b.flat[i] = flat.flat[i] * smoothstep(0.7, 0.9, u)
-	_above_ground(b)
+		b.flat[i] = flat.flat[i] * settle
+	# The road rattles him while he slides: he rocks on his back or belly, and arms and legs drag and jump.
+	var rub := settle * fall * clampf(pace / 14.0, 0.0, 1.0)
+	if rub > 0.0:
+		var m := bike.rider_s * 0.55 + luck
+		var rock := Quaternion(Vector3.FORWARD, rub * (0.10 * sin(m) + 0.05 * sin(m * 2.3 + 1.0)))
+		b.q = (rock * b.q).normalized()
+		b.c = (Quaternion(Vector3.FORWARD, rub * (0.10 * sin(m - 0.7) + 0.05 * sin(m * 2.3))) * b.c).normalized()
+		b.h = (b.h * Quaternion(Vector3.RIGHT, rub * 0.09 * sin(m * 1.7 + 0.5))).normalized()
+		for i in 2:
+			b.hand[i] += Vector3(0.09 * sin(m * 0.8 + i * 2.1), maxf(0.0, 0.10 * sin(m * 1.3 + i * 2.6)), 0.10 * sin(m * 0.6 + i * 1.3)) * rub
+			b.foot[i] += Vector3(0.07 * sin(m * 0.7 + i * 2.4), maxf(0.0, 0.09 * sin(m * 1.1 + i * 2.9)), 0.05 * sin(m * 0.9 + i)) * rub
+	_above_ground(b, floor_y)
 	return b
 
 
