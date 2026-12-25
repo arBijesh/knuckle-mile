@@ -319,7 +319,7 @@ static func _ironside() -> Dictionary:
 		},
 		"fog": {"color": Color(0.17, 0.14, 0.14), "density": 0.0016, "sun_scatter": 0.0, "aerial": 0.0},
 		"exposure": 1.25,
-		"lamps": {"every": 34.0, "color": Color(1.0, 0.79, 0.56), "energy": 2.6},
+		"lamps": {"every": 34.0, "color": Color(1.0, 0.84, 0.64), "energy": 3.4},
 		"crossing_every": [330.0, 560.0],
 		"overhead": "pipe_bridge", "overhead_every": [480.0, 760.0],
 		"signs": ["FOUNDRY ST", "DOCK 9", "IRONSIDE CTR", "MILL BRIDGE"],

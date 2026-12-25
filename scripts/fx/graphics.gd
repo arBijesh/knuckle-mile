@@ -50,7 +50,7 @@ const LIGHTING := {
 			"cloud_lit": Color(1.0, 0.98, 0.95), "cloud_dark": Color(0.56, 0.61, 0.69), "cover": 0.38, "energy": 0.95, "cloud_soft": 0.30},
 	},
 	"pinehollow": { # thick cloud after rain: no hard key, the whole sky is the lamp
-		"sun_az": 210.0, "sun_el": 48.0, "sun_color": Color(0.96, 0.98, 1.0), "sun_energy": 0.35, "sun_size": 9.0,
+		"sun_az": 210.0, "sun_el": 48.0, "sun_color": Color(0.96, 0.98, 1.0), "sun_energy": 0.35, "sun_size": 9.0, "shadow_near": 50.0,
 		"sky_mean": 0.95, "exposure": 0.66, "contrast": 1.46, "saturation": 1.06, "sky_view": 0.80, "ground": Color(0.07, 0.075, 0.04),
 		"fog_color": Color(0.66, 0.71, 0.75), "fog_density": 0.0016, "fog_scatter": 0.0, "fog_height": 12.0, "fog_height_density": 0.0040,
 		"haze": 0.0, "wetness": 0.45, "glow": 0.12, "vol": 0.006, "hdri": ["overcast", "forest", "mist"],
@@ -71,7 +71,7 @@ const LIGHTING := {
 	"ironside": { # wet street under lamps: moonlight is only a hint, sky glow lifts the blacks
 		"sun_az": 160.0, "sun_el": 38.0, "sun_color": Color(0.66, 0.76, 1.0), "sun_energy": 0.05, "sun_size": 0.6,
 		"sky_mean": 0.055, "exposure": 1.5, "contrast": 1.36, "saturation": 1.04, "sky_view": 0.24, "night": true, "ground": Color(0.10, 0.095, 0.09),
-		"fog_color": Color(0.060, 0.050, 0.043), "fog_density": 0.0024, "fog_scatter": 0.0, "fog_height": 10.0, "fog_height_density": 0.0020,
+		"fog_color": Color(0.050, 0.054, 0.066), "fill": Color(0.17, 0.215, 0.30), "fog_density": 0.0024, "fog_scatter": 0.0, "fog_height": 10.0, "fog_height_density": 0.0020,
 		"haze": 0.0, "wetness": 0.72, "glow": 0.28, "vol": 0.008, "hdri": ["qwantani_night", "night", "city"],
 		"ridge": {"height": 0.0, "mesa": 0.0, "haze": 0.9, "albedo": Color(0.05, 0.05, 0.05)}, "ae_min": 85.0, "ae_max": 125.0,
 		"sky": {"zenith": Color(0.10, 0.12, 0.17), "horizon": Color(0.34, 0.27, 0.22), "sun_glow": Color(0.12, 0.14, 0.18),
@@ -274,6 +274,10 @@ static func _apply_sun(sun: DirectionalLight3D, light: Dictionary, q: Dictionary
 	sun.directional_shadow_split_3 = 0.42
 	sun.directional_shadow_blend_splits = q["splits"] == 4
 	sun.directional_shadow_fade_start = 0.82
+	if light.has("shadow_near") and not q["sdfgi"]: # no far shadow shows under thick cloud
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = light["shadow_near"]
+		sun.directional_shadow_split_1 = 0.25
 	# Under a low sun, contact shadows cover the far road in ripples.
 	sun.shadow_contact_shadows_allow = bool(q["contact"]) and casts and float(light["sun_el"]) > 20.0
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
@@ -290,6 +294,9 @@ static func _uses_own_ao(light: Dictionary, q: Dictionary) -> bool:
 static func _apply_environment(e: Environment, light: Dictionary, q: Dictionary) -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = float(light.get("ambient", 1.0))
+	# Night: cool fill in the shade, so the warm street lamps do not turn the whole town brown.
+	e.ambient_light_sky_contribution = 0.35 if light.has("fill") else 1.0
+	e.ambient_light_color = light.get("fill", Color.BLACK)
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.tonemap_exposure = light["exposure"]
