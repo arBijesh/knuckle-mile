@@ -15,6 +15,7 @@ const START_CASH := 1450
 const WIN_PRIZE: Array[int] = [1000, 2500, 5000]      ## by tier 1..3
 const PLACE_SHARE: Array[float] = [1.0, 0.7, 0.5, 0.35]
 const ALSO_RAN_SHARE := 0.1                           ## fifth and below
+const BONUS_SHARE := 0.25                              ## most that fights and close passes can add, of the win prize
 const FINES: Array[int] = [200, 500, 1000]
 const REPAIR_PRICE_SHARE := 0.05                      ## full damage, as a share of the bike's price
 const REPAIR_CAP := 0.25                              ## never more than this share of the winnings
@@ -116,6 +117,11 @@ func prize_for(race_tier: int, place: int) -> int:
 	return int(round(win * (PLACE_SHARE[place - 1] if place <= QUALIFY_PLACE else ALSO_RAN_SHARE)))
 
 
+## Most a race can pay for takedowns and close passes together.
+func bonus_cap(race_tier: int) -> int:
+	return int(WIN_PRIZE[clampi(race_tier, 1, TIERS) - 1] * BONUS_SHARE)
+
+
 func fine_for(race_tier: int) -> int:
 	return FINES[clampi(race_tier, 1, TIERS) - 1]
 
@@ -129,7 +135,8 @@ func repair_cost(race_tier: int, bike_health: float, prize: int) -> int:
 
 
 ## Call once when a race ends. Pays the prize, takes the fine and repairs, records the place, opens
-## tiers and saves. result: {place, time, busted, wrecked, bike_health}. Returns the ledger that the
+## tiers and saves. result: {place, time, busted, wrecked, bike_health,
+## bonus, takedowns, passes}, the last three optional. Returns the ledger that the
 ## results screen shows. A player who cannot cover the bills has the rest written off.
 func settle_race(venue_id: String, race_tier: int, result: Dictionary) -> Dictionary:
 	race_tier = clampi(race_tier, 1, TIERS)
@@ -142,11 +149,12 @@ func settle_race(venue_id: String, race_tier: int, result: Dictionary) -> Dictio
 	var health := 0.0 if wrecked else float(result.get("bike_health", 70.0))
 	var before := cash
 	var prize := prize_for(race_tier, place) if clean else 0
+	var bonus := clampi(int(result.get("bonus", 0)), 0, bonus_cap(race_tier)) if clean else 0
 	var fine := fine_for(race_tier) if busted else 0
 	var repairs := repair_cost(race_tier, health, prize)
 	var owed := fine + repairs
-	var waived := maxi(0, owed - (before + prize))
-	cash = maxi(0, before + prize - owed)
+	var waived := maxi(0, owed - (before + prize + bonus))
+	cash = maxi(0, before + prize + bonus - owed)
 	races += 1
 
 	var old := result_for(venue_id, race_tier)
@@ -171,7 +179,8 @@ func settle_race(venue_id: String, race_tier: int, result: Dictionary) -> Dictio
 	_commit()
 	return {
 		"venue": venue_id, "tier": race_tier, "place": place, "time": time, "busted": busted,
-		"wrecked": wrecked, "qualified": qualified, "prize": prize, "fine": fine, "repairs": repairs,
+		"wrecked": wrecked, "qualified": qualified, "prize": prize, "bonus": bonus,
+		"takedowns": int(result.get("takedowns", 0)), "passes": int(result.get("passes", 0)), "fine": fine, "repairs": repairs,
 		"waived": waived, "net": cash - before, "cash_before": before, "cash_after": cash,
 		"best_place": best_place, "best_time": best_time, "tier_opened": opened,
 		"champion": completed and race_tier == TIERS,

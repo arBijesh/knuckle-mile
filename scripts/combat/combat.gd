@@ -5,6 +5,8 @@ extends Node
 
 signal landed(attacker: BikeBase, victim: BikeBase, kind: String, pos: Vector3)
 signal swung(attacker: BikeBase, kind: String, side: int)
+## A rival starts a blow at the player. windup: seconds until it can land.
+signal threat(attacker: BikeBase, kind: String, windup: float, active: float)
 signal missed(attacker: BikeBase, kind: String)
 signal weapon_stolen(thief: BikeBase, from: BikeBase, weapon: String)
 signal weapon_picked(bike: BikeBase, weapon: String)
@@ -22,7 +24,7 @@ const MOVES := {
 	"chain": {"windup": 0.22, "active": 0.15, "cool": 0.70, "reach": 2.1, "damage": 16.0, "push": 1.2, "heavy": true},
 }
 const REACH_S := 1.9            ## along the road, centre to centre
-const RIVAL_WINDUP := 0.32
+const RIVAL_WINDUP := 0.45       ## long enough to see it coming; same number in bike_visual.gd
 const MAX_ON_PLAYER := 2        ## rivals allowed to swing at the player together
 const GRAB_RADIUS := 1.3
 const MAX_PICKUPS := 14
@@ -118,6 +120,12 @@ func reach_of(kind: String) -> float:
 	return float(MOVES[kind]["reach"]) if MOVES.has(kind) else 0.0
 
 
+## Would a punch thrown now take this rider's weapon before his blow is over?
+func can_grab(b: BikeBase, from: BikeBase) -> bool:
+	return b.weapon == "" and not _swings.has(b) and from.weapon != "" and is_threatening(from) \
+			and (_swings[from] as Swing).kind == from.weapon and absf(from.x - b.x) <= float(MOVES["punch"]["reach"]) + PLAYER_REACH
+
+
 ## kind is "punch", "kick", "pipe", "chain" or "weapon" (whatever is in hand, else a punch).
 func try_attack(attacker: BikeBase, kind: String, side: int = 0) -> bool:
 	if attacker == null or _swings.has(attacker):
@@ -157,6 +165,8 @@ func try_attack(attacker: BikeBase, kind: String, side: int = 0) -> bool:
 	attacker.attack_t = 0.0
 	stats["swings"] += 1
 	swung.emit(attacker, kind, side)
+	if target != null and target.is_player and not attacker.is_player:
+		threat.emit(attacker, kind, w.windup, w.active)
 	return true
 
 
