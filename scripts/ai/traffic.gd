@@ -28,7 +28,6 @@ const KINDS := {
 }
 const MODEL_DIR := "res://assets/models/traffic"
 const VehicleDamage := preload("res://scripts/ai/vehicle_damage.gd")
-const FLAG_SCRIPT := "res://scripts/flags/vehicle_flag.gd"
 const BIN := 100.0
 const SHOW_AHEAD := 620.0
 const SHOW_BEHIND := 90.0
@@ -538,22 +537,8 @@ func _new_node(kind: String, paint: int, dirt: float) -> Node3D:
 	var n: Node3D = _wrap_model(kind, paint, dirt) if _models.has(kind) else null
 	if n == null:
 		n = VehicleLook.build(KINDS[kind]["look"], KINDS[kind]["size"], PAINTS[paint], dirt, night)
-	_dress(n, kind)
 	add_child(n)
 	return n
-
-
-## The one place every new traffic vehicle passes through, once per node.
-## The flag is attached here, through VehicleFlag.attach(n, kind).
-func _dress(n: Node3D, kind: String) -> void:
-	_attach_flag(n, kind)
-
-
-static func _attach_flag(n: Node3D, kind: String) -> void:
-	if ResourceLoader.exists(FLAG_SCRIPT):
-		var script: GDScript = load(FLAG_SCRIPT) as GDScript
-		if script != null and script.has_method("attach"):
-			script.call("attach", n, kind)
 
 
 func _give(v: Vehicle) -> void:

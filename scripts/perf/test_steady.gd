@@ -1,5 +1,5 @@
 extends Node
-## Tests without a window: long play, controller, even movement, music, garage flag, kicks, first start.
+## Tests without a window: long play, controller, even movement, music, garage, kicks, first start.
 ## godot --headless --fixed-fps 60 --path . scenes/test_steady.tscn -- --long rounds=4 | --ends venue=cutter rounds=8 | --pad | --music | --extras
 ## godot --headless --fixed-fps 144 --path . scenes/test_steady.tscn -- --even venue=gullcoast
 ## Without a window Save uses its own file, so the player's progress is never read or written.
@@ -527,20 +527,12 @@ func _music() -> void:
 	check(not Music._players[0].playing and not Music._players[1].playing, "stop stops")
 
 
-## ---- extras: garage flag, kick, first start --------------------------------------------------
+## ---- extras: garage, kick, first start --------------------------------------------------
 
 func _extras() -> void:
 	ui.show_garage()
 	await frames(20)
-	var flag := ui.find_child("VehicleFlag", true, false) as VehicleFlag
-	check(flag != null and flag.is_visible_in_tree(), "garage: the bike carries the flag")
-	if flag != null:
-		var a := flag._sent_air
-		await frames(60)
-		check(a.distance_to(flag._sent_air) > 0.2, "garage: the flag moves (%.1f to %.1f m/s)" % [Vector3(a.x, a.y, a.z).length(), Vector3(flag._sent_air.x, flag._sent_air.y, flag._sent_air.z).length()])
-		var top := flag.global_transform * Vector3(0, flag.pole_length, 0)
-		var cam := flag.get_viewport().get_camera_3d()
-		check(cam.is_position_in_frustum(top) and cam.is_position_in_frustum(flag.global_position), "garage: whole pole in the picture")
+	check(ui.find_child("VehicleFlag*", true, false) == null, "garage: no flag on the bike")
 	ui.show_title()
 	var steps: Array = []
 	var seen: Array = []

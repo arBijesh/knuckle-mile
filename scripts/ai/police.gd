@@ -141,9 +141,8 @@ func setup(new_track: Node3D, all_bikes: Array[BikeBase], new_player: BikeBase, 
 			traffic.add_bike(o)
 
 
-## The one place every police bike passes through. VehicleFlag.attach(o, "bike") happens here.
+## The one place every police bike passes through.
 func _dress(o: Officer) -> void:
-	Traffic._attach_flag(o, "bike")
 	var sprung: Node = o.find_child("Sprung", true, false)
 	var hold: Node = sprung if sprung != null else o
 	for i: int in 4:

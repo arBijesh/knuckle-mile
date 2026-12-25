@@ -67,8 +67,6 @@ The first start takes a few minutes while the graphics are prepared. To build th
 
 The game's name, riders, bikes, places and roads are invented. It contains no material from any other game.
 
-The bikes and vehicles carry the flag of Tamilaga Vettri Kazhagam (TVK) as a fan decoration. The party has not made, approved or endorsed this game. The source of the flag picture is in [`licenses/flags.csv`](licenses/flags.csv).
-
 Sounds, models and textures come from many creators under CC0, CC BY 4.0, SIL OFL and public domain terms. Each one is listed with its author, source and changes in [`licenses`](licenses). **Those terms apply to the files whatever happens to the rest of the project**, and CC BY 4.0 files need their credit kept.
 
 No licence has been chosen yet for the game's own code, so all rights to it are reserved for now.

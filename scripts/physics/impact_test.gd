@@ -520,7 +520,6 @@ func _shots() -> void:
 	add_child(bike)
 	bike.setup(track, Bikes.by_id("ditchdog"), "Pike Odom", s, x)
 	bike.speed = spec["v"]
-	Traffic._attach_flag(bike, "bike")
 	var bikes: Array[BikeBase] = [bike]
 	var traffic := Traffic.new()
 	add_child(traffic)

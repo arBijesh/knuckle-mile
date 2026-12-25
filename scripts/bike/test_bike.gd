@@ -1099,12 +1099,6 @@ func _shots() -> void:
 		await _snap("riding_rear", _view(player, Vector3(-1.5, 1.35, 3.0), Vector3(0, 0.8, 0)))
 		for d: float in [12.0, 20.0, 60.0]:
 			await _snap("lod_%02dm" % int(d), _view(player, Vector3(0.7 * d, 1.0, -0.7 * d), Vector3(0, 0.7, 0), 90.0 / d * 1.6))
-		var flag := VehicleFlag.attach(player, "bike")
-		if flag != null:
-			for i in 60:
-				flag._process(DT)
-			await _snap("flag_mount", _view(player, Vector3(-2.6, 1.3, 2.4), Vector3(0, 0.95, 0.2)))
-			flag.queue_free()
 		var twin := BikeBase.new()
 		twin.setup(track, Bikes.by_id("bellwether"), "Dutch Marrow", player.s + 40.0, 1.0)
 		twin.speed = 25.0

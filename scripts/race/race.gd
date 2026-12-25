@@ -120,7 +120,6 @@ func _line_up(seed_value: int, first: bool) -> void:
 			r.use_help = not mine and not roaming
 			r.pace_scale = 0.96 if first and not mine else 1.0
 		b.place()
-		VehicleFlag.attach(b, "bike")
 		b.add_child(Fx.contact_shadow(Vector2(0.55, 1.9)))
 		var engine := EngineAudio.new()
 		b.add_child(engine)
