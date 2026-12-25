@@ -24,8 +24,8 @@ const GEAR_PULL: Array[float] = [1.12, 1.02, 0.86, 0.71, 0.58, 0.47]
 const DRIFT := 0.30            ## drift speed = curvature * speed^2 * DRIFT
 const MAX_LEAN := PI / 4.0
 const OFF_ROAD_CAP := 0.45     ## of top speed
-const RIDER_GRIP := 7.6         ## m/s^2, leathers sliding on tarmac (0.77 g); half as much again on dirt
-const BIKE_GRIP := 5.4          ## m/s^2, a bike on its side, sliding on pegs and bars (0.55 g)
+const RIDER_GRIP := 10.0        ## m/s^2; leathers really give about 7.6, a third more keeps the wait short; half as much again on dirt
+const BIKE_GRIP := 7.5          ## m/s^2; a bike on its side really gives about 5.4
 const DROP := 0.7               ## metres his middle falls from the saddle until he lies on the road
 const RUN_SPEED := 5.6
 const RUN_ACCEL := 9.0
@@ -740,6 +740,8 @@ class Slide:
 		fly = minf(air, 0.8 * d / pace) if pace > 0.0 else 0.0
 		time = fly + 2.0 * (d - pace * fly) / pace if pace > 0.05 else 0.0
 		aside = minf(maxf(knock, 0.3), maxf(time, 0.6)) if knock > 0.0 else 0.0
+		if aside <= 0.0 and absf(by.x) > 2.5 * time:       # hardly any way forward: sideways takes its own time
+			aside = maxf(absf(by.x) / 2.5, 0.3)
 		time = maxf(time, maxf(aside, 0.5))
 
 	## Share of the way, and how fast that grows.

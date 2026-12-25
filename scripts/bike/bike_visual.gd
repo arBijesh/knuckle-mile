@@ -937,7 +937,7 @@ func _ride_pose() -> void:
 	var v01 := clampf(bike.speed / top, 0.0, 1.0)
 	var over := clampf(bike.lean / BikeBase.MAX_LEAN, -1.0, 1.0)
 	# A body moves later and slower than a bike: into the tuck, off the side, up against the brakes.
-	_hang = _ease(_hang, signf(over) * smoothstep(0.14, 0.72, absf(over) + (0.12 * absf(bike.steer) if over * bike.steer > 0.0 else 0.0)) * smoothstep(0.12, 0.4, v01) * float(HANG.get(_model, 0.7)), 5.5)
+	_hang = _ease(_hang, signf(over) * smoothstep(0.14, 0.72, absf(over) + (0.12 * absf(bike.steer) if over * bike.steer > 0.0 else 0.0)) * smoothstep(0.12, 0.4, v01) * float(HANG.get(_model, 0.7)) * (0.35 if _busy >= 0 else 1.0), 11.0 if _busy >= 0 else 5.5)
 	_sit = _ease(_sit, bike.brake * smoothstep(0.03, 0.2, v01), 9.0)
 	_tuck = _ease(_tuck, smoothstep(0.35, 0.85, v01) * (1.0 - absf(_hang) * 0.45) * (1.0 - bike.brake) * lerpf(0.45, 1.0, bike.throttle), 3.6)
 	var tuck := _tuck
@@ -1120,6 +1120,11 @@ func _attack_pose() -> void:
 			w.pitch = lerpf(w.pitch, minf(w.pitch, 0.48), e.z)
 			w.yaw = lerpf(w.yaw, side * (0.42 * e.x - 0.55 * e.y), e.z)
 			w.head_yaw = lerpf(w.head_yaw, -side * 0.95, e.z)
+	if bike.attack_anim != "kick":        # the other hand stays on the bar: he sits closer rather than let go
+		var o := 1 - i
+		var sh := w.pelvis + _chest_basis(w) * (_shoulder * Vector3(-side, 1, 1))
+		var gap := w.hand[o] - sh
+		w.pelvis += gap.normalized() * maxf(0.0, gap.length() - (_arm.x + _arm.y) * 0.925)
 
 
 static func _blend3(rest: Vector3, wind: Vector3, strike: Vector3, e: Vector3) -> Vector3:
