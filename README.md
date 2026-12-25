@@ -4,7 +4,7 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 
 ![The pack at Gull Coast at sunset](docs/media/gullcoast.png)
 
-> **Version 0.6.2, still being improved.** The whole game can be played from start to finish. Each version is one step in this repository's history.
+> **Version 0.6.3, still being improved.** The whole game can be played from start to finish. Each version is one step in this repository's history.
 
 ## Features
 
@@ -13,10 +13,13 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 - Punches, kicks and weapons you can snatch from other riders
 - Two-way traffic, and motorcycle police who can arrest you
 - Free roam on all five roads: no countdown, no places, no finish line
-- Jumps that follow real gravity, and bikes with weight: they roll, dive under the brakes and go light over crests
+- Short, heavy jumps, and suspension you can see: fork and shock squash on landing, and the rider takes it in his knees
+- Braking, power, bends and gear changes you can feel, in the view, the rider, the sound and the controller
+- An engine model per bike, with its own torque curve and six gears
 - Crashes that leave their mark: bent bars, scraped tanks, dented cars, hanging truck bumpers and broken lamps
 - After a fall the rider gets up where he landed, lifts the bike and rides on
-- Prize money, repairs and eight invented bikes in the garage
+- Pay for takedowns and close passes, slipstreaming, and a warning before a rival swings
+- Prize money, repairs and nine invented bikes in the garage
 - Easy, Normal and Hard; adjustable steering help; keyboard and gamepad, with vibration you can turn off
 
 ![A red-rock canyon road at Cutter](docs/media/cutter.png)
