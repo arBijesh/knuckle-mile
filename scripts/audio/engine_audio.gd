@@ -12,7 +12,7 @@ const BANK_DIR := "res://assets/audio/vehicle/engine/"
 const FULL_RIVALS := 3
 const MAX_RIVALS := 5
 const RIVAL_RANGE := 140.0
-const SIGNAL_LAG := 0.055      ## s, part of the lag in bike.rpm01 that is taken back out
+const SIGNAL_LAG := 0.03       ## s, part of the lag in the revs that is taken back out
 const TAU_UP := 0.045          ## crank inertia, s: pulling
 const TAU_DOWN := 0.10         ## falling on a closed throttle
 const TAU_CUT := 0.030         ## falling into the next gear
@@ -488,7 +488,12 @@ func _read_bike() -> void:
 	var down: bool = state in [2, 3, 4]       # crashed, on foot, remounting: it idles where it lies
 	var speed: float = _num("speed", 0.0)
 	_in["speed"] = speed if rolling else 0.0
-	_in["rpm01"] = _num("rpm01", 0.0) if rolling else 0.0
+	var revs: float = _num("rpm01", 0.0) if rolling else 0.0
+	if rolling and bike is BikeBase:
+		# Counted from zero instead of from idle, so a gear change drops the note by exactly the step between the gears.
+		var low: float = (bike as BikeBase).chassis().idle
+		revs = maxf(0.0, (_rpm_max * lerpf(low, 1.0, revs) - _rpm_idle) / (_rpm_max - _rpm_idle))
+	_in["rpm01"] = revs
 	_in["throttle"] = _num("throttle", 0.0) if rolling else 0.0
 	_in["level"] = 1.0 if rolling else (0.45 if down else 0.0)
 	if _num("bike_health", 100.0) <= 0.0:

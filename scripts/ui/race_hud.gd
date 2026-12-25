@@ -243,7 +243,7 @@ func set_speed(mps: float, gear: int, rpm01: float) -> void:
 	_text(_speed, str(roundi(absf(mps) * 3.6)))
 	_text(_gear, "Gear %d" % gear if gear > 0 else "Neutral")
 	_rpm.value = rpm01
-	_rpm.fill = UIKit.PAINT if rpm01 > 0.88 else UIKit.BONE
+	_rpm.fill = UIKit.PAINT if rpm01 > 0.94 else UIKit.BONE
 
 
 func set_health(rider: float, bike: float) -> void:
