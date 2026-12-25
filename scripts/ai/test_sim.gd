@@ -60,7 +60,7 @@ class StubTrack extends Node3D:
 		return out
 
 var args: Dictionary = {"seeds": "5", "tier": "1", "race": "3", "venue": "all", "stub": "0", "ppace": "0.94",
-		"pskill": "0.62", "visual": "0", "length": "0", "log": "0", "diff": "normal"}
+		"pskill": "0.62", "visual": "0", "length": "0", "log": "0", "diff": "normal", "first": "0"}
 
 var _roads: Dictionary = {}
 
@@ -77,10 +77,14 @@ func _ready() -> void:
 		_damage()
 		get_tree().quit()
 		return
+	if args.has("lone"):        # lone=1: every rival alone on the road, without traffic
+		_lone()
+		get_tree().quit()
+		return
 	var rows: Array[Dictionary] = []
 	for i: int in int(args["seeds"]):
 		for v: Dictionary in _venues():
-			rows.append(_race(v, 1000 + i * 37))
+			rows.append(_race(v, 1000 + (i + int(args["first"])) * 37))
 	_summary(rows)
 	get_tree().quit()
 
@@ -460,6 +464,14 @@ func _race(venue: Dictionary, seed_value: int) -> Dictionary:
 		for b: BikeBase in bikes:
 			b.crashed.connect(func(c: String) -> void: print("   crash %s s=%.0f x=%.1f aim=%.1f v=%.0f %s k=%.4f fight=%s" % [
 				b.rider_name, b.s, b.x, (b as Rival)._aim_x, b.speed, c, track.curvature(b.s), (b as Rival).target != null]))
+	var trail: Dictionary = {}    # bike -> what it did in the last 6 s, for why=1
+	var why: bool = args.has("why")
+	if why:
+		for b: BikeBase in bikes:
+			trail[b] = []
+			b.crashed.connect(func(c: String) -> void:
+				if c == "traffic":
+					_explain(b as Rival, trail[b], traffic))
 	var times: Dictionary = {}
 	var slow: Dictionary = {}
 	var worst: float = 0.0
@@ -486,6 +498,9 @@ func _race(venue: Dictionary, seed_value: int) -> Dictionary:
 		traffic.tick(DT)
 		crashes.tick(DT)
 		combat.tick(DT)
+		if why and steps % 12 == 0:
+			for b: BikeBase in bikes:
+				_note(b as Rival, trail[b], traffic)
 		if steps % 60 == 0:
 			var order: Array = bikes.duplicate()
 			order.sort_custom(func(a: BikeBase, b: BikeBase) -> bool: return a.s > b.s)
@@ -524,6 +539,146 @@ func _race(venue: Dictionary, seed_value: int) -> Dictionary:
 		remove_child(track)
 		track.free()
 	return out
+
+
+## Lap time of each rival alone, and how much of the road he used.
+func _lone() -> void:
+	var tier: int = int(args["tier"])
+	var length_m: float = [5000.0, 7000.0, 9000.0][tier - 1]
+	for v: Dictionary in _venues():
+		var track: Node3D = _track(v, length_m, 1000)
+		var none: Array[BikeBase] = []
+		var traffic := Traffic.new()
+		traffic.visuals_enabled = false
+		add_child(traffic)
+		traffic.setup(track, none, tier, 1, 0.0)
+		var combat := Combat.new()
+		add_child(combat)
+		combat.setup(none, track)
+		var line: String = ""
+		var sum: float = 0.0
+		var falls: int = 0
+		for i: int in 7:
+			var r := Rival.new()
+			r.make_visual = false
+			add_child(r)
+			r.setup(track, Rival.bike_for(i, tier), Rival.ROSTER[i]["name"], 5.0, 3.0)
+			r.use_help = false
+			r.setup_ai(Rival.ROSTER[i], tier, 0.0, 100 + i)
+			var all: Array[BikeBase] = [r]
+			r.set_world(all, traffic, combat, null)
+			var t: float = 0.0
+			var off: float = 0.0
+			var wide: float = 0.0
+			var bends: float = 0.0
+			var pull: float = 0.0
+			var stray: float = 0.0
+			var guess := PackedFloat32Array()
+			var guess_x: float = 0.0
+			var tries: int = 0
+			var misses: Array[float] = [0.0, 0.0, 0.0, 0.0]
+			var worst: Array[float] = [0.0, 0.0, 0.0, 0.0]
+			while r.s < length_m and t < 500.0:
+				t += DT
+				r.think(DT)
+				r.step(DT)
+				off += DT if r.off_road > 0.0 else 0.0
+				wide = maxf(wide, absf(r.x - r._aim_x))
+				stray += pow(r.x - r._aim_x, 2.0) * DT
+				pull = maxf(pull, absf(track.curvature(r.s)) * r.speed * r.speed)
+				if args.has("trace") and int(args["trace"]) == i and r.s > float(args.get("from", 600)) and r.s < float(args.get("to", 1000)) and int(t / DT) % 6 == 0:
+					print("T s%.0f k%+.4f v%.1f>%.1f x%+.1f>%+.1f lv%+.1f need%+.0f lat%+.0f st%+.2f br%.1f lean%+.0f" % [r.s, track.curvature(r.s), r.speed, r._aim_v, r.x, r._aim_x, r.lateral_v, track.curvature(r.s) * r.speed * r.speed, r._lat_a, r.steer, r.brake, rad_to_deg(r.lean)])
+				if args.has("guess"):
+					# How good are his guesses? Freeze one, keep steering for it, compare after 0.5, 1.0, 1.5 and 2 s.
+					var n: int = int(round(t / DT)) % 300
+					if n == 0 and r.speed > 20.0:
+						guess_x = r._aim_x
+						r._look_ahead(Rival.PLAN_STEPS, r._aim_v)
+						r._ride_ahead(guess_x, Rival.PLAN_STEPS)
+						guess = r._path.duplicate()
+					if not guess.is_empty():
+						r._aim_x = guess_x
+						r._think_wait = 0.2
+						if n in [60, 120, 180, 240]:
+							var miss: float = r.x - guess[n / 12 - 1]
+							var q: int = n / 60 - 1
+							misses[q] += absf(miss)
+							worst[q] = maxf(worst[q], absf(miss))
+							if q == 0:
+								tries += 1
+							if absf(miss) > 1.2 and args.has("trace"):
+								print("GUESS s%.0f after %.1f s: %+.1f, was %+.1f aim %+.1f k %.4f" % [r.s, n * DT, guess[n / 12 - 1], r.x, guess_x, track.curvature(r.s)])
+				bends += DT if r._aim_v < r._cruise_speed() - 0.5 else 0.0
+			if args.has("guess"):
+				print("  guesses %s: mean miss %.2f %.2f %.2f %.2f m, worst %.1f %.1f %.1f %.1f" % [r.stats["id"], misses[0] / tries, misses[1] / tries, misses[2] / tries, misses[3] / tries, worst[0], worst[1], worst[2], worst[3]])
+			sum += t
+			falls += 1 if r.is_dismounted() else 0
+			line += " | %s %.2f (bends %.0f s, off %.1f s, off line %.2f, at most %.1f m, %.1f g)" % [r.stats["id"], t, bends, off, sqrt(stray / t), wide, pull / 9.81]
+			r.free()
+		print("LONE %-10s mean %.2f s falls %d%s" % [v["id"], sum / 7.0, falls, line])
+		traffic.free()
+		combat.free()
+
+
+func _note(r: Rival, trail: Array, traffic: Traffic) -> void:
+	if not r.is_riding():
+		trail.clear()
+		return
+	var cars: Dictionary = {}
+	for v: Traffic.Vehicle in traffic.between(r.s - 5.0, r.s + 500.0):
+		cars[v] = Vector3(v.s, v.x, v.vel())
+	trail.append({"x": r.x, "s": r.s, "v": r.speed, "side": r.lateral_v, "aim": r._aim_x, "aim_v": r._aim_v, "daze": r._daze > 0.0,
+			"fight": r.target != null, "brake": r.brake, "shove": r._shove, "wobble": r.wobble, "cars": cars, "steer": r.steer, "h": r.h, "heavy": r._heavy, "lat": r._lat_a, "need": r.track.curvature(r.s) * r.speed * r.speed,
+			"near": _nearest(r), "lead": r._lead})
+	if trail.size() > 60:
+		trail.pop_front()
+
+
+func _nearest(r: Rival) -> String:
+	var best: BikeBase = null
+	for o: BikeBase in r.world_bikes:
+		if o != r and (best == null or absf(o.s - r.s) < absf(best.s - r.s)):
+			best = o
+	return "%+.1f,%+.1f" % [best.s - r.s, best.x - r.x] if best != null and absf(best.s - r.s) < 9.0 else "-"
+
+
+## why=1: what a rider did in the seconds before he hit a vehicle.
+func _explain(r: Rival, trail: Array, traffic: Traffic) -> void:
+	var car: Traffic.Vehicle = null
+	for v: Traffic.Vehicle in traffic.between(r.s - 1.5, r.s + 1.5):
+		if car == null or absf(v.x - r.x) < absf(car.x - r.x):
+			car = v
+	if car == null or trail.is_empty():
+		return
+	var last: Dictionary = trail[-1]
+	var at: Vector3 = (last["cars"] as Dictionary).get(car, Vector3(car.s, car.x, car.vel()))
+	var daze: int = 0
+	var fight: int = 0
+	var shove: float = 0.0
+	for i: int in range(maxi(0, trail.size() - 25), trail.size()):
+		daze += 1 if trail[i]["daze"] else 0
+		fight += 1 if trail[i]["fight"] else 0
+		shove = maxf(shove, absf(trail[i]["shove"]))
+	print("  WHY %s s=%.0f v=%.0f closing=%.0f %s %s len=%.0f x=%.1f k=%.4f, last 2.5 s: dazed %.1f fight %.1f shove %.1f late=%s grip needs %.1f" % [r.rider_name, r.s, last["v"], last["v"] - at.z,
+			"cross" if car.across != 0 else ("oncoming" if car.dir < 0 else "same way"), car.kind, car.half_len * 2.0, car.x, r.track.curvature(r.s),
+			daze * 0.1, fight * 0.1, shove, r._missed.get(car.get_instance_id(), false), last["v"] * last["v"] * absf(r.track.curvature(r.s))])
+	var out: String = "     "
+	for back: int in [50, 40, 30, 25, 20, 15, 12, 9, 6, 3, 1]:
+		if back > trail.size():
+			continue
+		var e: Dictionary = trail[-back]
+		var c: Variant = (e["cars"] as Dictionary).get(car)
+		var near: String = ""
+		if back in [30, 20, 9]:
+			for o: Traffic.Vehicle in e["cars"]:
+				var p: Vector3 = e["cars"][o]
+				if o != car and p.x - e["s"] < 160.0:
+					near += "(%+.0f x%.1f %+.0f)" % [p.x - e["s"], p.y, p.z]
+		if back < 10:
+			near += "[side %+.1f lat %+.0f/%+.0f st %+.2f lead %+.1f h %.1f w %.2f near %s wob %.1f]" % [e["side"], e["lat"], e["need"], e["steer"], e["lead"], e["h"], e["heavy"], e["near"], e["wobble"]]
+		out += " | -%.1f: x%.1f>%.1f v%.0f>%.0f gap %.0f at x%.1f %+.0f k%.4f%s%s" % [back * 0.1, e["x"], e["aim"], e["v"], e["aim_v"], (c.x - e["s"] - car.half_len) if c != null else -1.0, c.y if c != null else 0.0, c.z if c != null else 0.0,
+				r.track.curvature(e["s"]), "B%.1f" % e["brake"] if e["brake"] > 0.0 else "", near]
+	print(out)
 
 
 func _total(d: Dictionary) -> int:
