@@ -17,7 +17,7 @@ float hash(vec2 p) {
 void vertex() {
 	dims = INSTANCE_CUSTOM;
 	is_wall = 1.0 - step(0.5, abs(NORMAL.y));
-	wall = vec2((abs(NORMAL.x) > 0.5 ? VERTEX.z * dims.z : VERTEX.x * dims.x) + 0.5 * dims.x, VERTEX.y * dims.y);
+	wall = vec2((abs(NORMAL.x) > 0.5 ? VERTEX.z * dims.z : VERTEX.x * dims.x) + 0.5 * dims.x, (VERTEX.y + 0.5) * dims.y);
 }
 
 void fragment() {
@@ -48,7 +48,7 @@ void fragment() {
 	float room = mix(0.35, 1.0, smoothstep(0.3, 0.8, f.y)) * (0.6 + 0.4 * texture(noise_tex, cell * 0.17 + f * 0.05).r);
 
 	float n1 = texture(noise_tex, wall * 0.03 + seed).r;
-	float n2 = texture(noise_tex, wall * vec2(0.25, 0.03) + seed).r;
+	float n2 = texture(noise_tex, wall * vec2(0.12, 0.02) + seed).r;
 	float brick_on = step(0.45, fract(seed * 5.1));
 	vec2 br = vec2(wall.x / 0.44 + 0.5 * mod(floor(wall.y / 0.15), 2.0), wall.y / 0.15);
 	vec2 bf = abs(fract(br) - 0.5);
@@ -59,6 +59,6 @@ void fragment() {
 	base = mix(base, base * 1.3 + 0.01, sill * 0.35 * (1.0 - smoothstep(0.03, 0.15, ab)));
 	ALBEDO = mix(base, vec3(0.02, 0.024, 0.03), win);
 	ROUGHNESS = mix(0.9, 0.10, glass);
-	vec3 spill = base * vec3(1.0, 0.62, 0.32) * exp(-max(wall.y, 0.0) * 0.22) * is_wall * 0.9 * (1.0 - win);
+	vec3 spill = base * vec3(1.0, 0.62, 0.32) * exp(-max(wall.y, 0.0) * 0.22) * is_wall * 0.30 * (1.0 - win);
 	EMISSION = warm * glass * on * glow * room * (0.25 + 0.75 * hash(cell * 1.7 + seed)) + spill;
 }
