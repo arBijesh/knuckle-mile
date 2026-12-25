@@ -1,6 +1,6 @@
 extends Node
 ## Tests without a window: long play, controller, even movement, music, garage flag, kicks, first start.
-## godot --headless --fixed-fps 60 --path . scenes/test_steady.tscn -- --long rounds=4 | --pad | --music | --extras
+## godot --headless --fixed-fps 60 --path . scenes/test_steady.tscn -- --long rounds=4 | --ends venue=cutter rounds=8 | --pad | --music | --extras
 ## godot --headless --fixed-fps 144 --path . scenes/test_steady.tscn -- --even venue=gullcoast
 ## Without a window Save uses its own file, so the player's progress is never read or written.
 
@@ -33,6 +33,8 @@ func _ready() -> void:
 	await frames(5)
 	if args.has("--long"):
 		await _long()
+	elif args.has("--ends"):
+		await _ends()
 	elif args.has("--pad"):
 		await _pad()
 	elif args.has("--even"):
@@ -73,8 +75,14 @@ func _long() -> void:
 		for v: String in Save.VENUES:
 			await m.start_race(v, 1)
 			played += await _ride(float(opt["race"]), false)
+			var was := _where()
+			for i in 20:                          # moving him in mid-crash would leave his bike behind
+				if not m.race.player.is_riding():
+					await _ride(1.0, false)
 			m.race.player.s = m.race.track.length - 250.0
 			played += await _ride(60.0, true)
+			if m.race.phase != "results":
+				print("     before the jump: %s\n     now: %s" % [was, _where()])
 			ui.restart.emit()                      # "Race here again"
 			await loaded()
 			played += await _ride(12.0, false)
@@ -114,6 +122,34 @@ func _long() -> void:
 		print("LONG last round against the one before, %-10s objects %+d, nodes %+d, resources %+d, memory %+.2f MB" % [Save.VENUES[i],
 			b.objects - a.objects, b.nodes - a.nodes, b.resources - a.resources, b.mb - a.mb])
 		check(b.orphans <= a.orphans and b.objects - a.objects < 150 and b.mb - a.mb < 3.0, "no growth on " + Save.VENUES[i])
+
+
+## Many race endings on one road: does the results screen always come?
+func _ends() -> void:
+	for n in int(opt["rounds"]):
+		await m.start_race(opt["venue"], 1)
+		await _ride(10.0 + 7.0 * n, false)
+		var was := _where()
+		for i in 20:                          # moving him in mid-crash would leave his bike behind
+			if not m.race.player.is_riding():
+				await _ride(1.0, false)
+		m.race.player.s = m.race.track.length - 250.0
+		for part in 12:
+			await _ride(5.0, part == 11)
+			if part > 3 and m.race.phase != "results":
+				print("     %d s: %s" % [part * 5 + 5, _where()])
+			elif m.race.phase == "results":
+				break
+		if m.race.phase != "results":
+			print("     before the jump: ", was)
+		else:
+			print("ok   results after ", _where())
+
+
+func _where() -> String:
+	var p: PlayerBike = m.race.player
+	return "phase %s, state %d for %.1f s, s %.1f of %.0f, x %.2f, h %.2f, %.0f km/h, throttle %.1f, brake %.1f, health %.0f, input %s" % [m.race.phase, p.state,
+		p.state_time if "state_time" in p else -1.0, p.s, m.race.track.length, p.x, p.h, p.speed * 3.6, p.throttle, p.brake, p.bike_health, p.input_enabled]
 
 
 func _row(_v: String) -> Dictionary:
