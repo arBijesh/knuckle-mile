@@ -37,3 +37,12 @@ not use their images as textures or trace them. The reference for every decision
 6. Camera: real lens feel, restrained motion blur, fine grain, no heavy bloom, tint or vignette.
 Reject any screenshot that shows primitives, untextured shapes, hovering objects, tiling, plastic skin or
 empty horizons. Stand-ins must never appear in a finished screen; use a photo-lit real asset or nothing.
+
+## Riders and bike surfaces
+- Hands: `_grip_hand()` in bike_visual.gd closes the palm round the bar (`GRIP_OUT` holds which way each body's right grip
+  points, from `tools/modeling/ride_targets.py`); `_hold` fades that in and out for punches, crashes and remounts. A new bike
+  body needs its own `GRIP_OUT`, `HANG` and `STANCE` line. Hand to grip was 6 to 10 cm off in the tuck and in bends before this.
+- Body: `_tuck`, `_hang` and `_sit` follow speed, lean and brakes a little late, as a body does.
+- `fx_suit.gdshader` draws all leather. `gain` is 1 / the mean of the suit texture: without it black leather came out pure
+  black and lost its folds. `fx_body.gdshader` draws the paint of bikes and helmets with the baked shade in vertex colour.
+- The tail light is dim until the brake is used, so braking reads from the chase camera.
