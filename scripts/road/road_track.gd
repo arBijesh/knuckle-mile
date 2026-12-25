@@ -6,6 +6,7 @@ extends Node3D
 ## advances and can never cross itself. Terrain uses the true road normal out to NEAR metres and
 ## world X beyond that. Rows therefore never fold over each other, and terrain cannot cover the road.
 
+const ROAD_LAYER := 1 << 9     ## render layer of the road and its verges, for the headlight pool of the player
 const DS := 2.0                 ## spacing of the sampled centre line
 const ROW_STEP := 2             ## centre-line samples per mesh row (4 m rows)
 const MARGIN_BACK := 500.0      ## road that exists before s = 0
@@ -520,6 +521,7 @@ func _build_meshes() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		mi.position = origin
+		mi.layers |= ROAD_LAYER
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if flat_land else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		holder.add_child(mi)
 		row = last

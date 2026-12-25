@@ -54,9 +54,12 @@ void fragment() {
 	float dist = length(VERTEX);
 	float t = TIME;
 	vec2 p = wp.xz;
-	float fade = 1.0 / (1.0 + dist * 0.012);
-	vec2 sl = chop(p, t, 0.021, vec2(0.006, -0.004)) * 1.5 + chop(p.yx, t, 0.057, vec2(-0.011, 0.007)) * 1.3
-		+ chop(p, t, 0.17, vec2(0.03, 0.021)) * 1.1 * fade + chop(p.yx, t, 0.49, vec2(-0.05, 0.06)) * 0.8 * fade;
+	// Ripples smaller than a pixel cannot be drawn: they fade into a rougher surface instead of white speckle.
+	float grain = max(length(dFdx(p)), length(dFdy(p)));
+	vec4 seen = 1.0 / (1.0 + pow(grain * vec4(0.021, 0.057, 0.17, 0.49) * 14.0, vec4(2.0)));
+	vec2 sl = chop(p, t, 0.021, vec2(0.006, -0.004)) * 1.5 * seen.x + chop(p.yx, t, 0.057, vec2(-0.011, 0.007)) * 1.3 * seen.y
+		+ chop(p, t, 0.17, vec2(0.03, 0.021)) * 1.1 * seen.z + chop(p.yx, t, 0.49, vec2(-0.05, 0.06)) * 0.8 * seen.w;
+	float blurred = 1.0 - dot(seen, vec4(0.25));
 	float gust = smoothstep(0.35, 0.7, texture(noise_tex, p * 0.0016 + t * 0.0009).r);
 	vec3 n = normalize(INV_VIEW_MATRIX * vec4(NORMAL * (FRONT_FACING ? 1.0 : 1.0), 0.0)).xyz;
 	n = normalize(n + vec3(sl.x, 0.0, sl.y) * mix(1.6, 3.2, gust) * mix(1.0, 0.55, smoothstep(100.0, 1500.0, dist)));
@@ -74,6 +77,7 @@ void fragment() {
 
 	vec3 fa = texture(noise_tex, p * 0.031 + t * 0.004).rgb, fb = texture(noise_tex, p * 0.21 - t * 0.012).rgb, fc = texture(noise_tex, p * 0.9 + t * 0.02).rgb;
 	float lace = smoothstep(0.050, 0.0, abs(fb.r - 0.5)) * 0.8 + smoothstep(0.50, 0.62, fb.g * 0.55 + fc.b * 0.45) * 0.7;
+	lace = mix(lace, 0.16, 1.0 - seen.z); // far away the averaged noise would read as solid foam
 	float ph = shore * 1.05 + t * 0.62 + (textureLod(noise_tex, p * 0.004, 3.0).r - 0.5) * 9.0;
 	float roll = pow(0.5 + 0.5 * sin(ph - 0.5), 3.0) * smoothstep(7.0, 3.0, shore) * smoothstep(0.45, 0.60, fa.r + 0.12);
 	float wash = 1.0 - smoothstep(0.10, 0.9 + 1.1 * fa.g, vert);
@@ -84,7 +88,7 @@ void fragment() {
 
 	ALBEDO = col;
 	SPECULAR = 0.27; // water, F0 0.02
-	ROUGHNESS = mix(mix(0.10, 0.30, smoothstep(40.0, 1600.0, dist)), 0.85, foam);
+	ROUGHNESS = mix(mix(0.10, 0.34, blurred), 0.85, foam);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALPHA = clamp(smoothstep(0.0, 0.18, vert) * (0.72 + 0.28 * (1.0 - exp(-vert * 0.9))) + foam * 0.3, 0.0, 1.0);
 }

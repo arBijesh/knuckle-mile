@@ -13,6 +13,12 @@ the end of a 20-minute continuous session, with ~25% frame-time headroom so the 
 - Graphics owns MSAA, TAA/MetalFX and render scale. Do not pay for MSAA and temporal AA together.
 - Chunk every MultiMesh along the road with visibility ranges; no shadows on far chunks.
 - Show every effect once while loading. Pause the race when the window loses focus.
+- Never use TIME in the shader of scenery that is drawn in large numbers: the engine then draws all of it a second
+  time for motion vectors. Scenery passes its own `clock` instead.
+- The engine's SSAO and SSR need surface normals, which costs a second pass over the whole scene. Dry and damp roads
+  below Ultra use ContactAoEffect (depth only); wet Ironside and Ultra keep the engine's versions.
+- Judge a change by switching it on and off within one frozen frame. Heat and other programs move the GPU time of
+  separate runs by several milliseconds.
 
 ## Steadiness
 Tests without a window: `scenes/test_steady.tscn -- --long rounds=4 | --pad | --music | --extras`, and `--even` with `--fixed-fps 144`.

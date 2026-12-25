@@ -10,17 +10,17 @@ const PRESETS: PackedStringArray = ["Medium", "High", "Ultra"]
 const QUALITY := {
 	"Medium": {
 		"lines": 648.0, "shadow": 2048, "shadow_q": 1, "splits": 2, "shadow_dist": 110.0,
-		"ssao": true, "ssao_q": 0, "ssil": false, "ssr": false, "ssr_steps": 0, "volumetric": false, "sdfgi": false,
+		"ssao": true, "ssao_q": 0, "own_ao": true, "ssil": false, "ssr": false, "ssr_steps": 0, "volumetric": false, "sdfgi": false,
 		"glow": true, "blur": true, "lod": 2.0, "contact": false, "radiance": 128, "aniso": 2,
 	},
 	"High": {
 		"lines": 720.0, "shadow": 4096, "shadow_q": 2, "splits": 4, "shadow_dist": 140.0,
-		"ssao": true, "ssao_q": 1, "ssil": false, "ssr": true, "ssr_steps": 40, "volumetric": false, "sdfgi": false,
+		"ssao": true, "ssao_q": 1, "own_ao": true, "ssil": false, "ssr": true, "ssr_steps": 40, "volumetric": false, "sdfgi": false,
 		"glow": true, "blur": true, "lod": 1.0, "contact": false, "radiance": 256, "aniso": 3,
 	},
 	"Ultra": {
 		"lines": 864.0, "shadow": 8192, "shadow_q": 4, "splits": 4, "shadow_dist": 260.0,
-		"ssao": true, "ssao_q": 2, "ssil": true, "ssr": true, "ssr_steps": 80, "volumetric": true, "sdfgi": true,
+		"ssao": true, "ssao_q": 2, "own_ao": false, "ssil": true, "ssr": true, "ssr_steps": 80, "volumetric": true, "sdfgi": true,
 		"glow": true, "blur": true, "lod": 0.7, "contact": true, "radiance": 512, "aniso": 4,
 	},
 }
@@ -50,7 +50,7 @@ const LIGHTING := {
 			"cloud_lit": Color(1.0, 0.98, 0.95), "cloud_dark": Color(0.56, 0.61, 0.69), "cover": 0.38, "energy": 0.95, "cloud_soft": 0.30},
 	},
 	"pinehollow": { # thick cloud after rain: no hard key, the whole sky is the lamp
-		"sun_az": 210.0, "sun_el": 48.0, "sun_color": Color(0.96, 0.98, 1.0), "sun_energy": 0.35, "sun_size": 9.0,
+		"sun_az": 210.0, "sun_el": 48.0, "sun_color": Color(0.96, 0.98, 1.0), "sun_energy": 0.35, "sun_size": 9.0, "shadow_near": 50.0,
 		"sky_mean": 0.95, "exposure": 0.66, "contrast": 1.46, "saturation": 1.06, "sky_view": 0.80, "ground": Color(0.07, 0.075, 0.04),
 		"fog_color": Color(0.66, 0.71, 0.75), "fog_density": 0.0016, "fog_scatter": 0.0, "fog_height": 12.0, "fog_height_density": 0.0040,
 		"haze": 0.0, "wetness": 0.45, "glow": 0.12, "vol": 0.006, "hdri": ["overcast", "forest", "mist"],
@@ -71,7 +71,7 @@ const LIGHTING := {
 	"ironside": { # wet street under lamps: moonlight is only a hint, sky glow lifts the blacks
 		"sun_az": 160.0, "sun_el": 38.0, "sun_color": Color(0.66, 0.76, 1.0), "sun_energy": 0.05, "sun_size": 0.6,
 		"sky_mean": 0.055, "exposure": 1.5, "contrast": 1.36, "saturation": 1.04, "sky_view": 0.24, "night": true, "ground": Color(0.10, 0.095, 0.09),
-		"fog_color": Color(0.060, 0.050, 0.043), "fog_density": 0.0024, "fog_scatter": 0.0, "fog_height": 10.0, "fog_height_density": 0.0020,
+		"fog_color": Color(0.050, 0.054, 0.066), "fill": Color(0.17, 0.215, 0.30), "fog_density": 0.0024, "fog_scatter": 0.0, "fog_height": 10.0, "fog_height_density": 0.0020,
 		"haze": 0.0, "wetness": 0.72, "glow": 0.28, "vol": 0.008, "hdri": ["qwantani_night", "night", "city"],
 		"ridge": {"height": 0.0, "mesa": 0.0, "haze": 0.9, "albedo": Color(0.05, 0.05, 0.05)}, "ae_min": 85.0, "ae_max": 125.0,
 		"sky": {"zenith": Color(0.10, 0.12, 0.17), "horizon": Color(0.34, 0.27, 0.22), "sun_glow": Color(0.12, 0.14, 0.18),
@@ -95,6 +95,7 @@ static var current_venue: String = ""
 
 static var _env_ref: WeakRef
 static var _blur: MotionBlurEffect
+static var _ao: ContactAoEffect
 static var _haze: float = 0.0
 static var _hdri_info: Dictionary = {}
 static var _hdri_files: PackedStringArray = []
@@ -222,7 +223,7 @@ static func _apply_server(q: Dictionary) -> void:
 	RenderingServer.environment_set_ssao_quality(q["ssao_q"] as RenderingServer.EnvironmentSSAOQuality, true, 0.5, 2, 60.0, 160.0)
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_LOW, true, 0.5, 3, 50.0, 150.0)
 	RenderingServer.environment_set_ssr_half_size(true)
-	RenderingServer.environment_glow_set_use_bicubic_upscale(true)
+	RenderingServer.environment_glow_set_use_bicubic_upscale(q["sdfgi"]) # Ultra only: no visible gain at this low glow
 	RenderingServer.environment_set_volumetric_fog_volume_size(64, 64)
 	RenderingServer.gi_set_use_half_resolution(true)
 	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_MEDIUM, true)
@@ -273,14 +274,29 @@ static func _apply_sun(sun: DirectionalLight3D, light: Dictionary, q: Dictionary
 	sun.directional_shadow_split_3 = 0.42
 	sun.directional_shadow_blend_splits = q["splits"] == 4
 	sun.directional_shadow_fade_start = 0.82
+	if light.has("shadow_near") and not q["sdfgi"]: # no far shadow shows under thick cloud
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = light["shadow_near"]
+		sun.directional_shadow_split_1 = 0.25
 	# Under a low sun, contact shadows cover the far road in ripples.
 	sun.shadow_contact_shadows_allow = bool(q["contact"]) and casts and float(light["sun_el"]) > 20.0
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 
 
+static func _uses_ssr(light: Dictionary, q: Dictionary) -> bool:
+	return q["ssr"] and (float(light["wetness"]) > 0.3 or q["sdfgi"])
+
+
+static func _uses_own_ao(light: Dictionary, q: Dictionary) -> bool:
+	return q["ssao"] and q["own_ao"] and not _uses_ssr(light, q)
+
+
 static func _apply_environment(e: Environment, light: Dictionary, q: Dictionary) -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = float(light.get("ambient", 1.0))
+	# Night: cool fill in the shade, so the warm street lamps do not turn the whole town brown.
+	e.ambient_light_sky_contribution = 0.35 if light.has("fill") else 1.0
+	e.ambient_light_color = light.get("fill", Color.BLACK)
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.tonemap_exposure = light["exposure"]
@@ -288,7 +304,9 @@ static func _apply_environment(e: Environment, light: Dictionary, q: Dictionary)
 	e.adjustment_enabled = true
 	e.adjustment_saturation = light["saturation"]
 
-	e.ssao_enabled = q["ssao"]
+	# The engine's own contact shading draws the scene twice. Reflections need that second pass anyway; without
+	# them ContactAoEffect does the same job from the depth picture.
+	e.ssao_enabled = q["ssao"] and not _uses_own_ao(light, q)
 	e.ssao_radius = 0.55
 	e.ssao_intensity = 3.4
 	e.ssao_power = 1.5
@@ -296,8 +314,8 @@ static func _apply_environment(e: Environment, light: Dictionary, q: Dictionary)
 	e.ssil_enabled = q["ssil"]
 	e.ssil_radius = 3.0
 	e.ssil_intensity = 0.8
-	# Screen-space reflections only pay off on wet ground; dry venues skip the cost below Ultra.
-	e.ssr_enabled = q["ssr"] and (float(light["wetness"]) > 0.2 or q["sdfgi"])
+	# Screen-space reflections only pay off on wet ground; dry and merely damp roads skip the cost below Ultra.
+	e.ssr_enabled = _uses_ssr(light, q)
 	e.ssr_max_steps = maxi(int(q["ssr_steps"]), 1)
 	e.ssr_fade_in = 0.1
 	e.ssr_fade_out = 1.5
@@ -359,9 +377,12 @@ static func _apply_compositor(env: WorldEnvironment, light: Dictionary, q: Dicti
 		comp = Compositor.new()
 		env.compositor = comp
 	var list: Array[CompositorEffect] = comp.compositor_effects
-	if not list.has(_blur):
-		list.append(_blur)
-		comp.compositor_effects = list
+	if _ao == null:
+		_ao = ContactAoEffect.new()
+	if not list.has(_blur) or not list.has(_ao):
+		comp.compositor_effects = [_ao, _blur] as Array[CompositorEffect]
+	_ao.enabled = _uses_own_ao(light, q)
+	_ao.lit = maxf(float(light["sun_energy"]), 0.5)
 	_blur.set_meta(&"allowed", q["blur"])
 	_push_blur()
 
@@ -374,6 +395,7 @@ static func release(env: WorldEnvironment = null) -> void:
 		if _env_ref != null and _env_ref.get_ref() != env:
 			return # a newer race already owns the effect
 	_blur = null
+	_ao = null
 	_env_ref = null
 	_hdri_info.clear()
 

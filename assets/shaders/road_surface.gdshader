@@ -108,9 +108,11 @@ void fragment() {
 
 	// braking rubber
 	float sid = floor(s / 83.0), ss = s - (sid + 0.2) * 83.0, sl = 12.0 + hash1(sid + 2.0) * 26.0;
+	if (ss > 0.0 && ss < sl && hash1(sid) >= 0.45) {
 	float sx = x - (hash1(sid + 5.0) - 0.5) * 8.0 - ss * ss * 0.0009 * (hash1(sid + 7.0) - 0.5);
 	float sk = (band(sx, 0.0, 0.08, 0.05 + aax) + band(sx, 1.48, 0.08, 0.05 + aax)) * step(0.45, hash1(sid)) * smoothstep(0.0, 6.0, ss) * (1.0 - smoothstep(sl * 0.7, sl, ss));
 	col *= 1.0 - clamp(sk, 0.0, 1.0) * 0.42;
+	}
 
 	// paint, worn off the high stones first
 	float chip = smoothstep(0.38, 0.72, h * 0.55 + nD.r * 0.40 + nB.b * 0.35 - 0.12 + path * 0.10);
@@ -149,19 +151,22 @@ void fragment() {
 	col = mix(col, shoulder_col * mix(0.7, 1.2, nD.r), grit * 0.62);
 	rough = mix(rough, 0.95, grit);
 	// town: granite kerb, then paving slabs with stains and open joints
+	float slab = 0.0;
+	if (town > 0.5) {
 	float sx2 = ax - half_w - 0.24;
 	vec2 sl2 = vec2(sx2 / 0.9, s / 0.9 + 0.5 * mod(floor(sx2 / 0.9), 2.0));
 	vec2 sf = abs(fract(sl2) - 0.5);
 	float joint = smoothstep(0.482 - aas, 0.496, max(sf.x, sf.y));
-	float slab = hash2(floor(sl2)).x;
+	slab = hash2(floor(sl2)).x;
 	vec3 pave = shoulder_col * mix(0.72, 1.12, slab) * mix(0.62, 1.2, nC.g) * mix(0.55, 1.45, clamp(fl * 3.0, 0.0, 1.0)) * (1.0 - joint * 0.7);
 	pave *= 1.0 - smoothstep(0.62, 0.70, nB.r * 0.6 + nC.b * 0.42) * 0.45;
 	float kerb = band(ax, half_w + 0.12, 0.12, aax);
 	pave = mix(pave, shoulder_col * 1.15 * mix(0.55, 1.1, nD.r) * (1.0 - band(mod(s, 1.0), 0.0, 0.008, aas) * 0.7), kerb);
 	float over = smoothstep(half_w - aax, half_w + aax, ax);
-	gcol = mix(gcol, pave, town);
-	to_g = mix(to_g, over, town);
-	gn = mix(gn, vec3(n.xy * (1.0 - joint), 1.0), town);
+	gcol = pave;
+	to_g = over;
+	gn = vec3(n.xy * (1.0 - joint), 1.0);
+	}
 	col = mix(col, gcol, to_g);
 	rough = mix(rough, mix(0.95, 0.78 - 0.2 * slab, town), to_g);
 	n = normalize(mix(n, gn, to_g));
@@ -169,14 +174,17 @@ void fragment() {
 	col *= 1.0 - band(ax, mix(brk, half_w - 0.05, town), 0.03 + town * 0.08, 0.05 + town * 0.1) * 0.45;
 
 	// rain: everything darkens, and water stands in ruts, gutters and low patches
+	float damp = 0.0, puddle = 0.0;
+	if (wet > 0.0) {
 	float level = nA.g * 0.45 + nB.b * 0.40 + path * 0.07 + town * band(ax, half_w - 0.2, 0.2, 0.3) * 0.14 - paint * 0.01 + (0.5 - h) * 0.05;
 	level += (nC.g - 0.5) * 0.07 + (nD.b - 0.5) * 0.035;
-	float puddle = smoothstep(0.555, 0.625, level + wet * 0.08) * smoothstep(0.12, 0.45, wet) * (1.0 - to_g * (1.0 - town * 0.4));
-	float damp = wet * mix(0.65, 1.0, smoothstep(0.35, 0.55, level + wet * 0.1));
+	puddle = smoothstep(0.555, 0.625, level + wet * 0.08) * smoothstep(0.12, 0.45, wet) * (1.0 - to_g * (1.0 - town * 0.4));
+	damp = wet * mix(0.65, 1.0, smoothstep(0.35, 0.55, level + wet * 0.1));
 	col *= mix(1.0, 0.50, max(damp, puddle));
 	rough = mix(rough, rough * 0.42, damp);
 	rough = mix(rough, 0.035, puddle);
 	n = mix(n, vec3(0.0, 0.0, 1.0), max(puddle, damp * 0.35));
+	}
 
 	ALBEDO = clamp(col, vec3(0.0), vec3(0.8));
 	ROUGHNESS = clamp(rough, 0.03, 1.0);

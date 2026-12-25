@@ -17,6 +17,7 @@ uniform vec3 green_b : source_color = vec3(0.40, 0.42, 0.23);
 uniform vec3 straw_a : source_color = vec3(0.56, 0.49, 0.34);
 uniform vec3 straw_b : source_color = vec3(0.68, 0.61, 0.46);
 uniform float bend = 0.16;
+uniform float clock = 0.0; // wind time from Scenery. TIME here would make the engine draw every plant in an extra pass.
 instance uniform vec2 place; // s where the patch starts, side (-1 or 1)
 varying vec3 vc;
 varying flat vec2 rnd;
@@ -45,7 +46,7 @@ void vertex() {
 	rnd = vec2(ins.w, fract(ins.w * 37.7));
 	vc = COLOR.rgb;
 	macro = nA.r;
-	float t = TIME;
+	float t = clock;
 	float gust = textureLod(noise_tex, g.xz * 0.010 + vec2(t * 0.05, t * 0.028), 1.0).g;
 	float sw = 0.35 + (gust - 0.35) * 3.0 + sin(t * 3.1 + g.x * 1.3 + g.z * 0.9 + COLOR.g * 6.0) * 0.18;
 	vec3 w = g + mat3(MODEL_MATRIX) * VERTEX * size - vec3(0.0, 0.015, 0.0);

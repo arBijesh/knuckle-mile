@@ -39,7 +39,10 @@ void fragment() {
 	float bars = smoothstep(0.44 - aa * 2.0, 0.47, pane.x) + smoothstep(0.45 - ab * 2.0, 0.48, pane.y);
 	float glass = win * (1.0 - clamp(bars, 0.0, 1.0));
 	float h = hash(cell + floor(seed * 970.0));
-	float on = step(1.0 - lit, h);
+	// offices keep whole floors lit, flats only a room here and there; some towers are almost dark
+	float busy = lit * mix(0.25, 1.7, fract(seed * 23.0)), row = hash(vec2(cell.y, floor(seed * 610.0)));
+	float on = step(1.0 - busy, h) + step(0.55, fract(seed * 13.0)) * step(0.86, row) * step(0.25, h);
+	on = min(on, 1.0) * mix(0.35, 1.0, hash(cell.yx + seed));
 	vec3 warm = mix(vec3(1.0, 0.70, 0.40), vec3(0.78, 0.90, 1.0), step(0.70, hash(cell.yy + floor(seed * 130.0))));
 	// room depth: brighter towards the ceiling light
 	float room = mix(0.35, 1.0, smoothstep(0.3, 0.8, f.y)) * (0.6 + 0.4 * texture(noise_tex, cell * 0.17 + f * 0.05).r);
@@ -51,9 +54,9 @@ void fragment() {
 	vec2 bf = abs(fract(br) - 0.5);
 	float mortar = smoothstep(0.40, 0.46, bf.y) * (1.0 - smoothstep(0.1, 0.5, fwidth(br.y)));
 	base *= mix(1.0, (0.78 + 0.44 * hash(floor(br))) * (1.0 - mortar * 0.35), brick_on * is_wall * (1.0 - smoothstep(0.3, 0.9, fwidth(br.y))));
-	base *= mix(0.70, 1.15, n1) * mix(1.0, 0.62, smoothstep(0.50, 0.70, n2) * is_wall);
+	base *= mix(0.60, 1.0, n1) * mix(1.0, 0.62, smoothstep(0.50, 0.70, n2) * is_wall);
 	float sill = (1.0 - smoothstep(0.0, 0.05 + ab, abs(f.y - 0.25))) * is_wall;
-	base = mix(base, base * 1.3 + 0.01, sill * 0.5);
+	base = mix(base, base * 1.3 + 0.01, sill * 0.35 * (1.0 - smoothstep(0.03, 0.15, ab)));
 	ALBEDO = mix(base, vec3(0.02, 0.024, 0.03), win);
 	ROUGHNESS = mix(0.9, 0.10, glass);
 	vec3 spill = base * vec3(1.0, 0.62, 0.32) * exp(-max(wall.y, 0.0) * 0.22) * is_wall * 0.9 * (1.0 - win);

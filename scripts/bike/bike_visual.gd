@@ -227,10 +227,24 @@ func set_headlight(on: bool) -> void:
 		_spot.distance_fade_enabled = true       # distant rivals keep only the lit lens
 		_spot.distance_fade_begin = 90.0
 		_spot.distance_fade_length = 30.0
+		if bike.is_player: # a pool on the road only: a lamp this bright would bleach the cars ahead
+			var pool := SpotLight3D.new()
+			pool.light_cull_mask = RoadTrack.ROAD_LAYER
+			pool.spot_range = 75.0
+			pool.spot_angle = 42.0
+			pool.spot_angle_attenuation = 2.2
+			pool.spot_attenuation = 0.0
+			pool.light_specular = 0.2
+			pool.light_volumetric_fog_energy = 0.0       # only Ultra has this fog: the lamp would fill the street with it
+			pool.light_color = _spot.light_color
+			pool.rotation.x = -0.02
+			_spot.add_child(pool)
 		_sprung.add_child(_spot)
 	# Rivals ride on in the dark; the player keeps a weak beam, or a night race could not be finished.
 	_spot.visible = on and (not damage.lamp_broken or bike.is_player)
 	_spot.light_energy = 3.5 if damage.lamp_broken else 9.0
+	for pool: SpotLight3D in _spot.get_children():
+		pool.light_energy = 5.0 if damage.lamp_broken else 26.0
 	if _node.has("LightHead"):
 		for mi in _meshes(_node["LightHead"]):
 			mi.set_instance_shader_parameter("lamp_on", (0.25 if on and bike.is_player else 0.0) if damage.lamp_broken else (1.0 if on else 0.18))
@@ -497,6 +511,8 @@ static func _material(n: String, col: Array[Color], own: Material = null) -> Mat
 		# Textured model: keep its maps and tint only the coloured parts.
 		if tint == Color.BLACK:
 			return null
+		if m == "leather" and (own as BaseMaterial3D).albedo_texture != null:
+			return _suit(own as BaseMaterial3D, tint)
 		return _tinted(own, tint)
 	if not _mats.has(key):
 		var made := _make(m, tint)
@@ -515,6 +531,15 @@ static func _tinted(own: Material, tint: Color, rough := -1.0) -> Material:
 		if rough >= 0.0:
 			copy.roughness = rough
 		_mats[key] = copy
+	return _mats[key]
+
+
+## The suit keeps the model's maps and gains leather grain and worn patches.
+static func _suit(own: BaseMaterial3D, tint: Color) -> Material:
+	var key := "suit%s%s" % [own.get_instance_id(), tint.to_html()]
+	if not _mats.has(key):
+		_mats[key] = _fx("suit", {"albedo_tex": own.albedo_texture, "normal_tex": own.normal_texture, "rough_tex": own.roughness_texture,
+				"normal_depth": own.normal_scale, "tint": tint}, tint, 0.0, 0.5)
 	return _mats[key]
 
 
