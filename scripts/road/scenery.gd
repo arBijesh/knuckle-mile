@@ -43,8 +43,6 @@ const SCANS: Dictionary[String, Dictionary] = {
 }
 ## Prepared models from assets/models/road, one list per variant; "card:" is a baked picture for the distance.
 const MODELS: Dictionary[String, Dictionary] = {
-	"conifer": {"sets": [["fir0", "card:fir_0"], ["fir1", "card:fir_1"], ["fir2", "card:fir_2"]], "ends": [105.0], "shadow": 1},
-	"conifer_far": {"sets": [["card:fir_0"], ["card:fir_1"], ["card:fir_2"]], "ends": [], "shadow": -1},
 	"fern": {"sets": [["fern_a"], ["fern_b"], ["fern_c"], ["fern_d"]], "ends": [], "shadow": -1},
 	"shack": {"sets": [["farmhouse"]], "ends": [], "shadow": 0},
 	"cabin": {"sets": [["log_cabin"]], "ends": [], "shadow": 0},
@@ -56,7 +54,34 @@ const MODELS: Dictionary[String, Dictionary] = {
 	"barrier": {"sets": [["concrete_barrier"]], "ends": [], "shadow": 0},
 	"utility_box": {"sets": [["utility_box"]], "ends": [], "shadow": 0},
 }
-const CARD_SIZE: Dictionary[String, float] = {"fir_0": 18.9, "fir_1": 14.03, "fir_2": 14.5}
+## Firs built by tools/modeling/plants.py. Each tree melts from the near mesh to a lighter one and then to a picture on
+## its own distance (metres at scale 1); "far" kinds are always pictures. Values: picks of the tree shapes 0 to 4.
+const FIRS: Dictionary[String, Array] = {"conifer": [0, 1, 2, 3], "conifer_far": [0, 1, 2, 3], "young_fir": [4]}
+const FIR_NEAR := Vector2(26.0, 36.0)
+const FIR_MID := Vector2(92.0, 116.0)
+const FIR_CELL := 96.0
+const FIR_BAND := 34.0 ## metres past the shoulder where the second row of cells starts
+## Growth on top of the venue's own list: same fields as Venues "props".
+const UNDERGROWTH: Dictionary[String, Array] = {
+	"pinehollow": [
+		{"kind": "young_fir", "per_km": 900, "d": [2.6, 34.0], "scale": [0.22, 0.95], "small": 1.4, "bias": 1.3, "clump": 0.7, "sink": 0.1},
+		{"kind": "conifer_far", "per_km": 1100, "d": [80.0, 260.0], "scale": [0.8, 1.4], "sink": 0.4, "max_slope": 1.2},
+	],
+	"gullcoast": [
+		{"kind": "heath", "per_km": 1900, "d": [0.9, 34.0], "scale": [0.7, 2.1], "bias": 1.6, "clump": 0.5, "lean": 0.5, "sink": 0.03, "range": 90.0},
+		{"kind": "bush", "per_km": 420, "d": [2.4, 40.0], "scale": [0.45, 1.25], "bias": 1.4, "clump": 0.8, "lean": 0.35, "sink": 0.05, "range": 300.0, "skirt": "heath"},
+		{"kind": "silver_bush", "per_km": 420, "d": [2.0, 45.0], "scale": [0.45, 1.2], "bias": 1.4, "clump": 0.7, "lean": 0.4, "sink": 0.04, "range": 240.0},
+		{"kind": "thicket", "per_km": 1100, "d": [34.0, 300.0], "scale": [0.8, 2.2], "bias": 1.5, "clump": 0.7, "lean": 0.4, "sink": 0.1, "range": 700.0},
+	],
+	"saltpan": [
+		{"kind": "heath", "per_km": 2200, "d": [0.9, 34.0], "scale": [0.8, 2.2], "bias": 1.5, "clump": 0.4, "lean": 0.5, "sink": 0.03, "range": 90.0},
+		{"kind": "silver_bush", "per_km": 1000, "d": [1.8, 60.0], "scale": [0.45, 1.35], "bias": 1.4, "clump": 0.6, "lean": 0.4, "sink": 0.04, "range": 260.0, "skirt": "heath"},
+		{"kind": "thicket", "per_km": 1500, "d": [30.0, 320.0], "scale": [0.6, 1.7], "bias": 1.5, "clump": 0.6, "lean": 0.4, "sink": 0.1, "range": 700.0},
+	],
+}
+const TURF: Dictionary[String, Dictionary] = { ## changes to the venue's "grass"
+	"pinehollow": {"tall": 1.5}, "gullcoast": {"density": 0.72, "tall": 1.2}, "saltpan": {"density": 0.44, "tall": 1.0, "reach": 26.0},
+}
 const STREET: Array[Array] = [["block_a", 0.75], ["block_b", 0.75], ["block_c", 0.75], ["block_d", 0.75], ["storefronts", 1.0], ["warehouse", 0.35]]
 
 const SHOP_SIGNS: Array[String] = ["BAR", "PAWN", "DINER", "LAUNDRY", "KEYS CUT", "OPEN LATE", "NOODLES", "TYRES", "BARBER", "PIES"]
@@ -70,6 +95,7 @@ var _prop_mat: ShaderMaterial = null
 var _kinds: Dictionary[String, Array] = {}
 var _batches: Dictionary[String, Dictionary] = {}
 var _last_key: String = ""
+var _firs: Dictionary[Vector3i, Array] = {} ## cell along the road, band, side -> [kind, transform]
 var _breakables: Dictionary[String, Array] = {} ## road position -> [[MultiMesh, index, foot], ...]
 var _font: Font = null
 var _clump := FastNoiseLite.new()
@@ -114,7 +140,10 @@ func populate(track: RoadTrack) -> void:
 			_line_up(prop)
 		else:
 			_scatter(prop)
+	for prop: Dictionary in UNDERGROWTH.get(String(_venue["id"]), []):
+		_scatter(prop)
 	_flush()
+	_flush_firs()
 	if _venue.has("grass"):
 		_build_grass()
 
@@ -215,7 +244,9 @@ class Shape:
 func _variants(kind: String) -> Array:
 	if not _kinds.has(kind):
 		var out: Array = []
-		if SCANS.has(kind):
+		if FIRS.has(kind):
+			out = [{"lods": [], "ends": []}] if ResourceLoader.exists("res://assets/models/plants/fir0_l0.res") else []
+		elif SCANS.has(kind):
 			out = _scan_kind(SCANS[kind], kind)
 		elif MODELS.has(kind):
 			out = _model_kind(MODELS[kind])
@@ -282,64 +313,12 @@ func _model_kind(spec: Dictionary) -> Array:
 		var meshes: Array = []
 		for f: String in files:
 			var m: Mesh = null
-			if f.begins_with("card:"):
-				m = RoadAssets.card(f.trim_prefix("card:"), CARD_SIZE.get(f.trim_prefix("card:"), 12.0))
-			else:
-				m = RoadAssets.model(f)
-				if m != null and f.begins_with("fir"):
-					m = _fir(m as ArrayMesh)
+			m = RoadAssets.model(f)
 			if m != null:
 				meshes.append(m)
 		if meshes.size() == (spec["ends"] as Array).size() + 1:
 			out.append({"lods": meshes, "ends": spec["ends"], "shadow": spec["shadow"], "tinted": true})
 	return out
-
-
-## Swaps the plain crown material for the one that hides cards seen from the side, and fills the crown out.
-func _fir(src: ArrayMesh) -> ArrayMesh:
-	var m := ArrayMesh.new()
-	for i: int in src.get_surface_count():
-		var mat: Material = src.surface_get_material(i)
-		var a: Array = src.surface_get_arrays(i)
-		if (mat as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
-			var leaf: ShaderMaterial = RoadAssets.shader_material("road_fir")
-			leaf.set_shader_parameter("leaf_tex", (mat as BaseMaterial3D).albedo_texture)
-			mat = leaf
-			a = _fuller(a)
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		m.surface_set_material(i, mat)
-	return m
-
-
-## The crown is eight upright cards round the trunk, each cut in three by height. The upper parts are repeated
-## in turn between them, turned away from the trunk, so no view looks through a gap or along a flat branch.
-func _fuller(src: Array) -> Array:
-	var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
-	var n: PackedVector3Array = src[Mesh.ARRAY_NORMAL]
-	var u: PackedVector2Array = src[Mesh.ARRAY_TEX_UV]
-	var x: PackedInt32Array = src[Mesh.ARRAY_INDEX]
-	for w: int in 8:
-		var yaw: float = 1.75 + 0.35 * sin(w * 2.4)
-		var turn: Basis = Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(0.8, 1.0, 0.8))
-		var part: int = 1 + w % 2
-		var b: int = (w * 3 + part) * 4
-		var out: Vector3 = (v[b + 1] * Vector3(1, 0, 1)).normalized()
-		var off: Vector3 = out * (1.25 if part == 1 else 0.75) - out.rotated(Vector3.UP, yaw) * 1.1 + Vector3.DOWN * 0.5
-		var o: int = v.size()
-		for k: int in 4: # corners 0 and 3 lie on the trunk, whose picture is left out
-			var tip: int = b + [1, 1, 2, 2][k]
-			var cut: float = 0.25 if k == 0 or k == 3 else 0.0
-			v.append(turn * v[b + k].lerp(v[tip], cut) + off)
-			n.append(n[b + k])
-			u.append(u[b + k].lerp(u[tip], cut))
-		x.append_array([o, o + 2, o + 1, o, o + 3, o + 2])
-	var out_arrays: Array = []
-	out_arrays.resize(Mesh.ARRAY_MAX)
-	out_arrays[Mesh.ARRAY_VERTEX] = v
-	out_arrays[Mesh.ARRAY_NORMAL] = n
-	out_arrays[Mesh.ARRAY_TEX_UV] = u
-	out_arrays[Mesh.ARRAY_INDEX] = x
-	return out_arrays
 
 
 ## Large land forms put together from scanned cliff faces, so the horizon carries real rock detail.
@@ -461,6 +440,15 @@ func _chevron(sh: Shape, flip: float) -> void:
 
 ## Queues one instance. Batches become MultiMeshes in _flush(). Chunk length follows how early LODs change.
 func _put(kind: String, s: float, xf: Transform3D, tint: Color = Color.WHITE, reach: float = FAR) -> void:
+	if FIRS.has(kind):
+		var gone: float = (xf.origin - _track.sample(s).origin).length() - _edge
+		var far: bool = kind == "conifer_far"
+		var cell := Vector3i(int(floorf(s / FIR_CELL)), int(gone > (160.0 if far else FIR_BAND)) + (2 if far else 0),
+				int((xf.origin - _track.sample(s).origin).dot(_track.sample(s).basis.x) > 0.0))
+		if not _firs.has(cell):
+			_firs[cell] = [] as Array[Array]
+		_firs[cell].append([kind, xf])
+		return
 	var size: float = 64.0 if reach < 300.0 else CHUNK
 	if not _variants(kind).is_empty():
 		var ends: Array = _variants(kind)[0]["ends"]
@@ -556,6 +544,102 @@ func _flush() -> void:
 				sh.visibility_range_end = SHADOW_REACH
 				sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	_batches.clear()
+
+
+## Every cell of the forest: up to three tree shapes in two detail steps, one set of pictures and one set of shadows.
+func _flush_firs() -> void:
+	if _firs.is_empty():
+		return
+	var tint: Array = [Color(0.66, 0.80, 0.78), Color(0.98, 0.95, 0.88)]
+	var mats: Array[ShaderMaterial] = []
+	for i: int in 5: # near, middle, picture, picture without a near version, shadow
+		var m: ShaderMaterial = RoadAssets.shader_material("road_fir" if i < 2 else "road_foliage")
+		var id: String = "res://assets/models/plants/" + ("fir_atlas" if i < 2 else "fir_far")
+		m.set_shader_parameter("leaf_tex", ResourceLoader.load(id + ".res"))
+		m.set_shader_parameter("normal_tex", ResourceLoader.load(id + "_n.res"))
+		m.set_shader_parameter("tint_a", tint[0])
+		m.set_shader_parameter("tint_b", tint[1])
+		mats.append(m)
+		if i < 2:
+			m.set_shader_parameter("fine", 1.0 - i)
+			m.set_shader_parameter("fade_in", FIR_NEAR if i == 1 else Vector2(-2.0, -1.0))
+			m.set_shader_parameter("fade_out", FIR_MID if i == 1 else FIR_NEAR)
+			_swaying.append(m)
+		else:
+			m.set_shader_parameter("fade_in", FIR_MID if i == 2 else Vector2(-2.0, -1.0))
+			m.set_shader_parameter("upright", float(i < 4))
+	var near: Array[Mesh] = []
+	var size: Array[float] = []
+	for i: int in 10:
+		var m: ArrayMesh = ResourceLoader.load("res://assets/models/plants/fir%d_l%d.res" % [i / 2, i % 2]).duplicate() as ArrayMesh
+		m.surface_set_material(0, mats[i % 2])
+		near.append(m)
+		size.append(float(m.get_meta(&"size")))
+	var cards: Array[ArrayMesh] = []
+	for i: int in 3:
+		var sh := SurfaceTool.new()
+		sh.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for q: int in (2 if i == 2 else 1):
+			for c: Vector2 in [Vector2(0, 1), Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(1, 1)]:
+				sh.set_uv(c)
+				sh.set_normal(Vector3.UP)
+				sh.add_vertex(Vector3(c.x - 0.5, 0.0, 0.0).rotated(Vector3.UP, q * PI * 0.5) * 0.5 + Vector3(0.0, 1.0 - c.y, 0.0))
+		sh.set_material(mats[2 + i])
+		cards.append(sh.commit())
+		cards[i].custom_aabb = AABB(Vector3(-0.3, 0.0, -0.3), Vector3(0.6, 1.0, 0.6))
+	for cell: Vector3i in _firs:
+		var list: Array = _firs[cell]
+		var picks: Array = [absi(hash(cell)) % 4, (absi(hash(cell)) + 1 + absi(hash(cell) / 7) % 3) % 4]
+		var far: bool = cell.y > 1
+		var origin := Vector3.ZERO
+		for e: Array in list:
+			origin += (e[1] as Transform3D).origin / list.size()
+		var groups: Dictionary[int, PackedFloat32Array] = {}
+		var all := PackedFloat32Array()
+		var reach: float = 0.0
+		var small: float = 9.0
+		for i: int in list.size():
+			var t: Transform3D = list[i][1]
+			var pick: int = 4 if list[i][0] == "young_fir" else int(picks[i % 2])
+			if far:
+				pick = i % 4
+			var k: float = t.basis.y.length()
+			var p: Vector3 = t.origin - origin
+			reach = maxf(reach, p.length())
+			small = minf(small, k)
+			var tail: Array[float] = [_rng.randf(), _rng.randf(), pick, k]
+			var b: Basis = t.basis
+			if not far:
+				groups.get_or_add(pick, PackedFloat32Array()).append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, p.x, b.x.y, b.y.y, b.z.y, p.y, b.x.z, b.y.z, b.z.z, p.z] + tail))
+			b = b * Basis.from_scale(Vector3.ONE * size[pick * 2])
+			all.append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, p.x, b.x.y, b.y.y, b.z.y, p.y, b.x.z, b.y.z, b.z.z, p.z] + tail))
+		for pick: int in groups:
+			for l: int in 2:
+				var mi: MultiMeshInstance3D = _fir_batch(near[pick * 2 + l], groups[pick], origin)
+				mi.visibility_range_begin = maxf(FIR_NEAR.x * clampf(small, 0.4, 1.2) - reach, 0.0) if l == 1 else 0.0
+				mi.visibility_range_end = (FIR_NEAR.y if l == 0 else FIR_MID.y) * 1.2 + reach + 4.0
+		var pic: MultiMeshInstance3D = _fir_batch(cards[1 if far else 0], all, origin)
+		if not far:
+			pic.visibility_range_begin = maxf(FIR_MID.x * clampf(small, 0.4, 1.2) - reach - 4.0, 0.0)
+			var shade: MultiMeshInstance3D = _fir_batch(cards[2], all, origin)
+			shade.visibility_range_end = SHADOW_REACH + reach * 0.5
+			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_firs.clear()
+
+
+func _fir_batch(mesh: Mesh, buf: PackedFloat32Array, origin: Vector3) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = buf.size() / 16
+	mm.buffer = buf
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.position = origin
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
 
 
 func _multimesh(mesh: Mesh, buf: PackedFloat32Array, n: int, origin: Vector3) -> MultiMeshInstance3D:
@@ -706,7 +790,7 @@ func _line_up(p: Dictionary) -> void:
 
 ## Grass is a pool of patches around the camera. Each looks up the terrain on the GPU (see road_grass.gdshader).
 func _build_grass() -> void:
-	var g: Dictionary = _venue["grass"]
+	var g: Dictionary = (_venue["grass"] as Dictionary).merged(TURF.get(String(_venue["id"]), {}), true)
 	var mat: ShaderMaterial = RoadAssets.shader_material("road_grass")
 	_swaying.append(mat)
 	for key: String in g:
@@ -734,7 +818,7 @@ func _build_grass() -> void:
 		m.surface_set_material(0, mat)
 		tufts.append(m)
 	var reach: float = float(g.get("reach", 26.0))
-	for ring: Array in [[0.05, minf(9.0, reach), 1000], [9.0, reach, 560]]:
+	for ring: Array in [[-0.9, minf(9.0, reach), 1100], [9.0, reach, 560]]:
 		var layouts: Array = []
 		if float(ring[1]) > float(ring[0]) + 1.0:
 			for v: int in 3:

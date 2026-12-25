@@ -30,19 +30,21 @@ vec3 ground(int c, int r) {
 void vertex() {
 	vec4 ins = INSTANCE_CUSTOM;
 	vec3 o = vec3(ins.x, 0.0, ins.y);
-	float rf = (place.x + o.z - map_s0) * 0.25, cf = clamp(o.x, 0.0, 30.99);
-	int r = int(floor(rf)), c = int(floor(cf)) + (place.y > 0.0 ? 32 : 0);
-	float fr = fract(rf), fc = fract(cf);
+	float rf = (place.x + o.z - map_s0) * 0.25, cf = min(o.x, 30.99);
+	int r = int(floor(rf)), c = int(max(floor(cf), 0.0)) + (place.y > 0.0 ? 32 : 0);
+	float fr = fract(rf), fc = cf - max(floor(cf), 0.0); // below 0: tufts out on the gravel
 	vec3 a = mix(ground(c, r), ground(c, r + 1), fr), b = mix(ground(c + 1, r), ground(c + 1, r + 1), fr);
 	vec3 g = mix(a, b, fc);
 	float steep = abs(b.y - a.y) / max(length((b - a).xz), 0.01);
 	vec3 nA = textureLod(noise_tex, g.xz * 0.019, 0.0).rgb, nB = textureLod(noise_tex, g.xz * 0.11, 0.0).rgb;
-	float wob = textureLod(noise_tex, vec2(place.y * 0.3, (place.x + o.z) * 0.024), 0.0).g - 0.5;
+	// the turf's edge, by the same sum as the gravel in road_ground.gdshader, so blades stand exactly where the green begins
+	float lip = 0.55 + (textureLod(noise_tex, vec2(place.y * 0.3, (place.x + o.z) * 0.031), 0.0).r - 0.5) * 3.2 + (textureLod(noise_tex, g.xz * 0.15, 0.0).b - 0.5) * 1.1;
+	float in_turf = o.x - lip;
 	float cover = density + (nA.r - 0.5) * patchy * 1.8 + (nB.g - 0.5) * patchy * 0.9;
-	cover *= smoothstep(0.1, 2.4, o.x + wob * 3.0) * (1.0 - smoothstep(reach * 0.8, reach, o.x)) * (1.0 - smoothstep(0.55, 1.0, steep));
+	cover *= (smoothstep(-0.55, 0.35, in_turf) * 0.9 + 0.1 * smoothstep(-1.6, -0.3, in_turf)) * (1.0 - smoothstep(reach * 0.8, reach, o.x)) * (1.0 - smoothstep(0.55, 1.0, steep));
 	cover *= step(sea_level + 2.6, g.y);
 	float keep = step(ins.z, cover);
-	float size = keep * tall * mix(0.62, 1.25, smoothstep(0.0, 5.0, o.x)) * (0.75 + clamp(cover, 0.0, 1.0) * 0.4);
+	float size = keep * tall * mix(0.45, 1.25, smoothstep(-0.6, 3.5, in_turf)) * mix(0.70, 1.45, smoothstep(0.35, 0.70, nB.r * 0.6 + nA.g * 0.4)) * (0.75 + clamp(cover, 0.0, 1.0) * 0.4);
 	rnd = vec2(ins.w, fract(ins.w * 37.7));
 	vc = COLOR.rgb;
 	macro = nA.r;
@@ -59,6 +61,7 @@ void fragment() {
 	vec3 green = mix(green_a, green_b, vc.g), straw = mix(straw_a, straw_b, vc.g);
 	float dead = clamp(vc.b * 0.75 + rnd.x * 0.75 + (macro - 0.5) * 1.8 - 0.68 + dry + vc.r * 0.22, 0.0, 1.0);
 	vec3 col = mix(green, straw, dead) * mix(0.75, 1.2, rnd.y);
+	col = mix(col, straw * 1.15, smoothstep(0.55, 1.0, vc.r) * step(0.62, fract(vc.b * 7.3 + rnd.y)) * 0.55); // some tips are in seed
 	float ao = mix(0.16, 1.0, smoothstep(0.0, 0.75, vc.r));
 	ALBEDO = col * mix(0.5, 1.0, ao);
 	if (!FRONT_FACING) NORMAL = -NORMAL;
