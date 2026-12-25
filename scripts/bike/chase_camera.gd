@@ -118,7 +118,11 @@ func step(dt: float) -> void:
 		var ahead := -frame.basis.z.rotated(up, _orbit)
 		var at := frame.origin + frame.basis.x * across
 		var near := _lift01()
-		pos = at - ahead * lerpf(5.4, 4.5, near) + up * (lerpf(2.3, 1.9, near) + _hop * 0.4)
+		var far := lerpf(5.4, 4.5, near)
+		pos = at - ahead * far + up * (lerpf(2.3, 1.9, near) + _hop * 0.4)
+		# Beside the road the land may rise: stay well above it.
+		var land: Vector3 = target.track.ground_point(rider - cos(_orbit) * far, across + sin(_orbit) * far)
+		pos.y = maxf(pos.y, land.y + 1.1)
 		look = at + up * (0.75 + _hop * 0.5) + ahead * 1.6
 	else:
 		_orbit = 0.0

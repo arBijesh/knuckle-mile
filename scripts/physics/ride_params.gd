@@ -19,7 +19,7 @@ const ROLL_WEIGHT := 1.35      ## times roll_tau
 const ROLL_RATE_USE := 0.80    ## share of the quickest roll
 const REAR_BRAKE := 4.2        ## m/s^2 from the rear brake alone
 const TOW := 0.14              ## share of the wind the best slipstream takes away
-const DEEPEST := {"standard": 48.0, "cruiser": 42.0, "tall": 48.0, "naked": 50.0, "sport": 52.0, "tourer": 48.0}   ## degrees
+const DEEPEST := {"standard": 48.0, "cruiser": 42.0, "tall": 48.0, "naked": 50.0, "big_naked": 50.0, "sport": 52.0, "tourer": 48.0}   ## degrees
 
 ## wheelbase, cg_h: m. cg_b: centre of gravity ahead of the rear tyre, m. cda: m^2 with rider.
 ## lean: degrees before parts touch down. mu: dry tyre grip. roll: lean lag, 1 = 0.15 s.
