@@ -33,6 +33,7 @@ const TIER_EASE: Array[float] = [0.975, 0.99, 1.0]  ## rivals go easier on a new
 const PACE_HELP := 0.06
 const HELP_RANGE := 150.0
 const LANES := 13
+const BRAKE_PLAN := 5.8          ## m/s^2 he counts on for traffic; leaning over leaves less than on a straight
 ## Pace and damage to the player for each setting.
 const DIFFICULTY := {"easy": [0.97, 0.7], "normal": [1.0, 1.0], "hard": [1.025, 1.25]}
 const COOL_OFF := 25.0           ## seconds for full anger to fade
@@ -185,8 +186,8 @@ func _cruise_speed() -> float:
 
 ## Fastest speed now that still lets the rider slow in time for every bend in view.
 func _bend_speed() -> float:
-	var brk: float = float(stats.get("brake", 11.0)) * lerpf(0.55, 0.75, skill)
-	var grip: float = 10.0 * float(stats.get("handling", 1.0)) * lerpf(0.66, 0.84, skill)
+	var brk: float = chassis().brake_hard * lerpf(0.55, 0.70, skill)
+	var grip: float = 10.0 * float(stats.get("handling", 1.0)) * lerpf(0.67, 0.84, skill)
 	var best: float = INF
 	var d: float = 0.0
 	var view: float = speed * speed / (2.0 * brk) + 25.0
@@ -263,7 +264,7 @@ func _attack_reach() -> float:
 ## Scores a fan of positions across the road and returns [x, speed].
 func _choose_lane(want_x: float, v: float) -> Array:
 	var hw: float = track.half_width(s)
-	var view: float = lerpf(3.4, 4.8, skill)
+	var view: float = lerpf(4.4, 5.6, skill)
 	var ahead: float = maxf(40.0, (speed + 24.0) * view)
 	var blind: bool = traffic != null and traffic.is_blind(s, s + ahead)
 	var cars: Array[Traffic.Vehicle] = []
@@ -276,7 +277,9 @@ func _choose_lane(want_x: float, v: float) -> Array:
 		for o: Dictionary in track.obstacles_near(s + 30.0, 45.0):
 			if not bool(o.get("breakable", false)) and absf(float(o["x"])) - float(o["radius"]) < hw:
 				_solids.append(o)
-	var slide: float = maxf(2.5, minf(speed * 0.55, 8.0))
+	# Near the limit of a bend there is little left for crossing the road.
+	var tight: float = clampf(maxf(absf(track.curvature(s)), absf(track.curvature(s + speed * 1.5))) * speed * speed / 9.0, 0.0, 3.0)
+	var cross: float = maxf(1.2, 9.0 * float(stats.get("handling", 1.0)) - absf(track.curvature(s)) * speed * speed * DRIFT)
 	var best_x: float = want_x
 	var best_cost: float = INF
 	var best_v: float = v
@@ -284,7 +287,7 @@ func _choose_lane(want_x: float, v: float) -> Array:
 		var c: float = want_x if i == LANES else lerpf(-hw + 0.7, hw - 0.6, i / float(LANES - 1))
 		var cost: float = absf(c - want_x) * 0.55 + absf(c - _aim_x) * 0.25
 		if c < 0.4:
-			cost += 2.2 + (0.4 - c) * 0.35 + (9.0 if blind else 0.0)
+			cost += 2.2 + (0.4 - c) * 0.35 + (9.0 if blind else 0.0) + tight * (1.5 + 0.8 * (0.4 - c))
 		var v_here: float = v
 		for car: Traffic.Vehicle in cars:
 			var ds: float = car.s - s
@@ -295,7 +298,7 @@ func _choose_lane(want_x: float, v: float) -> Array:
 					var miss: float = absf(c - car.x_after(due)) - car.half_wid - 0.9
 					if miss < 0.8:
 						cost += 40.0 * (1.0 - due / view) + 14.0
-						v_here = minf(v_here, sqrt(2.0 * 7.5 * maxf(0.0, ds - car.half_len - 5.0)))
+						v_here = minf(v_here, sqrt(2.0 * BRAKE_PLAN * maxf(0.0, ds - car.half_len - 5.0)))
 				continue
 			var room: float = absf(c - car.x) - car.half_wid - 0.35
 			var front: float = ds - car.half_len - 1.0
@@ -313,22 +316,25 @@ func _choose_lane(want_x: float, v: float) -> Array:
 					v_here = minf(v_here, maxf(0.0, car.vel()) + front * 0.3)
 				continue
 			var t: float = front / closing
-			if t > view or (t > 0.7 and _reads_late(car)):
+			if t > view or (t > 1.9 and _reads_late(car)):
 				continue
 			var near: float = 1.0 - t / view
 			if room < 0.55:
 				cost += (0.55 - maxf(room, -1.0)) * (6.0 + 46.0 * near * near)
 				if room < 0.15:
 					# Would have to slow down for it here.
-					var limit: float = sqrt(pow(maxf(0.0, car.vel()), 2.0) + 2.0 * 7.5 * maxf(0.0, front - 4.0))
+					var limit: float = sqrt(pow(maxf(0.0, car.vel()), 2.0) + 2.0 * BRAKE_PLAN * maxf(0.0, front - 4.0))
 					v_here = minf(v_here, limit)
 					if car.dir < 0:
 						cost += 30.0 * near + 10.0
 			# Is there time to get across before reaching it?
 			if (x - car.x) * (c - car.x) < 0.0 or absf(x - car.x) < car.half_wid + 0.5:
-				var need: float = absf(c - x) / slide + 0.25
+				# A heavy bike leans over, crosses and picks itself up again: about 1.4 s for a lane.
+				var way: float = absf(c - x - lateral_v * 0.3)
+				var need: float = 0.35 + maxf((0.72 if speed > 8.0 else 1.2) * sqrt(way), way / cross)
 				if need > t and room >= 0.0:
 					cost += 45.0 * clampf(need - t, 0.0, 1.0) + 6.0
+					v_here = minf(v_here, sqrt(pow(maxf(0.0, car.vel()), 2.0) + 2.0 * BRAKE_PLAN * maxf(0.0, front - 4.0)))
 		for o: Dictionary in _solids:
 			var front: float = float(o["s"]) - s
 			if front > -1.0 and front < speed * 2.5 and absf(c - float(o["x"])) < float(o["radius"]) + 0.7:
@@ -348,25 +354,36 @@ func _choose_lane(want_x: float, v: float) -> Array:
 				cost += 7.0 * (1.1 - gap)
 			elif gap < 1.0 and speed > o.speed + 0.5:
 				var t: float = (ds - 2.0) / (speed - o.speed)
-				if t < 2.5:
-					cost += 5.0 * (1.0 - t / 2.5) + 0.8
-					if t < 0.8:
+				if t < 3.2:
+					cost += 5.0 * (1.0 - t / 3.2) + 0.8
+					if t < 1.3:
 						v_here = minf(v_here, o.speed + 2.0)
 		cost += maxf(0.0, v - v_here) * 0.28
 		if cost < best_cost:
 			best_cost = cost
 			best_x = c
 			best_v = v_here
+	# Will he really be clear of it by then? If not, he brakes as well as steers.
+	for car: Traffic.Vehicle in cars:
+		var front: float = car.s - s - car.half_len - 1.0
+		var closing: float = speed - car.vel()
+		if car.across != 0 or front <= 0.0 or closing <= 0.5 or front > closing * (1.9 if _missed.get(car.get_instance_id(), false) else 2.8):
+			continue
+		var from: float = x + lateral_v * 0.3
+		var can: float = pow(maxf(0.0, front / closing - 0.4) / 0.72, 2.0)
+		if absf(from + clampf(best_x - from, -can, can) - car.x) < car.half_wid + 0.6:
+			best_v = minf(best_v, sqrt(pow(maxf(0.0, car.vel()), 2.0) + 2.0 * BRAKE_PLAN * maxf(0.0, front - 3.0)))
 	return [best_x, best_v]
 
 
 ## A tow from the bike in front, the same one the player gets from Race.
 func _draft() -> void:
-	set_slipstream(wake_of(self, world_bikes))
+	set_slipstream(wake_of(self, world_bikes, traffic))
 
 
 ## 0..1 slipstream from the best placed bike ahead. Race should use this for the player too.
-static func wake_of(b: BikeBase, all: Array[BikeBase]) -> float:
+## Cars, vans and trucks going the same way tow as well, the bigger the further.
+static func wake_of(b: BikeBase, all: Array[BikeBase], cars: Traffic = null) -> float:
 	var best: float = 0.0
 	if b.speed < 22.0:
 		return best
@@ -375,6 +392,14 @@ static func wake_of(b: BikeBase, all: Array[BikeBase]) -> float:
 		if o == b or ds < 2.5 or ds > 22.0 or not o.is_riding() or absf(o.x - b.x) > 1.3:
 			continue
 		best = maxf(best, (1.0 - ds / 22.0) * (1.0 - absf(o.x - b.x) / 1.3 * 0.6) + 0.25)
+	if cars != null:
+		for v: Traffic.Vehicle in cars.between(b.s + 1.5, b.s + 32.0):
+			if v.dir < 0 or v.across != 0:
+				continue
+			var gap: float = v.s - v.half_len - b.s
+			var reach: float = 8.0 + 6.0 * v.height
+			if gap > 1.0 and gap < reach and absf(v.x - b.x) < v.half_wid + 0.3:
+				best = maxf(best, (1.0 - gap / reach) + 0.25)
 	return minf(best, 1.0)
 
 
@@ -414,14 +439,14 @@ func _use_controls(dt: float) -> void:
 	var v01: float = clampf(speed / float(stats.get("top_speed", 52.0)), 0.0, 1.2)
 	var reach: float = maxf(1.0, minf(speed * 0.55, lerpf(13.0, 10.0, v01)) * float(stats.get("handling", 1.0)))
 	var drift: float = float(track.curvature(s)) * speed * speed * DRIFT
-	var urge: float = 1.7 if target == null else 2.4
-	var want: float = clampf((_aim_x - x) * urge, -9.0, 9.0)
+	var urge: float = 2.1 if target == null else 2.4
+	var want: float = clampf((_aim_x - x) * urge, -6.5, 6.5)
 	var ask: float = clampf((want + drift) / reach, -1.0, 1.0)
 	steer = lerpf(steer, ask, 1.0 - exp(-14.0 * dt))
 	var gap: float = _aim_v - speed
 	if gap < -1.2:
 		throttle = 0.0
-		brake = clampf(-gap / 7.0, 0.1, 1.0)
+		brake = clampf(-gap / 4.0, 0.1, 1.0)
 	else:
 		brake = 0.0
 		throttle = clampf(0.72 + gap * 0.5, 0.0, 1.0)

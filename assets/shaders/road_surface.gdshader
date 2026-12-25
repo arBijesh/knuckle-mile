@@ -224,7 +224,7 @@ void fragment() {
 		vec3 lit = lamp_col * lamp_energy * street * 2.8;
 		for (int i = 0; i < tail_count; i++) {
 			vec3 L = vec3(tails[i].x - x, tails[i].z, tails[i].y - UV.y);
-			if (L.z > 0.1) lit += (tails[i].w > 0.0 ? vec3(1.0, 0.035, 0.015) * tails[i].w * 0.32 : vec3(1.0, 0.92, 0.80) * -tails[i].w * 5.0) * glint(L, V, m, a, 0.10);
+			if (L.z > 0.1) lit += (tails[i].w > 0.0 ? vec3(1.0, 0.035, 0.015) * tails[i].w * 0.20 : vec3(1.0, 0.92, 0.80) * -tails[i].w * 3.0) * glint(L, V, m, a, 0.10);
 		}
 		EMISSION += lit * gleam * mix(0.35, 1.0, max(damp, puddle)) * (1.0 - to_g * 0.5);
 	}

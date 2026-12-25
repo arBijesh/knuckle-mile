@@ -18,10 +18,10 @@ signal impact(kind: String, pos: Vector3, normal: Vector3, strength: float)
 
 ## Windup, active, cooldown in seconds. reach is centre to centre across the road.
 const MOVES := {
-	"punch": {"windup": 0.10, "active": 0.12, "cool": 0.35, "reach": 1.5, "damage": 8.0, "push": 1.0, "heavy": false},
-	"kick": {"windup": 0.18, "active": 0.12, "cool": 0.60, "reach": 1.8, "damage": 6.0, "push": 3.0, "heavy": false},
-	"pipe": {"windup": 0.22, "active": 0.15, "cool": 0.70, "reach": 2.1, "damage": 16.0, "push": 1.6, "heavy": true},
-	"chain": {"windup": 0.22, "active": 0.15, "cool": 0.70, "reach": 2.1, "damage": 16.0, "push": 1.2, "heavy": true},
+	"punch": {"windup": 0.10, "active": 0.12, "cool": 0.35, "reach": 1.5, "damage": 8.0, "push": 0.6, "heavy": false},
+	"kick": {"windup": 0.18, "active": 0.12, "cool": 0.60, "reach": 1.8, "damage": 6.0, "push": 1.3, "heavy": false},
+	"pipe": {"windup": 0.22, "active": 0.15, "cool": 0.70, "reach": 2.1, "damage": 16.0, "push": 1.0, "heavy": true},
+	"chain": {"windup": 0.22, "active": 0.15, "cool": 0.70, "reach": 2.1, "damage": 16.0, "push": 0.9, "heavy": true},
 }
 const REACH_S := 1.9            ## along the road, centre to centre
 const RIVAL_WINDUP := 0.45       ## long enough to see it coming; same number in bike_visual.gd
@@ -35,7 +35,7 @@ const LIGHT_STOP := 0.06
 const PLAYER_REACH := 0.35
 const PLAYER_REACH_S := 0.6
 const PLAYER_ACTIVE := 0.10
-const PLAYER_KICK_PUSH := 1.4
+const PLAYER_KICK_PUSH := 1.2
 const HEAVY_STOP := 0.11
 const ALONGSIDE_BLEND := 0.25
 ## A kick throws the whole bike over and back. Only the lean: how far he is pushed stays with MOVES.
@@ -43,7 +43,8 @@ const ROCK := 10.5              ## rad/s at the moment of the kick
 const ROCK_PLAYER := 0.6        ## share for the player, who has to look at the road
 const ROCK_SWING := 0.75        ## seconds for one swing over and back
 const ROCK_FADE := 0.32
-const ROCK_WOBBLE := 0.25
+const ROCK_WOBBLE := 0.80      ## a boot hardly moves 250 kg sideways, but it makes the bike shake: he cannot steer or pull well
+const SHAKEN := 0.40           ## a rival who still shakes this much from the last kicks is kicked off by the next
 const ROCK_MAX := 0.95
 
 class Swing:
@@ -269,9 +270,12 @@ func _resolve(a: BikeBase, w: Swing) -> void:
 	# Announced first so that a knockdown caused by this hit is credited to it.
 	landed.emit(a, v, w.kind, pos)
 	var push: float = float(m["push"]) * (PLAYER_KICK_PUSH if a.is_player and w.kind == "kick" else 1.0)
+	var shaking: bool = a.is_player and w.kind == "kick" and v.wobble > SHAKEN and v.off_road < 0.1
 	v.hit(dmg, dir * push * mass, a, w.kind)
+	if shaking:
+		v.crash(Vector3(dir * 2.5, 1.5, 0.0), "knocked_off")
 	if w.kind == "kick" and v.state == BikeBase.State.RIDING:
-		v.wobble = minf(1.2, v.wobble + ROCK_WOBBLE)
+		v.wobble = minf(1.2, v.wobble + ROCK_WOBBLE * (ROCK_PLAYER if v.is_player else 1.0))
 		_rocked[v] = [0.0, dir * ROCK * mass * (ROCK_PLAYER if v.is_player else 1.0)]
 	impact.emit("bump" if heavy else "hit", pos, normal, clampf(dmg / 16.0, 0.2, 1.0))
 	hit_stop.emit(HEAVY_STOP if heavy else LIGHT_STOP, pos)

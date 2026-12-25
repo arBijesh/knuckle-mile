@@ -13,6 +13,13 @@ const LONG_ASSIST := 1.10      ## straight-line tyre grip
 const BRAKE_USE := 0.80        ## share of the shop's brake figure the bike really reaches
 const DRIVE_USE := 1.0        ## share of the shop's acceleration figure felt off the line
 const MAX_LEAN := PI / 4.0
+## Live riding only (BikeBase).
+const SIDE_USE := 1.12         ## times mu: sideways g of the tyres on a dry straight
+const ROLL_WEIGHT := 1.35      ## times roll_tau
+const ROLL_RATE_USE := 0.80    ## share of the quickest roll
+const REAR_BRAKE := 4.2        ## m/s^2 from the rear brake alone
+const TOW := 0.14              ## share of the wind the best slipstream takes away
+const DEEPEST := {"standard": 48.0, "cruiser": 42.0, "tall": 48.0, "naked": 50.0, "sport": 52.0, "tourer": 48.0}   ## degrees
 
 ## wheelbase, cg_h: m. cg_b: centre of gravity ahead of the rear tyre, m. cda: m^2 with rider.
 ## lean: degrees before parts touch down. mu: dry tyre grip. roll: lean lag, 1 = 0.15 s.
@@ -68,6 +75,8 @@ var stoppie_a := 11.5          ## braking that lifts the rear wheel, m/s^2
 var gear_top := PackedFloat32Array()
 var torque := PackedFloat32Array()
 var pull := 1.0                ## peak drive m/s^2 times m/s in a gear of top speed 1
+var brake_hard := 9.0          ## the same for the live bike, m/s^2
+var tilt_most := 1.11          ## tan of the deepest lean of the live bike
 var travel_f := 0.13
 var travel_r := 0.12
 var spring := 13.0             ## rad/s
@@ -101,6 +110,8 @@ static func make(stats: Dictionary, full_detail := true) -> RideParams:
 	p.stoppie_a = G * (p.wheelbase - p.cg_b) / p.cg_h
 	p.launch = clampf(_num(stats, "accel", 7.2), 1.0, 25.0) * DRIVE_USE
 	p.brake = clampf(_num(stats, "brake", 11.0), 2.0, 25.0) * BRAKE_USE
+	p.brake_hard = 9.0 + (clampf(_num(stats, "brake", 11.0), 2.0, 25.0) - 11.0) * 0.41
+	p.tilt_most = tan(deg_to_rad(DEEPEST[p.style]))
 	p.travel_f = c["travel_f"]
 	p.travel_r = c["travel_r"]
 	p.spring = TAU * float(c["hz"])
@@ -121,6 +132,16 @@ static func make(stats: Dictionary, full_detail := true) -> RideParams:
 ## Aerodynamic slowing, m/s^2.
 func drag_at(v: float) -> float:
 	return 0.5 * AIR_DENSITY * cda * v * v / mass
+
+
+## Lean of a bike that is pulled sideways with a (m/s^2): tan(lean) = a / g, as on a real one. Only close to
+## the deepest lean it stays behind, because some bends here are ridden faster than any road tyre allows.
+func lean_for(a: float) -> float:
+	var t := absf(a) / G
+	var bow := tilt_most * 0.72
+	if t > bow:
+		t = tilt_most - (tilt_most - bow) * exp(-(t - bow) / (tilt_most - bow))
+	return atan(t) * signf(a)
 
 
 func torque_at(revs: float) -> float:

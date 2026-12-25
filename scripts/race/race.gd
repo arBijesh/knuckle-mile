@@ -224,7 +224,7 @@ func _tick_race(dt: float) -> void:
 		if b is Rival:
 			(b as Rival).think(dt)
 		elif b.is_riding():
-			b.set_slipstream(Rival.wake_of(b, bikes))
+			b.set_slipstream(Rival.wake_of(b, bikes, traffic))
 		b.step(dt)
 		if not roaming and b.s >= track.length and b.is_riding() and not _times.has(b):
 			_times[b] = _clock
@@ -512,7 +512,7 @@ func _put(b: BikeBase, s: float, x: float, speed: float) -> void:
 	b.health = 100.0
 	b.bike_health = 100.0
 	b.invuln = 1.5
-	for key: String in ["h", "vh", "lateral_v", "lean", "wobble", "slip", "pitch", "bike_spin", "down_time", "_shove", "_vy", "_idle", "_still", "rider_speed", "rider_h"]:
+	for key: String in ["h", "vh", "lateral_v", "_lat_a", "lean", "wobble", "slip", "pitch", "bike_spin", "down_time", "_shove", "_vy", "_idle", "_still", "rider_speed", "rider_h"]:
 		b.set(key, 0.0)
 	b.pushing = false
 	b.set("_ended_off", false)

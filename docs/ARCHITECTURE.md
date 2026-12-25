@@ -88,7 +88,7 @@ Autoloads: Save (cash, owned, current_bike, tier, results, grudges, settings), S
   `RIVAL_WINDUP` must be the same in combat.gd and bike_visual.gd. Check with `scenes/test_bonus.tscn`.
 
 ## Input actions
-throttle W/Up/RT, brake S/Down/LT, left A/Left, right D/Right, punch J/X-button, kick K/A-button,
+throttle W/Up/RT, brake S/Down/LT, rear_brake Space/RB, left A/Left, right D/Right, punch J/X-button, kick K/A-button,
 weapon L/B-button, look_back C/LB, pause Esc/Start.
 Any controller works. `InputSetup.shake()` vibrates the one in use; the player can turn it off in Options.
 

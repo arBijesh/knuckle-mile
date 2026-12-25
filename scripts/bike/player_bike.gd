@@ -18,10 +18,9 @@ func _init() -> void:
 ## "high" follows the road almost by itself, "low" needs steering through every bend, "off" gives no help:
 ## the bike runs on the way it points until you steer back, and only leans when you steer.
 func apply_steering_help(level: String) -> void:
-	var v: Array = {"off": [0.95, 0.0, 0.0], "low": [0.72, 0.45, 0.40], "high": [DRIFT, 1.0, 1.0]}.get(level, [0.72, 0.45, 0.40])
+	var v: Array = {"off": [0.60, 0.0], "low": [0.50, 0.75], "high": [DRIFT, 1.0]}.get(level, [0.50, 0.75])
 	bend_carry = v[0]
 	straighten = v[1]
-	bend_lean = v[2]
 
 
 func step(dt: float) -> void:
@@ -33,11 +32,13 @@ func _read_input(dt: float) -> void:
 	if not input_enabled:
 		throttle = 0.0
 		brake = 0.0
+		rear_brake = 0.0
 		steer = move_toward(steer, 0.0, dt * 6.0)
 		look_back = false
 		return
 	throttle = Input.get_action_strength("throttle")
 	brake = Input.get_action_strength("brake")
+	rear_brake = Input.get_action_strength("rear_brake")
 	look_back = Input.is_action_pressed("look_back")
 	var raw := Input.get_axis("left", "right")
 	# Keys ramp in so taps are small corrections; releasing or reversing is quicker.
