@@ -184,6 +184,9 @@ func _connect_all() -> void:
 			(b as Rival).taunt.connect(func(r: Rival, line: String) -> void: _say("%s: %s" % [r.rider_name, line]))
 
 
+var _pad := PadFeel.new()        # tyres and gearbox in the player's hands
+
+
 func _physics_process(dt: float) -> void:
 	_smooth.before_step()
 	match phase:
@@ -213,6 +216,8 @@ func _physics_process(dt: float) -> void:
 					phase = "results"
 					finished.emit(_result)
 	camera.step(dt)
+	if player is PlayerBike and phase != "results":
+		_pad.step(camera.feel, dt)
 	if FramePacing.smooth:
 		_smooth.after_step(bikes, police.officers, traffic.vehicles, camera)
 	else:

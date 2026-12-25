@@ -23,6 +23,7 @@ const FADE := 0.07             ## s, voice crossfade
 const LAYER_IDS := {
 	"wind": ["wind_rush_loop"], "buffet": ["wind_buffet_loop"],
 	"skid": ["tyre_skid_loop"], "offroad": ["tyre_gravel_loop"],
+	"load": ["tyre_skid_loop"],      # the same rubber, slower and far quieter: working, not yet sliding
 }
 
 
@@ -248,6 +249,8 @@ func _play_fx(slot: int, s: AudioStream, db: float, pitch: float) -> void:
 func _build_layers(custom: Dictionary) -> void:
 	for layer: String in LAYER_IDS:
 		var entry: Dictionary = custom.get(layer, {})
+		if layer == "load":
+			entry = {"file": (custom.get("skid", {}) as Dictionary).get("file", "vehicle/tyre_skid_loop.ogg"), "gain_db": -17.0}
 		var path: String = SfxScript.ROOT + str(entry.get("file", "vehicle/%s.ogg" % LAYER_IDS[layer][0]))
 		if not _streams.has(path):
 			_streams[path] = SfxScript.as_loop(SfxScript.load_stream(path))
@@ -440,8 +443,14 @@ func _mix_layers(dt: float) -> void:
 	var v01: float = clampf(speed / 75.0, 0.0, 1.0)
 	var rolling: float = clampf(speed / 6.0, 0.0, 1.0) * float(_in["ground"])  # quiet in the air
 	var off: float = clampf(float(_in["offroad"]), 0.0, 1.0)
-	_layer("wind", v01 * v01, 0.8 + 0.5 * v01, dt, 0.25)
-	_layer("buffet", v01 * v01 * v01, 0.9 + 0.2 * v01, dt, 0.3)
+	# Pressure of the air grows with the square of the speed. Flat behind the clocks it hisses past; sat up it batters him.
+	var air: float = v01 * v01 * (1.0 - 0.35 * float(_in.get("shelter", 0.0)))
+	var tuck: float = float(_in.get("tuck", 0.5))
+	var sit: float = float(_in.get("sit", 0.0))
+	_layer("wind", air * (1.12 - 0.24 * tuck + 0.12 * sit), 0.76 + 0.5 * v01 + 0.08 * tuck, dt, 0.18)
+	_layer("buffet", air * (1.0 - 0.60 * tuck + 0.45 * sit), 0.9 + 0.2 * v01 - 0.06 * sit, dt, 0.18)
+	var use: float = float(_in.get("grip", 0.0))
+	_layer("load", smoothstep(0.55, 1.0, use) * rolling * (1.0 - off) * (1.0 - 0.6 * clampf(float(_in["skid"]), 0.0, 1.0)), 0.60 + 0.12 * use, dt, 0.09)
 	_layer("offroad", off * rolling * (0.4 + 0.6 * v01), 0.8 + 0.4 * v01, dt, 0.08)
 	_layer("skid", clampf(float(_in["skid"]), 0.0, 1.0) * rolling * (1.0 - 0.7 * off), 0.92 + 0.16 * v01, dt, 0.05)
 
@@ -501,6 +510,14 @@ func _read_bike() -> void:
 	if skid < 0.0:
 		skid = smoothstep(0.75, 1.0, _num("brake", 0.0)) * clampf((speed - 6.0) / 14.0, 0.0, 1.0)
 	_in["skid"] = skid
+	if bike is BikeBase:
+		var b := bike as BikeBase
+		_in["shelter"] = b.slipstream
+		_in["grip"] = GFeel.of(b).grip_use if rolling else 0.0
+		if b.visual != null:
+			var how := b.visual.posture()
+			_in["tuck"] = how.x
+			_in["sit"] = how.y
 	if rolling:
 		_pass_posts(track, speed)
 
