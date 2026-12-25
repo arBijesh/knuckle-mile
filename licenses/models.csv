@@ -142,3 +142,4 @@ assets/models/bikes/km_adventure_lod2.glb,Tall adventure motorcycle (original de
 assets/models/road/fir0.res; fir1.res; fir2.res; card_fir_*.res,Fir Tree 01,Rob Tuytel; Rico Cilliers,https://polyhaven.com/a/fir_tree_01,CC0 1.0,"Mesh simplified, textures resized and compressed for the road scenery"
 assets/models/road/storefronts.res,Downtown Storefront Row,Mint (mint.gg),https://mint.gg/free-3d-models/downtown-storefront-row,CC0 1.0,"Mesh simplified, textures resized and compressed for the road scenery"
 assets/models/road/windmill.res,Metal Farm Windmill,Mint (mint.gg),https://mint.gg/free-3d-models/metal-farm-windmill,CC0 1.0,"Mesh simplified, textures resized and compressed for the road scenery"
+assets/models/plants/fir*.res,Fir Sapling Medium,Rob Tuytel; Rico Cilliers,https://polyhaven.com/a/fir_sapling_medium,CC0 1.0,"Own trees built by tools/modeling/plants.py from pictures of the scan's branches"
