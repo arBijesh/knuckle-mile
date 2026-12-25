@@ -87,3 +87,11 @@ weapon L/B-button, look_back C/LB, pause Esc/Start.
 
 ## Budget
 60 fps at 1080p on an Apple M5: < 2000 draw calls, MultiMesh for repeated props, one shadowed sun.
+
+## Distant vehicle models and dents
+- `assets/models/traffic/<kind>_lod1.glb` (from 22 m) and `_lod2.glb` (from 75 m) are thinned copies of `<kind>.glb`.
+  `tools/modeling/lod_check.py` measures see-through places, `lod_fill.py` closes them with triangles of the full
+  model (run it once on fresh files, it adds up to 14 percent), `lod_render.py` draws eight views on magenta.
+- After any change there: `godot --import`, then `scripts/ai/bake_dent_data.gd`, then `scenes/test_sim.tscn -- damage=1`.
+- `vehicle_damage.gd`: `BARS` holds the box around each truck's and bus's bumper and under-run bar. If such a model
+  changes shape, its box must follow.

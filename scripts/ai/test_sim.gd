@@ -147,10 +147,6 @@ func _damage() -> void:
 					OS.delay_msec(1)
 				slowest = maxi(slowest, Time.get_ticks_msec() - t0)
 				var d: Variant = v.damage.dents[0]
-				if not d.found and kind == "semi_tanker" and not hit[3]:
-					line += " | %s: open space beside the frame, no mark" % hit[0]
-					traffic._give(v)
-					continue
 				if not d.found or v.damage.meshes.is_empty():
 					fail.call("%s %s: nothing to dent" % [kind, hit[0]])
 					traffic._give(v)
@@ -160,6 +156,7 @@ func _damage() -> void:
 					fail.call("%s %s: dent at %s, bike at %s" % [kind, hit[0], d.at, want])
 				var deep: PackedStringArray = []
 				var scuffs: int = 0
+				var hung: float = 0.0
 				for lod: int in 3:
 					var most: float = 0.0
 					var where := Vector3.ZERO
@@ -179,6 +176,12 @@ func _damage() -> void:
 							var b: PackedVector3Array = now.surface_get_arrays(q)[Mesh.ARRAY_VERTEX]
 							for i: int in a.size():
 								var m: float = a[i].distance_to(b[i])
+								if d.hang > 0.0 and d.bar.has_point(a[i]):   # the bumper that came loose
+									hung = maxf(hung, a[i].y - b[i].y)
+									most = maxf(most, minf((b[i] - a[i]).dot(d.dir), d.depth * 1.35))
+									if m > d.hang * 1.2 + d.depth * 1.4 or b[i].y < 0.04:
+										fail.call("%s: bumper moved %.2f m to y %.2f" % [kind, m, b[i].y])
+									continue
 								if m > most:
 									most = m
 									where = a[i]
@@ -196,10 +199,14 @@ func _damage() -> void:
 						fail.call("%s %s: moved %.2f m, depth %.2f" % [kind, hit[0], most, d.depth])
 				if scuffs == 0:
 					fail.call("%s %s: no scratches" % [kind, hit[0]])
+				if v.mass_kg > Damage.HEAVY and hit[4] >= 25.0 and (float(deep[0]) < 15.0 or hung < 0.1):
+					fail.call("%s %s: a hard hit hardly shows" % [kind, hit[0]])
+				if hung > 0.0 and hit[4] < 15.0:
+					fail.call("%s %s: a light hit tore the bumper off" % [kind, hit[0]])
 				if hit[4] == 40.0 and float(deep[0]) < d.depth * 45.0:
 					fail.call("%s %s: hardly moved" % [kind, hit[0]])
 				if dir == 1:
-					line += " | %s %.0f: %.0f cm at y %.2f, lods %s%s" % [hit[0], hit[4], d.depth * 100.0, d.at.y, "/".join(deep), " lamp" if v.damage.lamp_broken else ""]
+					line += " | %s %.0f: %.0f cm at y %.2f, lods %s%s" % [hit[0], hit[4], d.depth * 100.0, d.at.y, "/".join(deep), (", bumper hangs %.0f cm" % (hung * 100.0) if hung > 0.0 else "") + (" lamp" if v.damage.lamp_broken else "")]
 				# Out of sight and back keeps the marks; another vehicle on the same node has none.
 				var node: Node3D = v.node
 				traffic._give(v)

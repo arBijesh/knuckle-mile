@@ -10,6 +10,16 @@ const FINEST: Array[float] = [0.09, 0.14, 0.24]     ## longest triangle edge lef
 const MAX_DENTS := 3
 const REACH_IN := 0.7                               ## how far behind the panel things are still pushed
 const BARE := 0.003                                 ## scrapes lie this far above the paint
+## Trucks and buses: bumper (ahead) and under-run bar (behind). A hard hit bends it and leaves its struck end hanging.
+const HEAVY := 6000.0                               ## kg, from here on a vehicle carries such bars
+const HANG_FROM := 0.12                             ## metres of dent that tear a bracket off
+const BARS := {
+	"truck_box": [AABB(Vector3(-1.3, 0.28, -3.36), Vector3(2.6, 0.48, 0.80)), AABB(Vector3(-1.3, 0.42, 3.10), Vector3(2.6, 0.26, 0.20))],
+	"bus_school": [AABB(Vector3(-1.4, 0.47, -4.78), Vector3(2.8, 0.26, 0.33)), AABB(Vector3(-1.4, 0.50, 4.60), Vector3(2.8, 0.24, 0.18))],
+	"bus_coach": [AABB(Vector3(-1.4, 0.28, -6.45), Vector3(2.8, 0.21, 0.85)), AABB(Vector3(-1.4, 0.30, 6.32), Vector3(2.8, 0.32, 0.36))],
+	"semi_tanker": [AABB(Vector3(-1.4, 0.32, -8.70), Vector3(2.8, 0.50, 0.29)), AABB(Vector3(-1.4, 0.48, 8.28), Vector3(2.8, 0.16, 0.12))],
+	"semi_van": [AABB(Vector3(-1.4, 0.32, -10.93), Vector3(2.8, 0.50, 0.29)), AABB(Vector3(-1.4, 0.48, 10.46), Vector3(2.8, 0.16, 0.12))],
+}
 ## Never touched by a crash outside, so they are passed on as they are.
 const INSIDE: Array[String] = ["Seat", "Skin", "Screens", "Wood", "Ply", "Carton", "Floor", "Light", "Engine_Cover"]
 
@@ -22,6 +32,23 @@ class Dent:
 	var depth := 0.0
 	var found := false          ## at has been moved onto the real surface
 	var phase := 0.0
+	var wide := 1.0             ## scratches and broken lamps reach this much further than the dent
+	var bar := AABB()           ## the bumper this hit tore loose at one end
+	var hang := 0.0             ## how far that end drops
+	var side := 1.0             ## which end, on x
+
+	## Turns the loose bumper about its other end.
+	func drop(p: Vector3) -> Vector3:
+		if hang == 0.0 or not bar.has_point(p):
+			return p
+		var t := hang / bar.size.x
+		var out := side * p.x + bar.size.x * 0.5
+		return Vector3(p.x, p.y - out * t, p.z - dir.z * out * t * 0.35)
+
+	## Level distance from the middle of the hit, 1.0 at the rim of the scratches.
+	func rim(p: Vector3) -> float:
+		var o := p - at
+		return INF if absf(o.dot(dir)) > 0.35 else Vector2(o.dot(along) / ru, o.y / rv).length() / wide
 
 	func weight(p: Vector3) -> float:
 		var o := p - at
@@ -37,9 +64,9 @@ class Dent:
 	func box() -> AABB:
 		var b := AABB(at - dir * 0.35, Vector3.ZERO).expand(at + dir * REACH_IN)
 		for k: float in [-1.0, 1.0]:
-			b = b.expand(b.position + along * ru * k).expand(b.end + along * ru * k)
-		b.position.y = at.y - rv
-		b.size.y = rv * 2.0
+			b = b.expand(b.position + along * ru * wide * k).expand(b.end + along * ru * wide * k)
+		b.position.y = at.y - rv * wide
+		b.size.y = rv * wide * 2.0
 		return b
 
 var dents: Array[Dent] = []
@@ -61,6 +88,9 @@ func add(size: Vector3, mass: float, local: Vector3, end_on: bool, closing: floa
 		d.dir = Vector3(0, 0, -z)
 		d.along = Vector3.RIGHT
 		d.depth = 0.20 * hard * soft
+		if mass > HEAVY:                    # its bumper is thin steel on brackets, whatever stands behind it
+			d.depth = maxf(d.depth, 0.26 * clampf((closing - 3.0) / 37.0, 0.0, 1.0))
+			d.wide = 1.0 + clampf(d.depth * 3.0, 0.0, 0.5)
 		d.ru = 0.27 + d.depth
 		d.rv = 0.36 + d.depth
 	else:
@@ -68,6 +98,9 @@ func add(size: Vector3, mass: float, local: Vector3, end_on: bool, closing: floa
 		d.at = Vector3(x * size.y * 0.5, 0.72, clampf(local.z, -size.x * 0.5 + 0.5, size.x * 0.5 - 0.5))
 		d.dir = Vector3(-x, 0, 0)
 		d.along = Vector3.BACK
+		if mass > HEAVY:                    # long thin side panels
+			soft = maxf(soft, 0.8)
+			d.wide = 1.0 + 0.6 * hard
 		d.depth = 0.012 + 0.13 * hard * soft
 		d.ru = 0.55 + d.depth
 		d.rv = 0.26 + d.depth
@@ -101,12 +134,20 @@ static func work(kind: String, hits: Array[Dent], out: Dictionary) -> void:
 	var names: Dictionary = out["names"]
 	for d: Dent in hits:
 		if not d.found:
+			if d.dir.z != 0.0 and BARS.has(kind):     # the bar is what a bike meets first
+				var b: AABB = BARS[kind][0 if d.dir.z > 0.0 else 1]
+				d.at.y = clampf(d.at.y, b.position.y + 0.05, b.end.y - 0.08)
 			d.found = _touch(d, data[1] if not data[1].is_empty() else data[0], names, 1 if not data[1].is_empty() else 0)
 	var live: Array[Dent] = hits.filter(func(d: Dent) -> bool: return d.found)
 	out["meshes"] = {}
 	out["lamp"] = false
 	if live.is_empty():
 		return
+	for d: Dent in live:
+		if d.dir.z != 0.0 and d.depth >= HANG_FROM and BARS.has(kind):
+			d.bar = BARS[kind][0 if d.dir.z > 0.0 else 1]
+			d.hang = minf(0.8 * d.depth + 0.06, d.bar.position.y - 0.09)
+			d.side = signf(d.at.x) if absf(d.at.x) > 0.05 else (1.0 if sin(d.phase * 9.0) > 0.0 else -1.0)
 	for lod: int in data.size():
 		for hull: String in data[lod]:
 			var made := _press(data[lod][hull], names.get("%d/%s" % [lod, hull], []), live, FINEST[lod], out)
@@ -146,7 +187,7 @@ static func _touch(d: Dent, hulls: Dictionary, names: Dictionary, lod: int) -> b
 				var uc := (c - d.at).dot(d.along)
 				if minf(ua, minf(ub, uc)) > 0.5 or maxf(ua, maxf(ub, uc)) < -0.5:
 					continue
-				if minf((a - d.at).dot(d.dir), minf((b - d.at).dot(d.dir), (c - d.at).dot(d.dir))) > 0.6:
+				if minf((a - d.at).dot(d.dir), minf((b - d.at).dot(d.dir), (c - d.at).dot(d.dir))) > 1.0:
 					continue
 				near.append_array([a, b, c])
 	var in_u := -signf((d.at).dot(d.along))
@@ -160,6 +201,17 @@ static func _touch(d: Dent, hulls: Dictionary, names: Dictionary, lod: int) -> b
 				if p != null:
 					best = minf(best, ((p as Vector3) - from).dot(d.dir))
 			if best < 1.1:
+				d.at = from + d.dir * best
+				return true
+	if d.dir.x != 0.0:      # beside an open frame: handlebar and shoulder reach in to the pipes and beams
+		for y: float in [1.40, 1.25, 0.9]:
+			var from := Vector3(d.at.x, y, d.at.z) - d.dir * 0.6
+			var best := INF
+			for i: int in range(0, near.size(), 3):
+				var p: Variant = Geometry3D.ray_intersects_triangle(from, d.dir, near[i], near[i + 1], near[i + 2])
+				if p != null:
+					best = minf(best, ((p as Vector3) - from).dot(d.dir))
+			if best < 1.55:
 				d.at = from + d.dir * best
 				return true
 	return false
@@ -201,7 +253,14 @@ static func _press(list: Array, called: Array, hits: Array[Dent], finest: float,
 				cut.append_array([old[i], old[i + 1], old[i + 2]])
 			else:
 				kept.append_array([old[i], old[i + 1], old[i + 2]])
-		if cut.is_empty():
+		var loose := false
+		for d: Dent in hits:
+			if d.hang > 0.0:
+				for p: Vector3 in verts:
+					if d.bar.has_point(p):
+						loose = true
+						break
+		if cut.is_empty() and not loose:
 			made.append(src)
 			continue
 		touched = true
@@ -214,7 +273,7 @@ static func _press(list: Array, called: Array, hits: Array[Dent], finest: float,
 				var mid := (verts[cut[i]] + verts[cut[i + 1]] + verts[cut[i + 2]]) / 3.0
 				var gone := false
 				for d: Dent in hits:
-					gone = gone or (d.depth > 0.045 and d.weight(mid) > 0.12)
+					gone = gone or (d.depth > 0.045 and d.weight(mid) > 0.12) or (d.hang > 0.0 and d.rim(mid) < 1.0)
 				if gone:
 					out["lamp"] = true
 					continue
@@ -225,6 +284,10 @@ static func _press(list: Array, called: Array, hits: Array[Dent], finest: float,
 			if not seen.has(i):
 				seen[i] = true
 				g.push(i, hits)
+		if loose:
+			for d: Dent in hits:
+				for i: int in before.size():
+					g.v[i] += d.drop(before[i]) - before[i]
 		if not lamp:
 			for i: int in range(0, fine.size(), 3):
 				_scuff(g, before, fine, i, hits, sv, sn, su, sc)
@@ -260,8 +323,8 @@ static func _scuff(g: Panel3, before: PackedVector3Array, idx: PackedInt32Array,
 		for k: int in 3:
 			var p := idx[i + k]
 			var o := before[p] - d.at
-			var u := o.dot(d.along) / d.ru
-			var v := o.y / d.rv
+			var u := o.dot(d.along) / (d.ru * d.wide)
+			var v := o.y / (d.rv * d.wide)
 			var fade := clampf(1.3 * (1.0 - u * u - v * v), 0.0, 1.0)
 			if g.n[p].dot(-d.dir) < 0.2 or o.dot(d.dir) > 0.3:
 				return
