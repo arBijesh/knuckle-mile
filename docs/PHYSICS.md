@@ -13,6 +13,13 @@ Live riding is BikeBase.integrate() in scripts/bike/bike_base.gd, for the player
   Check with scenes/test_ride.tscn (numbers for every bike and a lone lap of every venue).
   Steering help (player_bike.gd): "low" is the default; "off" is truly off, the bike keeps the way it points until
   the player steers back, and never leans into a bend by itself.
+Roads and jumps: gravity is real, so the road decides how a bike flies. Hills ("hills" in venues.gd) fall away slower
+  than a thrown stone at 360 km/h and never lift a bike. Each crest ("crest_top" metres of rounding, "crest_slope")
+  is made gentler in RoadTrack._add_crest() until longest_flight() keeps to the limits; the middle crest of a road is
+  its signature and may fly furthest. Hollows between crests press the bike down. No grade is over 10%.
+  Limits, checked on all 15 roads by scenes/test_bike.tscn -- --jumps (it fails when one is broken): up to 162 km/h
+  under 0.35 s and 0.3 m; at 295 km/h at most two flights past 0.6 s or 0.8 m; nothing past 0.8 s or 1.2 m up to
+  360 km/h, on the verge, or after being hit. longest_flight() must follow the rules of BikeBase._check_launch().
 RideModel below is an earlier stand-alone version with its own speeds. Only its test (test_ride_physics.tscn) uses
 it; that test also flies the live bike over crests and checks real gravity, 9.81.
 P1 riding, scripts/physics/ride_*.gd (pure functions/RefCounted, no scene access):

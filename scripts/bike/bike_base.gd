@@ -17,7 +17,6 @@ signal wrecked
 enum State { RIDING, AIRBORNE, CRASHED, ON_FOOT, REMOUNTING, BUSTED, FINISHED }
 
 const AIR_GRAVITY := 9.81      ## real gravity: the roads are full size, so anything stronger looks like a toy
-const MAX_CLIMB := 0.5         ## m/s; when climbing faster the rider soaks up the ramp until nearer the top
 const DROOP := 0.10            ## metres the suspension and the rider's legs follow a falling road
 const MAX_SINK := 15.0         ## m/s toward the road, keeps landings on steep hills fair
 const GEAR_TOP: Array[float] = [0.24, 0.38, 0.53, 0.69, 0.85, 1.04]
@@ -114,6 +113,7 @@ var make_visual := true
 
 var _vy := 0.0                 # vertical world velocity
 var _gap := 0.0                # how far the road has dropped away, before the tyres lift
+var _slope := 0.0              # rise of the road under the bike a moment ago
 var _shift := 0.0
 var _shove := 0.0              # sideways speed left over from hits, fades slowly
 var _wobble_phase := 0.0
@@ -575,18 +575,23 @@ func _update_gearbox(dt: float, thr: float) -> void:
 ## The tyres stay down as long as the road falls away no faster than the bike does. Past that a gap
 ## opens; fork, shock and the rider's legs reach after the road first, so ripples never lift the bike.
 func _check_launch(dt: float) -> void:
-	var climb := float(track.grade(s)) * speed
-	if state != State.RIDING or climb > MAX_CLIMB:
+	var slope: float = track.grade(s)
+	var climb := slope * speed
+	if _gap <= 0.0:                # the bike runs along the road, also when a hit has just taken speed off it
+		_vy = _slope * speed
+	if state != State.RIDING or absf(slope - _slope) > 0.03:       # put somewhere else
 		_gap = 0.0
+		_slope = slope
 		_vy = climb
 		return
+	_slope = slope
 	_vy -= AIR_GRAVITY * dt
 	_gap += (_vy - climb) * dt
 	if _gap <= 0.0:
 		_gap = 0.0
 		_vy = climb
 		return
-	if _gap < DROOP:
+	if _gap < (DROOP if _vy - climb > 0.4 else DROOP * 2.0):       # hardly parting any more: no hop worth the name
 		return
 	_gap = 0.0
 	vh = _vy - climb
@@ -598,7 +603,8 @@ func _check_launch(dt: float) -> void:
 func _fly(dt: float, thr: float, str_in: float) -> void:
 	air_time += dt
 	_vy -= AIR_GRAVITY * dt
-	var climb := float(track.grade(s)) * speed
+	_slope = track.grade(s)
+	var climb := _slope * speed
 	_vy = maxf(_vy, climb - MAX_SINK)
 	vh = _vy - climb
 	h += vh * dt
