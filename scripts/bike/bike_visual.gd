@@ -1140,16 +1140,15 @@ func _solve_leg(i: int, hip: Vector3, p: Pose) -> void:
 	var shin := (_joint["shin%d" % i] as Transform3D).basis
 	var ank: Vector3 = (_joint["shin%d" % i] as Transform3D).origin - shin.y * _leg.y
 	if p.free:
-		if bike.state == BikeBase.State.CRASHED:      # thrown about: the ankle turns no faster than the other joints
-			var turn := shin.get_rotation_quaternion().inverse() * p.foot_q[i]
-			var was: Quaternion = _limb_was.get("foot%d" % i, [turn])[0]
-			turn = was.slerp(turn, minf(1.0, JOINT_SPEED * _step_dt / maxf(was.angle_to(turn), 0.001))).normalized()
-			_limb_now["foot%d" % i] = [turn]
-			p.foot_q[i] = (shin.get_rotation_quaternion() * turn).normalized()
-		else:
-			_limb_now.erase("foot%d" % i)
+		# The ankle turns no faster than the other joints.
+		var turn := shin.get_rotation_quaternion().inverse() * p.foot_q[i]
+		var was: Quaternion = _limb_was.get("foot%d" % i, [turn])[0]
+		turn = was.slerp(turn, minf(1.0, JOINT_SPEED * _step_dt / maxf(was.angle_to(turn), 0.001))).normalized()
+		_limb_now["foot%d" % i] = [turn]
+		p.foot_q[i] = (shin.get_rotation_quaternion() * turn).normalized()
 		_joint["foot%d" % i] = Transform3D(Basis(p.foot_q[i]), ank)
 		return
+	_limb_now.erase("foot%d" % i)
 	var fb := _foot_basis(i, p.toe[i])
 	_joint["foot%d" % i] = Transform3D(fb.slerp(shin.orthonormalized(), clampf(p.sole[i], 0.0, 1.0)), ank)
 

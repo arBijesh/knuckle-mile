@@ -166,8 +166,7 @@ class Gait:
 			var rest := Vector3(side * lerpf(0.125, 0.07, go) * size, 0, -0.15 * size)
 			var at := inv * ball[i]
 			var face := inv.basis * way[i]
-			if not air[i]:
-				at.y = 0.0
+			if not air[i]:                        # stays where it was put down, also where the road bends upward
 				var off := (at - rest).length()
 				var turned := absf(angle_difference(atan2(-face.x, -face.z), -side * 0.12))
 				var behind := -(at - rest).dot(dir) if v > 0.05 else 0.0
