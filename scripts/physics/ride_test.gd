@@ -283,7 +283,7 @@ func _crest() -> void:
 ## The bike of the game itself on a crest: gravity as on earth, only where the road falls away.
 func _live_flight() -> void:
 	_check(is_equal_approx(Model.AIR_GRAVITY, BikeBase.AIR_GRAVITY) and is_equal_approx(BikeBase.AIR_GRAVITY, 9.81), "gravity is 9.81 here and in the game")
-	for amp: float in [2.8, 4.8]:
+	for amp: float in [1.2, 2.8]:      # 2.8 is already sharper than any crest RoadTrack builds
 		var road := LiveRoad.new()
 		add_child(road)
 		road.shape.amp = amp
