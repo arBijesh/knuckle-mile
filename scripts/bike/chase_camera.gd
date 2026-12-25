@@ -20,6 +20,8 @@ var _roll := 0.0
 var _trauma := 0.0
 var _kick := 0.0               # vertical spring for landings
 var _kick_v := 0.0
+var _kick_wait := 0.0          # the dip follows the landing, so the bike is seen going down first
+var _kick_due := 0.0
 var _phase := 0.0
 var _hop := 0.0
 var _hop_v := 0.0
@@ -65,6 +67,7 @@ func snap() -> void:
 	_trauma = 0.0
 	_kick = 0.0
 	_kick_v = 0.0
+	_kick_due = 0.0
 	_err_pos = Vector3.ZERO
 	_err_pos_v = Vector3.ZERO
 	_err_look = Vector3.ZERO
@@ -118,12 +121,14 @@ func step(dt: float) -> void:
 	else:
 		_orbit = 0.0
 		_orbit_v = 0.0
+		# A small hop hardly moves the view, so bike and springs are seen working; a high flight is followed.
+		var hop := lerpf(0.2, 0.7, smoothstep(0.3, 3.0, _hop))
 		var frame := target.road_frame(target.s + (_trail if back else -_trail))
 		up = frame.basis.y
-		pos = frame.origin + frame.basis.x * _cam_x + up * (_height + _hop * 0.75)
+		pos = frame.origin + frame.basis.x * _cam_x + up * (_height + _hop * hop)
 		var focus := target.road_frame(target.s + (-9.0 if back else 9.0))
 		look = focus.origin + focus.basis.x * lerpf(_cam_x, target.x, 0.6) \
-			+ focus.basis.y * (1.05 + _hop * 0.8)
+			+ focus.basis.y * (1.05 + _hop * (hop + 0.05))
 
 	if off != _off and not _fresh:
 		# New framing: start from the picture on screen, with its speed, and ease over.
@@ -196,8 +201,12 @@ func _shake(dt: float, v01: float) -> void:
 	var amount := clampf(maxf(_trauma * _trauma, buzz), 0.0, 1.0) * shake_scale
 	var jx := sin(_phase * 71.0) * 0.6 + sin(_phase * 113.0 + 1.3) * 0.4
 	var jy := sin(_phase * 83.0 + 0.7) * 0.6 + sin(_phase * 127.0) * 0.4
-	# Landing dip: a damped spring, separate from the noise.
-	_kick_v += (-_kick * 180.0 - _kick_v * 17.0) * dt
+	# Landing dip: a slow damped spring of its own, never the movement of the bike.
+	_kick_wait -= dt
+	if _kick_due > 0.0 and _kick_wait <= 0.0:
+		_kick_v -= _kick_due
+		_kick_due = 0.0
+	_kick_v += (-_kick * 90.0 - _kick_v * 15.0) * dt
 	_kick += _kick_v * dt
 	h_offset = jx * MAX_SHAKE * amount
 	v_offset = jy * MAX_SHAKE * amount + _kick * lerpf(0.3, 1.0, shake_scale)
@@ -205,7 +214,8 @@ func _shake(dt: float, v01: float) -> void:
 
 
 func _on_landed(impact: float) -> void:
-	_kick_v -= clampf(impact * 0.28, 0.0, 3.2)
+	_kick_due = 1.1 * (1.0 - exp(-impact / 4.0))
+	_kick_wait = 0.10
 	add_shake(clampf(impact * 0.05, 0.0, 0.7))
 
 
