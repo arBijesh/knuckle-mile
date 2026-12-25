@@ -70,6 +70,11 @@ class Vehicle:
 	var across: int = 0
 	var going: bool = false
 	var damage: VehicleDamage   ## null until something hits it
+	var react: float = 0.0      ## seconds until the driver brakes after a knock
+	var shove: float = 0.0      ## m/s, how fast a car hit in its flank is pushed along the riders' road
+	var rock := Vector2.ZERO    ## body on its springs: nose up, roll to the right, radians
+	var rock_v := Vector2.ZERO
+	var was_speed: float = 0.0
 	var skip: BikeBase          ## the rider this car already let pass or crossed for
 	func vel() -> float:
 		return speed * dir
@@ -183,11 +188,23 @@ func between(from_s: float, to_s: float) -> Array[Vehicle]:
 	return out
 
 
-## A rider ran into this vehicle. It brakes, stands for a moment, then drives on, dented where it was hit.
+## A rider ran into this vehicle. The knock pushes it and rocks it on its springs, a light car more than a
+## truck; then it brakes, stands for a moment and drives on, dented where it was hit.
 ## at_s and at_x: where the bike was; closing in m/s.
 func struck(v: Vehicle, strength: float, at_s: float = INF, at_x: float = 0.0, closing: float = 0.0) -> void:
-	v.hold = maxf(v.hold, 1.2 + strength * 1.5)
+	v.hold = maxf(v.hold, 3.2 + strength * 2.0)
 	_sound_horn(v)
+	if closing > 0.0 and is_finite(at_s):
+		var push: float = closing * 265.0 / (265.0 + v.mass_kg) * 0.7
+		var way: float = signf(v.s - at_s)
+		if v.across != 0:
+			v.shove = way * minf(push, 5.0)
+			v.rock_v.y += way * v.across * clampf(push * 0.16, 0.0, 0.6)
+		else:
+			v.react = 0.35
+			v.speed = maxf(0.0, v.speed + push * way * v.dir)
+			v.rock_v.x += way * v.dir * clampf(push * 0.13, 0.0, 0.5)
+			v.rock_v.y += clampf((v.x - at_x) * v.dir * push * 0.08, -0.35, 0.35)
 	if is_finite(at_s):
 		mark(v, at_s, at_x, closing, true)
 
@@ -324,9 +341,10 @@ func _drive(v: Vehicle, dt: float) -> void:
 	for c: float in _crests:
 		if v.s > c - 15.0 and v.s < c + 130.0:
 			v.blind = true
+	v.react = maxf(0.0, v.react - dt)
 	if v.hold > 0.0:
 		v.hold -= dt
-		want = 0.0
+		want = 0.0 if v.react <= 0.0 else v.speed
 	# Follow the vehicle in front, and stop for bikes and riders on the road.
 	var ahead_from: float = v.s if v.dir > 0 else v.s - 70.0
 	for o: Vehicle in between(ahead_from, ahead_from + 70.0):
@@ -343,16 +361,31 @@ func _drive(v: Vehicle, dt: float) -> void:
 			want = minf(want, _follow(gap - 4.0, o.speed))
 	for b: BikeBase in bikes:
 		if b.is_dismounted() or b.state == BikeBase.State.BUSTED:
-			# The bike and its rider may lie apart. Stop short of whichever comes first.
-			for spot: Vector2 in [Vector2(b.s, b.x), Vector2(b.rider_s, b.rider_x) if b.is_dismounted() else Vector2(b.s, b.x)]:
+			# The bike and its rider may lie apart, or still be sliding. Stop short of whichever comes first.
+			var spots: Array[Vector2] = b.rest_spots()
+			spots.append(Vector2(b.s, b.x))
+			if b.is_dismounted():
+				spots.append(Vector2(b.rider_s, b.rider_x))
+			for spot: Vector2 in spots:
 				var to: float = (spot.x - v.s) * v.dir
-				if to < 0.0 or to > 75.0 or absf(spot.y - v.x) > v.half_wid + 3.2:
+				var past: float = absf(spot.y - v.x) - v.half_wid
+				if to < 0.0 or to > 95.0 or past > 3.2:
 					continue
 				want = minf(want, _follow(to - v.half_len - 6.0, 0.0))
-				var left: float = maxf(0.3, to - v.half_len - 2.0)
-				firm = maxf(firm, minf(v.speed * v.speed / (2.0 * left), v.speed * 30.0))
 				if to < 45.0 and v.speed > 6.0:
 					_sound_horn(v)
+				if past > 0.8:
+					continue
+				# Emergency: as hard as tyres allow, and round him if that is not enough.
+				var left: float = maxf(0.3, to - v.half_len - 1.5)
+				var need: float = v.speed * v.speed / (2.0 * left)
+				firm = maxf(firm, minf(need, 10.5))
+				if need > 8.0 and v.speed > 3.0:
+					var aside: float = signf(v.x - spot.y) if absf(v.x - spot.y) > 0.4 else float(v.dir)
+					if absf(v.x + aside * 0.1 - _lane_x(v)) < 1.7:
+						v.x += aside * 2.6 * dt
+				if left < 1.5 and past < 0.35 and (b.state != BikeBase.State.CRASHED or b.state_time > 0.8):   # nobody is ever run over
+					firm = maxf(firm, minf(need, v.speed * 30.0))
 			continue
 		var ds: float = (b.s - v.s) * v.dir
 		if ds < 0.0 or ds > 75.0 or absf(b.x - v.x) > v.half_wid + 0.5:
@@ -439,6 +472,9 @@ func _drive_across(v: Vehicle, dt: float) -> void:
 	v.braking = stop
 	v.speed = move_toward(v.speed, 0.0 if stop else CROSS_SPEED, (9.0 if stop else 4.5) * dt)
 	v.x += v.across * v.speed * dt
+	if v.shove != 0.0:                 # pushed sideways, tyres scrubbing
+		v.s += v.shove * dt
+		v.shove = move_toward(v.shove, 0.0, 7.0 * dt)
 	if v.x * v.across > _wait_x(v):
 		v.speed = 0.0
 		# Turns round out of sight, ready for the next group.
@@ -514,8 +550,31 @@ func _update_visuals(dt: float, budget: int = 1) -> void:
 			f = f.rotated_local(Vector3.UP, -PI * 0.5 * v.across)
 		elif v.dir < 0:
 			f = f.rotated_local(Vector3.UP, PI)
-		v.node.global_transform = f
+		v.node.global_transform = _rocked(v, f, dt)
 		VehicleLook.animate(v.node, v.speed * dt, v.braking)
+
+
+## The body on its springs: it dives under the brakes and rocks after a knock. The wheels stay on the road.
+func _rocked(v: Vehicle, f: Transform3D, dt: float) -> Transform3D:
+	var push: float = clampf((v.speed - v.was_speed) / dt, -11.0, 4.0) if dt > 0.0 else 0.0
+	v.was_speed = v.speed
+	var still: bool = v.rock.length_squared() + v.rock_v.length_squared() < 0.000001 and absf(push) < 1.0
+	if still and v.rock == Vector2.ZERO:
+		return f
+	var soft: float = clampf(2000.0 / v.mass_kg, 0.35, 1.2)
+	v.rock_v += (Vector2(push * 0.0028 * soft, 0.0) - v.rock) * 95.0 * dt - v.rock_v * 5.0 * dt
+	v.rock += v.rock_v * dt
+	if still:
+		v.rock = Vector2.ZERO
+		v.rock_v = Vector2.ZERO
+	var turn := Basis(Vector3.RIGHT, v.rock.x) * Basis(Vector3.BACK, -v.rock.y)
+	if v.node.has_meta("wheels"):
+		var back: Basis = turn.inverse()
+		for w: Node3D in v.node.get_meta("wheels"):
+			if not w.has_meta("rest"):
+				w.set_meta("rest", w.position)
+			w.position = back * (w.get_meta("rest") as Vector3)
+	return Transform3D(f.basis * turn, f.origin)
 
 
 ## Vehicles are pooled by kind and repainted when they are used again.

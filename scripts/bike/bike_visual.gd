@@ -92,6 +92,7 @@ var _from_world := false
 var _mix := 0.0                   # 1 .. 0 share of _from
 var _mix_len := 0.25
 var _from_turn := Quaternion.IDENTITY   ## body turn since _from while he is thrown, kept past half a turn
+var _lift := 0.0                   # see _rest_on_road()
 var _limb_now: Dictionary = {}    # limb -> [upper bone seen from the body, lower bone seen from the upper]
 var _limb_was: Dictionary = {}    # the same as last drawn
 var _drawn_off := false           ## he was away from the saddle when last drawn
@@ -756,12 +757,14 @@ func _animate_rider(dt: float) -> void:
 			_from_turn = -turned if turned.dot(_from_turn) < 0.0 else turned
 			var share := smoothstep(0.0, 1.0, _mix)
 			_body.toward_limbs(old, share, (old.q * Quaternion.IDENTITY.slerpni(_from_turn, 1.0 - share)).normalized())
+			_off._above_ground(_body, -bike.rider_h)
 		else:
 			_body.toward(old, smoothstep(0.0, 1.0, _mix))
 	rider_root.global_transform = root
 	_last_root = root
 	if _body != null:
 		_solve_body(_body)
+		_rest_on_road(dt)
 	else:
 		_solve(_pose)
 	if using_glb_rider:
@@ -769,6 +772,21 @@ func _animate_rider(dt: float) -> void:
 	else:
 		for n: String in _seg:
 			(_seg[n] as MeshInstance3D).transform = _joint[n]
+
+
+## Limbs turn only so fast, so a knee or elbow can lag behind the pose: then it carries him, instead of
+## going through the road.
+func _rest_on_road(dt: float) -> void:
+	var low := 0.0
+	if bike.body_state() == BikeBase.State.CRASHED:
+		for n: String in ["shin0", "shin1", "forearm0", "forearm1"]:
+			low = maxf(low, 0.05 - bike.rider_h - (_joint[n] as Transform3D).origin.y)
+	_lift = clampf(low, maxf(0.0, _lift - 0.6 * dt), _lift + 3.0 * dt)
+	if _lift > 0.0:
+		for n: String in _joint:
+			var t: Transform3D = _joint[n]
+			t.origin.y += _lift
+			_joint[n] = t
 
 
 func _off_bike_body(dt: float) -> OffBike.Body:
@@ -1043,7 +1061,7 @@ func _steady(limb: String, part: String, along: Vector3, pole: Vector3, limited:
 		was = (was - axis * was.dot(axis)).normalized()
 		if was.length() > 0.5:
 			var turn := was.signed_angle_to(want, axis)
-			var most := 0.0 if _bend_done.has(limb) else 9.0 * _step_dt
+			var most := 0.0 if _bend_done.has(limb) else (20.0 if bike.state == BikeBase.State.CRASHED else 9.0) * _step_dt
 			if absf(turn) > most:
 				want = was.rotated(axis, clampf(turn, -most, most))
 	_bend_done[limb] = true
@@ -1122,6 +1140,14 @@ func _solve_leg(i: int, hip: Vector3, p: Pose) -> void:
 	var shin := (_joint["shin%d" % i] as Transform3D).basis
 	var ank: Vector3 = (_joint["shin%d" % i] as Transform3D).origin - shin.y * _leg.y
 	if p.free:
+		if bike.state == BikeBase.State.CRASHED:      # thrown about: the ankle turns no faster than the other joints
+			var turn := shin.get_rotation_quaternion().inverse() * p.foot_q[i]
+			var was: Quaternion = _limb_was.get("foot%d" % i, [turn])[0]
+			turn = was.slerp(turn, minf(1.0, JOINT_SPEED * _step_dt / maxf(was.angle_to(turn), 0.001))).normalized()
+			_limb_now["foot%d" % i] = [turn]
+			p.foot_q[i] = (shin.get_rotation_quaternion() * turn).normalized()
+		else:
+			_limb_now.erase("foot%d" % i)
 		_joint["foot%d" % i] = Transform3D(Basis(p.foot_q[i]), ank)
 		return
 	var fb := _foot_basis(i, p.toe[i])

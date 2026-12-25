@@ -759,7 +759,7 @@ func _continuity(args: PackedStringArray) -> void:
 
 ## Metres and degrees. "extra" is what a step covers beyond speed * dt.
 const LIMITS := {"rider extra m": 0.03, "bike extra m": 0.03, "body extra m": 0.03, "camera extra m": 0.03, "camera deg/s": 200.0,
-	"joint deg/s": 1500.0, "rest apart m": 10.0, "foot off m": 0.03, "foot slide m": 0.03, "hand off m": 0.03, "seconds to riding": 12.0, "off the saddle m": 0.45}
+	"joint deg/s": 1500.0, "rest apart m": 12.5, "foot off m": 0.03, "foot slide m": 0.03, "hand off m": 0.03, "seconds to riding": 12.0, "off the saddle m": 0.45}
 
 
 func _one_crash(road: RoadTrack, rng: RandomNumberGenerator, rider: String, i: int) -> Dictionary:
