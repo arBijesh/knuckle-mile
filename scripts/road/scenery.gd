@@ -64,7 +64,7 @@ const FIR_BAND := 34.0 ## metres past the shoulder where the second row of cells
 ## Growth on top of the venue's own list: same fields as Venues "props".
 const UNDERGROWTH: Dictionary[String, Array] = {
 	"pinehollow": [
-		{"kind": "young_fir", "per_km": 900, "d": [2.6, 34.0], "scale": [0.22, 0.95], "small": 1.4, "bias": 1.3, "clump": 0.7, "sink": 0.1},
+		{"kind": "young_fir", "per_km": 900, "d": [2.6, 34.0], "scale": [0.22, 0.55], "small": 1.4, "bias": 1.3, "clump": 0.7, "sink": 0.1},
 		{"kind": "conifer_far", "per_km": 1100, "d": [80.0, 260.0], "scale": [0.8, 1.4], "sink": 0.4, "max_slope": 1.2},
 	],
 	"gullcoast": [

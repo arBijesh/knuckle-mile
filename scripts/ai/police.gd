@@ -74,7 +74,7 @@ class Officer extends Rival:
 				want = TURN_SPEED if speed <= TURN_SPEED else 0.0     # slows down first
 				hand = -1.0 if x > 0.0 else 1.0                       # round where the road has room
 			speed = move_toward(speed, want, (5.0 if want > speed else 7.0) * dt)
-			if turned == to:
+			if turned == 1.0 and (to == 1.0 or speed > TURN_SPEED):
 				s -= speed * dt
 				x = move_toward(x, clampf(player.rider_x, -5.0, 5.0) + 1.5, minf(2.5, speed * 0.2) * dt)
 			elif speed <= TURN_SPEED:
@@ -83,11 +83,11 @@ class Officer extends Rival:
 				x += hand * sin(PI * turned) * speed * dt
 			invuln = maxf(invuln, 0.3)       # his speed counts backwards here, so nothing may judge a contact by it
 			lateral_v = 0.0
-			lean = move_toward(lean, hand * 0.40 * sin(PI * turned) * speed / TURN_SPEED if turned != to else 0.0, 1.5 * dt)
+			lean = move_toward(lean, (hand if to == 1.0 else -hand) * 0.40 * sin(PI * turned) * speed / TURN_SPEED if turned != to else 0.0, 1.5 * dt)
 			rpm01 = move_toward(rpm01, 0.15 + speed * 0.045, 1.2 * dt)
 			throttle = 0.0
 			place()
-			rotate_object_local(Vector3.UP, -hand * PI * turned * (1.0 if to == 1.0 else -1.0))
+			rotate_object_local(Vector3.UP, -hand * PI * turned)
 			return
 		super(dt)
 
