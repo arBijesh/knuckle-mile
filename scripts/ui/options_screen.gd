@@ -2,7 +2,7 @@ class_name OptionsScreen
 extends UIScreen
 
 const CONTROLS: Array[Array] = [
-	["Throttle", "W or Up", "RT"], ["Brake", "S or Down", "LT"], ["Steer", "A D or arrows", "Left stick"],
+	["Throttle", "W or Up", "RT"], ["Brake", "S or Down", "LT"], ["Rear brake", "Space", "RB"], ["Steer", "A D or arrows", "Left stick"],
 	["Punch", "J", "X"], ["Kick", "K", "A"], ["Swing weapon", "L", "B"], ["Look back", "C", "LB"],
 	["Pause", "Esc", "Start"],
 ]

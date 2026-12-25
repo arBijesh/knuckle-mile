@@ -17,6 +17,7 @@ var _trail := 4.4
 var _height := 2.0
 var _cam_x := 0.0
 var _roll := 0.0
+var _ahead := 0.0              # looks a little to where the bike is heading, metres
 var _trauma := 0.0
 var _kick := 0.0               # vertical spring for landings
 var _kick_v := 0.0
@@ -97,8 +98,9 @@ func step(dt: float) -> void:
 	var hop_to := target.rider_h if target.rider_is_off() else target.h
 	_hop_v = 0.0 if _fresh else _hop_v + ((hop_to - _hop) * 144.0 - _hop_v * 24.0) * dt
 	_hop = hop_to if _fresh else _hop + _hop_v * dt
+	_ahead = lerpf(_ahead, 0.0 if back or off else tan(clampf(-target.heading(), -0.35, 0.35)) * 3.2, _k(5.0, dt))
 	_roll = lerpf(_roll, 0.0 if back or off else -target.lean * 0.30, _k(8.0, dt))
-	fov = lerpf(fov, 74.0 if off else lerpf(fov_slow, fov_fast, fast) + target.slipstream * 3.0,
+	fov = lerpf(fov, 74.0 if off else lerpf(fov_slow, fov_fast, fast) + target.slipstream * 5.0,
 		_k(1.0 / 0.3, dt))
 
 	var pos: Vector3
@@ -122,7 +124,7 @@ func step(dt: float) -> void:
 		up = frame.basis.y
 		pos = frame.origin + frame.basis.x * _cam_x + up * (_height + _hop * 0.75)
 		var focus := target.road_frame(target.s + (-9.0 if back else 9.0))
-		look = focus.origin + focus.basis.x * lerpf(_cam_x, target.x, 0.6) \
+		look = focus.origin + focus.basis.x * (lerpf(_cam_x, target.x, 0.6) + _ahead) \
 			+ focus.basis.y * (1.05 + _hop * 0.8)
 
 	if off != _off and not _fresh:
@@ -192,6 +194,7 @@ func _shake(dt: float, v01: float) -> void:
 	_trauma = maxf(0.0, _trauma - dt * 1.9)
 	_phase += dt
 	var buzz := clampf((v01 - 0.7) / 0.3, 0.0, 1.0) * 0.18
+	buzz = maxf(buzz, target.slipstream * clampf(target.speed / 50.0, 0.0, 1.0) * 0.16)
 	buzz = maxf(buzz, target.off_road * clampf(target.speed / 25.0, 0.0, 1.0) * 0.30)
 	var amount := clampf(maxf(_trauma * _trauma, buzz), 0.0, 1.0) * shake_scale
 	var jx := sin(_phase * 71.0) * 0.6 + sin(_phase * 113.0 + 1.3) * 0.4

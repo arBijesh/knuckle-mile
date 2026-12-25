@@ -679,7 +679,7 @@ func _animate_bike(dt: float) -> void:
 	_place_wheel("WheelF", front)
 	_place_wheel("WheelR", rear)
 
-	var glow := 1.0 if bike.brake > 0.05 and bike.is_riding() else 0.28
+	var glow := 1.0 if bike.brake + bike.rear_brake > 0.05 and bike.is_riding() else 0.28
 	for mi in _brake_mats:
 		mi.set_instance_shader_parameter("lamp_on", glow * 2.2)
 

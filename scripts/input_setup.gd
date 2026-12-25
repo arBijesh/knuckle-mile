@@ -5,11 +5,11 @@ const KEYS := {
 	"throttle": [KEY_W, KEY_UP], "brake": [KEY_S, KEY_DOWN],
 	"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 	"punch": [KEY_J], "kick": [KEY_K], "weapon": [KEY_L],
-	"look_back": [KEY_C], "pause": [KEY_ESCAPE],
+	"look_back": [KEY_C], "rear_brake": [KEY_SPACE], "pause": [KEY_ESCAPE],
 }
 const PADS := {
 	"punch": JOY_BUTTON_X, "kick": JOY_BUTTON_A, "weapon": JOY_BUTTON_B,
-	"look_back": JOY_BUTTON_LEFT_SHOULDER, "pause": JOY_BUTTON_START,
+	"look_back": JOY_BUTTON_LEFT_SHOULDER, "rear_brake": JOY_BUTTON_RIGHT_SHOULDER, "pause": JOY_BUTTON_START,
 }
 const AXES := {
 	"throttle": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "brake": [JOY_AXIS_TRIGGER_LEFT, 1.0],

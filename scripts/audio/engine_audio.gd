@@ -440,8 +440,9 @@ func _mix_layers(dt: float) -> void:
 	var v01: float = clampf(speed / 75.0, 0.0, 1.0)
 	var rolling: float = clampf(speed / 6.0, 0.0, 1.0) * float(_in["ground"])  # quiet in the air
 	var off: float = clampf(float(_in["offroad"]), 0.0, 1.0)
-	_layer("wind", v01 * v01, 0.8 + 0.5 * v01, dt, 0.25)
-	_layer("buffet", v01 * v01 * v01, 0.9 + 0.2 * v01, dt, 0.3)
+	var tow: float = _num("slipstream", 0.0) if is_instance_valid(bike) else 0.0      # behind somebody: less rush, rougher air
+	_layer("wind", v01 * v01 * (1.0 - 0.55 * tow), 0.8 + 0.5 * v01, dt, 0.25)
+	_layer("buffet", minf(v01 * v01 * (v01 + 0.7 * tow), 1.2), 0.9 + 0.2 * v01, dt, 0.3)
 	_layer("offroad", off * rolling * (0.4 + 0.6 * v01), 0.8 + 0.4 * v01, dt, 0.08)
 	_layer("skid", clampf(float(_in["skid"]), 0.0, 1.0) * rolling * (1.0 - 0.7 * off), 0.92 + 0.16 * v01, dt, 0.05)
 

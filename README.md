@@ -30,6 +30,7 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 | Action | Keyboard | Gamepad |
 |---|---|---|
 | Throttle / brake | W / S or Up / Down | RT / LT |
+| Rear brake (tightens a bend, slides the tail) | Space | RB |
 | Steer | A / D or Left / Right | Left stick |
 | Punch / kick / weapon | J / K / L | X / A / B |
 | Look back | C | LB |
