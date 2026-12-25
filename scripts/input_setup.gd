@@ -19,6 +19,7 @@ const AXES := {
 ## The controller in use, or -1 while the keyboard is. Only a controller that is being used shakes.
 static var pad := -1
 static var vibration := true         ## option
+static var under := Vector2(-1, -1)  ## what tyres and gearbox asked for last; anything else goes over it
 
 
 ## Which device an event came from; menu noise from a resting stick does not count.
@@ -34,7 +35,7 @@ static func shake(weak: float, strong: float, seconds: float) -> void:
 	if not vibration or pad < 0:
 		return
 	var now := Input.get_joy_vibration_strength(pad)
-	if Input.get_joy_vibration_remaining_duration(pad) > 0.02 and now.x + now.y > weak + strong:
+	if now != under and Input.get_joy_vibration_remaining_duration(pad) > 0.02 and now.x + now.y > weak + strong:
 		return
 	Input.start_joy_vibration(pad, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), seconds)
 

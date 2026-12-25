@@ -5,6 +5,14 @@ extends Camera3D
 ## otherwise call step(dt) right after them.
 
 const MAX_SHAKE := 0.05        ## metres
+## How far the forces move the view, per g and at most. All of it follows the Camera shake option; 0 = none.
+const PULL_AWAY := Vector2(0.50, 0.80)     ## m, drive
+const RUN_UP := Vector2(0.45, 0.80)        ## m, braking
+const NOSE_UP := Vector2(1.25, 2.0)        ## degrees, drive
+const NOSE_DOWN := Vector2(1.7, 3.2)       ## degrees, braking
+const WIDEN := Vector2(2.6, 4.0)           ## degrees of view, drive
+const OUTWARD := Vector2(0.14, 0.30)       ## m, bends
+const HEAVY_ROLL := Vector2(1.4, 3.0)      ## degrees on top of the share of the lean
 
 var target: BikeBase
 var shake_scale := 1.0         ## 0..1, options menu
@@ -40,6 +48,10 @@ var _pos_v := Vector3.ZERO
 var _look_v := Vector3.ZERO
 var _close := 0.0              # nearer while the bike is picked up
 var _fresh := true
+var feel: GFeel
+var _g_at := PackedFloat32Array([0, 0, 0, 0, 0, 0])     # springs: gap, nose, fov, aside, roll, height
+var _nod := 0.0                # gear change, already a spring of its own
+var _g_v := PackedFloat32Array([0, 0, 0, 0, 0, 0])
 
 
 func _init() -> void:
@@ -55,7 +67,10 @@ func follow(bike: BikeBase) -> void:
 		target.landed.disconnect(_on_landed)
 		target.was_hit.disconnect(_on_hit)
 		target.crashed.disconnect(_on_crashed)
+		feel.led = false
 	target = bike
+	feel = GFeel.of(bike)
+	feel.led = true
 	target.landed.connect(_on_landed)
 	target.was_hit.connect(_on_hit)
 	target.crashed.connect(_on_crashed)
@@ -73,6 +88,10 @@ func snap() -> void:
 	_err_pos_v = Vector3.ZERO
 	_err_look = Vector3.ZERO
 	_err_look_v = Vector3.ZERO
+	feel.reset()
+	fov -= _g_at[2]
+	_g_at.fill(0.0)
+	_g_v.fill(0.0)
 	step(0.001)
 	_fresh = false
 
@@ -95,16 +114,20 @@ func step(dt: float) -> void:
 	var off := target.rider_is_off() or target.state == BikeBase.State.BUSTED
 	var fast := smoothstep(0.0, 1.0, v01)
 
-	_trail = lerpf(_trail, 4.1 + 0.5 * fast + clampf(target.accel_g * 0.03, -0.25, 0.3), _k(4.0, dt))
+	feel.step(dt)
+	fov -= _g_at[2]
+	_press(dt, back, off)
+	_trail = lerpf(_trail, 4.1 + 0.5 * fast, _k(4.0, dt))
 	_height = lerpf(_height, lerpf(2.2, 1.6, fast), _k(4.0, dt))
-	_cam_x = lerpf(_cam_x, target.x, _k(9.0, dt))
+	_cam_x = lerpf(_cam_x, target.x, _k(lerpf(9.0, 7.5, shake_scale), dt))
 	var hop_to := target.rider_h if target.rider_is_off() else target.h
 	_hop_v = 0.0 if _fresh else _hop_v + ((hop_to - _hop) * 144.0 - _hop_v * 24.0) * dt
 	_hop = hop_to if _fresh else _hop + _hop_v * dt
 	_ahead = lerpf(_ahead, 0.0 if back or off else tan(clampf(-target.heading(), -0.35, 0.35)) * 3.2, _k(5.0, dt))
 	_roll = lerpf(_roll, 0.0 if back or off else -target.lean * 0.30, _k(8.0, dt))
 	fov = lerpf(fov, 74.0 if off else lerpf(fov_slow, fov_fast, fast) + target.slipstream * 5.0,
-		_k(1.0 / 0.3, dt))
+		_k(1.0 / lerpf(0.3, 0.8, shake_scale * clampf(-feel.long, 0.0, 1.0)), dt))     # the rush lasts while he brakes
+	fov += _g_at[2]
 
 	var pos: Vector3
 	var look: Vector3
@@ -129,12 +152,12 @@ func step(dt: float) -> void:
 		_orbit_v = 0.0
 		# A small hop hardly moves the view, so bike and springs are seen working; a high flight is followed.
 		var hop := lerpf(0.2, 0.7, smoothstep(0.3, 3.0, _hop))
-		var frame := target.road_frame(target.s + (_trail if back else -_trail))
+		var frame := target.road_frame(target.s + (_trail if back else -_trail - _g_at[0] - _nod * 0.10))
 		up = frame.basis.y
-		pos = frame.origin + frame.basis.x * _cam_x + up * (_height + _hop * hop)
+		pos = frame.origin + frame.basis.x * (_cam_x + _g_at[3]) + up * (_height + _g_at[5] + _hop * hop)
 		var focus := target.road_frame(target.s + (-9.0 if back else 9.0))
 		look = focus.origin + focus.basis.x * (lerpf(_cam_x, target.x, 0.6) + _ahead) \
-			+ focus.basis.y * (1.05 + _hop * (hop + 0.05))
+			+ focus.basis.y * (1.05 + _hop * (hop + 0.05) + _g_at[5] + tan(deg_to_rad(_g_at[1] + _nod * 0.75)) * (9.0 + _trail))
 
 	if off != _off and not _fresh:
 		# New framing: start from the picture on screen, with its speed, and ease over.
@@ -161,8 +184,43 @@ func step(dt: float) -> void:
 	global_position = _pos
 	if _pos.distance_squared_to(_look) > 0.01:
 		look_at(_look, up)
-	rotate_object_local(Vector3.BACK, _roll)
+	rotate_object_local(Vector3.BACK, _roll - deg_to_rad(_g_at[4]))
 	_shake(dt, v01)
+
+
+## The view has weight: it is left behind under power, runs up and dips on the brakes, is pressed outward in bends
+## and down in hollows. Springs a little under critical damping, the same at any frame rate.
+func _press(dt: float, back: bool, off: bool) -> void:
+	if back or off:                          # another picture; _err_pos carries the old one over
+		for i in 6:
+			if back or i in [0, 1, 3, 5]:
+				_g_at[i] = 0.0
+				_g_v[i] = 0.0
+	var share := 0.0 if back or off else shake_scale * feel.live
+	var push := maxf(feel.long, 0.0)
+	var stop := maxf(-feel.long, 0.0)
+	var side := absf(feel.lat)
+	var vert := clampf(feel.vert, -1.0, 1.0)
+	var nose := minf(push * NOSE_UP.x, NOSE_UP.y) - minf(stop * NOSE_DOWN.x, NOSE_DOWN.y) - vert * 1.3
+	_give(0, minf(push * PULL_AWAY.x, PULL_AWAY.y) - minf(stop * RUN_UP.x, RUN_UP.y), share, 7.0, 0.8, dt)
+	# Down at once on the brakes, up again slowly.
+	_give(1, nose, share, 3.8 if _g_at[1] < 0.0 and nose * share > _g_at[1] else 9.0, 0.8, dt)
+	_give(2, minf(push * WIDEN.x, WIDEN.y), share, 5.0, 0.8, dt)
+	_give(3, -clampf(feel.lat * OUTWARD.x, -OUTWARD.y, OUTWARD.y), share, 5.5, 0.8, dt)
+	_give(4, clampf(feel.lat * HEAVY_ROLL.x, -HEAVY_ROLL.y, HEAVY_ROLL.y), share, 6.0, 0.8, dt)
+	_nod = feel.nod * share
+	_give(5, -vert * 0.30 - minf(stop * 0.06, 0.10) - minf(side * 0.03, 0.06), share, 8.0, 0.75, dt)
+
+
+func _give(i: int, to: float, share: float, rate: float, damp: float, dt: float) -> void:
+	var f := GFeel.swing(_g_at[i], _g_v[i], to * share, rate, damp, dt)
+	_g_at[i] = f.x
+	_g_v[i] = f.y
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(target):
+		feel.led = false
 
 
 ## Critically damped return to zero. Returns the new speed.

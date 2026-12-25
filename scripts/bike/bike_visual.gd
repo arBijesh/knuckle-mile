@@ -58,6 +58,7 @@ static var _mats: Dictionary = {}
 static var _scenes: Dictionary = {}
 
 var bike: BikeBase
+var feel: GFeel                   ## the forces on it, see g_feel.gd
 var using_glb_bike := false
 var using_glb_rider := false
 var damage := BikeDamage.new()    ## what crashes did to the look of the bike
@@ -669,6 +670,10 @@ func _process(delta: float) -> void:
 func animate(dt: float) -> void:
 	_clock += dt
 	_step_dt = dt
+	if feel == null or feel.bike != bike:
+		feel = GFeel.of(bike)
+	if not feel.led:
+		feel.step(dt)
 	_bend_done.clear()
 	_limb_was = _limb_now.duplicate()
 	damage.tick(dt)
@@ -944,22 +949,26 @@ func _ride_pose() -> void:
 	_sit = _ease(_sit, bike.brake * smoothstep(0.03, 0.2, v01), 9.0)
 	_tuck = _ease(_tuck, smoothstep(0.35, 0.85, v01) * (1.0 - absf(_hang) * 0.45) * (1.0 - bike.brake) * lerpf(0.45, 1.0, bike.throttle), 3.6)
 	var tuck := _tuck
-	var drive := clampf(bike.accel_g / 9.0, 0.0, 1.0)
+	# Power leaves his body behind on straight arms, the brakes throw it at the tank, bends and hollows press it down.
+	var drive := clampf(feel.long, 0.0, 1.6)
+	var stop := clampf(-feel.long, 0.0, 1.9)
+	var load := clampf(absf(feel.lat), 0.0, 2.2)
+	var press := clampf(feel.vert, -0.6, 1.0)
 	var own := _clock + float(bike.rider_name.hash() % 97)       # no two riders breathe together
 	var seat := _anchor_in(space, "Seat", Vector3(0, 0.8, 0.3))
-	w.pelvis = seat + Vector3(over * 0.03 + _hang * 0.125, 0.105 - absf(_hang) * 0.025, (0.03 if _model == "km_cruiser" else 0.15) * tuck - 0.045 * _sit + drive * 0.03)
+	w.pelvis = seat + Vector3(over * 0.03 + _hang * 0.125, 0.105 - absf(_hang) * 0.025 - load * 0.006, (0.03 if _model == "km_cruiser" else 0.15) * tuck - 0.030 * _sit - 0.020 * stop + 0.040 * drive)
 	var stance: Vector3 = STANCE.get(_model, Vector3(0.66, 1.06, 0.18) if _sport else Vector3(0.16, 0.62, 0.18))
 	var low := stance.x
 	var high := stance.y
-	w.pitch = lerpf(low, high, tuck) - _sit * 0.02 + drive * 0.07 + absf(_hang) * 0.16 + sin(own * 1.9) * 0.010
+	w.pitch = lerpf(low, high, tuck) - _sit * 0.02 - drive * 0.06 + stop * 0.17 + load * 0.035 + press * 0.10 - feel.nod * 0.05 + absf(_hang) * 0.16 + sin(own * 1.9) * 0.010
 	w.pitch += sin(_clock * 31.0) * 0.012 * (v01 + bike.off_road)
 	w.roll = over * 0.08 + _hang * 0.30 + sin(own * 0.83) * 0.012 + sin(_clock * 29.0) * bike.wobble * 0.05
 	w.yaw = -over * 0.06 - _hang * 0.16
 	w.tilt = 0.55
-	w.head_pitch = lerpf(0.10, 0.26, tuck) + _sit * 0.05 + sin(own * 1.31) * 0.012
+	w.head_pitch = clampf(lerpf(0.10, 0.26, tuck) - drive * 0.15 + stop * 0.13 + load * 0.05 + press * 0.14 - feel.nod * 0.14, -0.10, 0.55) + sin(own * 1.31) * 0.012
 	# He looks through the bend, not at the front wheel, and keeps his eyes near the horizon.
 	w.head_yaw = -over * 0.22 - _hang * 0.42 - bike.steer * 0.12 + sin(own * 0.47) * sin(own * 0.29) * lerpf(0.16, 0.04, v01)
-	w.head_roll = -bike.lean * 0.50 - w.roll * 0.45
+	w.head_roll = -bike.lean * 0.50 - w.roll * 0.45 - clampf(feel.lat, -2.2, 2.2) * 0.05
 	if bike is PlayerBike and (bike as PlayerBike).look_back:
 		w.head_yaw = 1.25
 		w.yaw = 0.30
@@ -1025,6 +1034,11 @@ func _absorb(dt: float) -> void:
 	_pose.head_pitch += _given.z
 	_fit_torso(_pose)
 	_given.y = _pose.pitch - pitch
+
+
+## x: 0 upright .. 1 flat behind the clocks, y: sat up against the brakes. For the wind he hears.
+func posture() -> Vector2:
+	return Vector2(_tuck, _sit)
 
 
 func _ease(was: float, to: float, rate: float) -> float:
