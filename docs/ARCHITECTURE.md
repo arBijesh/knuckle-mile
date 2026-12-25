@@ -81,6 +81,12 @@ Autoloads: Save (cash, owned, current_bike, tier, results, grudges, settings), S
 - No blood or gore. Traffic occupants and bystanders are never harmed on screen.
 - Missing assets must never crash the game: load through a helper that falls back and push_warning()s.
 
+## Money on the road and the warning (6.3)
+- `Race.bonus` collects takedowns (`TAKEDOWN_PAY`) and close passes (`PASS_*`), times the tier, up to `Save.bonus_cap()`
+  (25 percent of the win prize). Nothing in free roam, nothing when busted or wrecked. Not stored in the save.
+- `Combat.threat` fires as a rival starts a blow at the player; `ThreatMark` in the HUD shows its side and lights up until it lands.
+  `RIVAL_WINDUP` must be the same in combat.gd and bike_visual.gd. Check with `scenes/test_bonus.tscn`.
+
 ## Input actions
 throttle W/Up/RT, brake S/Down/LT, left A/Left, right D/Right, punch J/X-button, kick K/A-button,
 weapon L/B-button, look_back C/LB, pause Esc/Start.

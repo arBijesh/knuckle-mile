@@ -7,6 +7,10 @@ signal finished(result: Dictionary)   ## {place, time, prize, busted, wrecked, b
 const COUNTDOWN := 3.0
 const RIVALS := 7
 const ROAM_START := 70.0        ## just past the start gantry
+const TAKEDOWN_PAY := {"traffic": 100, "obstacle": 70}   ## times the tier; any other fall 40
+const PASS_PAY := 15            ## times the tier, double for an oncoming vehicle
+const PASS_GAP := 0.75          ## metres of air between handlebar and vehicle
+const PASS_CLOSING := 15.0      ## m/s
 const ROAM_TURN := 250.0        ## metres before the end of the course where a lap ends
 
 var bikes: Array[BikeBase] = []
@@ -25,6 +29,9 @@ var combat: Combat
 var crashes: CrashSystem
 var police: Police
 var hud: RaceHud
+var bonus := 0                       ## dollars for takedowns and close passes, up to Save.bonus_cap()
+var takedowns := 0
+var passes := 0
 var roaming := false                 ## free roam: no countdown, places, finish or result. Set before setup()
 var autopilot := false               ## a rival brain rides the player's bike, for tests
 
@@ -41,6 +48,11 @@ var _fade: ColorRect
 var _fade_to := 0.0
 var _after_fade := ""                ## "lap" or "ride": what happens once the picture is black
 var _smooth := SmoothMotion.new()
+var _beside: Dictionary = {}         ## vehicle -> metres ahead at the last step
+var _passed: Dictionary = {}         ## vehicle -> _clock when it last counted as a close pass
+var _pass_due: Array[Dictionary] = []   ## close passes that count if he is still riding a moment later
+var _streak := 0                     ## close passes in a row, for free roam
+var _streak_at := -99.0
 var _wait := -1.0                    ## seconds until a busted or wrecked rider gets a fresh bike
 
 
@@ -144,9 +156,13 @@ func _connect_all() -> void:
 	combat.weapon_picked.connect(func(b: BikeBase, w: String) -> void:
 		if b == player:
 			_say("Picked up a %s" % w))
-	crashes.takedown.connect(func(by: BikeBase, victim: BikeBase, _c: String) -> void:
+	crashes.takedown.connect(func(by: BikeBase, victim: BikeBase, cause: String) -> void:
 		if by == player:
-			_say("You took down %s" % victim.rider_name))
+			_on_takedown(victim, cause))
+	combat.threat.connect(func(a: BikeBase, _k: String, windup: float, active: float) -> void:
+		if is_instance_valid(hud):
+			hud.show_threat(-1 if a.x < player.x else 1, a, windup, windup + active, combat.can_grab(player, a))
+		InputSetup.shake(0.25, 0.0, 0.10))
 	combat.hit_stop.connect(func(seconds: float, _at: Variant = null) -> void:
 		if player in _last_hit:
 			_on_hit_stop(seconds))
@@ -228,6 +244,7 @@ func _tick_race(dt: float) -> void:
 	traffic.tick(dt)
 	crashes.tick(dt)
 	combat.tick(dt)
+	_tick_close_pass()
 	bust_progress = police.bust_progress
 	police_gap = INF
 	for o in police.officers:
@@ -270,7 +287,8 @@ func _end(was_busted: bool, was_wrecked: bool) -> void:
 	var place := place_of(player)
 	var clean := not was_busted and not was_wrecked
 	_result = {"place": place, "time": time, "prize": Save.prize_for(tier, place) if clean else 0,
-		"busted": was_busted, "wrecked": was_wrecked, "bike_health": player.bike_health}
+		"busted": was_busted, "wrecked": was_wrecked, "bike_health": player.bike_health,
+		"bonus": bonus if clean else 0, "takedowns": takedowns, "passes": passes}
 	for b in bikes:
 		if b is Rival and b != player:
 			Save.add_grudge(b.rider_name, (b as Rival).grudge - Save.grudge(b.rider_name))
@@ -362,9 +380,69 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 
 
-func _say(text: String, seconds := 2.5) -> void:
+func _say(text: String, seconds := 2.5, money := 0) -> void:
 	if is_instance_valid(hud):
-		hud.message(text, seconds)
+		hud.message(text, seconds, money)
+
+
+# --- Money on the road -------------------------------------------------------------------------
+
+## Adds to the bonus as far as the race allows and returns what was really paid. Free roam never pays.
+func _earn(dollars: int) -> int:
+	if roaming or phase != "racing":
+		return 0
+	var paid := mini(dollars * tier, Save.bonus_cap(tier) - bonus)
+	bonus += paid
+	return paid
+
+
+func _full(paid: int) -> String:
+	return ", bonus full" if paid > 0 and bonus >= Save.bonus_cap(tier) else ""
+
+
+func _on_takedown(victim: BikeBase, cause: String) -> void:
+	if victim is Police.Officer:
+		_say("You took down %s" % victim.rider_name)
+		return
+	takedowns += 1 if phase == "racing" else 0
+	var paid := _earn(TAKEDOWN_PAY.get(cause, 40))
+	_say({"traffic": "%s into traffic", "obstacle": "%s off the road"}.get(cause, "You took down %s") % victim.rider_name + _full(paid), 2.5, paid)
+	if paid > 0:
+		Sfx.play("ui_cash")
+
+
+## A vehicle slips by with hardly any air between. It counts only if he is still riding, unscratched, 0.4 s later.
+func _tick_close_pass() -> void:
+	var up := player.state == BikeBase.State.RIDING and not player.protected
+	var seen: Dictionary = {}
+	for v: Traffic.Vehicle in traffic.between(player.s - 12.0, player.s + 12.0):
+		if v.across != 0:
+			continue
+		var ds := v.s - player.s
+		seen[v] = ds
+		var air := absf(v.x - player.x) - v.half_wid - CrashSystem.BIKE_HALF_WID
+		if up and _beside.has(v) and (ds > 0.0) != (float(_beside[v]) > 0.0) and absf(ds) < 6.0 and air > 0.02 and air < PASS_GAP \
+				and absf(player.speed - v.vel()) > PASS_CLOSING and _clock - float(_passed.get(v, -99.0)) > 3.0:
+			_passed[v] = _clock
+			_pass_due.append({"at": _clock + 0.4, "oncoming": v.dir < 0, "bike": player.bike_health})
+			camera.add_shake(0.35)
+			InputSetup.shake(0.3, 0.15, 0.10)
+	_beside = seen
+	while not _pass_due.is_empty() and (not player.is_riding() or float(_pass_due[0]["at"]) <= _clock):
+		var p: Dictionary = _pass_due.pop_front()
+		if not player.is_riding() or player.bike_health < float(p["bike"]):
+			_streak = 0
+			continue
+		passes += 1 if phase == "racing" else 0
+		_streak = _streak + 1 if _clock - _streak_at < 15.0 else 1
+		_streak_at = _clock
+		var paid := _earn(PASS_PAY * (2 if p["oncoming"] else 1))
+		var text := "Close pass, oncoming" if p["oncoming"] else "Close pass"
+		if roaming:
+			_say(text + (", %d in a row" % _streak if _streak > 1 else ""), 1.6)
+		elif paid > 0:
+			_say(text + _full(paid), 1.6, paid)
+			Sfx.play("ui_prize", Vector3.INF, -8.0)
 
 
 # --- Free roam ---------------------------------------------------------------------------------

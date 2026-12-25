@@ -18,6 +18,8 @@ func build() -> void:
 	left.add_child(UIKit.wrapped(_story(), 29, UIKit.MUTED))
 	left.add_child(UIKit.spacer(0, 14))
 	_line(left, "Prize money", int(ledger.get("prize", 0)))
+	if int(ledger.get("bonus", 0)) > 0:
+		_line(left, _bonus_text(), int(ledger["bonus"]))
 	if int(ledger.get("fine", 0)) > 0:
 		_line(left, "Fine", -int(ledger["fine"]))
 	_line(left, "Repairs", -int(ledger.get("repairs", 0)))
@@ -68,6 +70,16 @@ func _story() -> String:
 	if ledger.get("qualified", false):
 		return text + ("Qualified, and your best here so far." if ledger.get("best_place", false) else "Qualified.")
 	return text + "Only the top 4 qualify. You still get a little for turning up."
+
+
+## "2 takedowns, 1 close pass"
+func _bonus_text() -> String:
+	var parts: PackedStringArray = []
+	for k: Array in [["takedowns", "takedown", "takedowns"], ["passes", "close pass", "close passes"]]:
+		var n := int(ledger.get(k[0], 0))
+		if n > 0:
+			parts.append("%d %s" % [n, k[1 if n == 1 else 2]])
+	return ", ".join(parts)
 
 
 func _line(parent: Control, what: String, amount: int, px: int = 30) -> void:

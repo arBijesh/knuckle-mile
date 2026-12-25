@@ -33,6 +33,10 @@ var _count_plate: PanelContainer
 var _message: Label
 var _message_box: Control
 var _message_left := 0.0
+var _money: Label
+var _money_shown := 0
+var _money_hold := 0.0
+var _threats: Array[ThreatMark] = []
 var _go_left := 0.0
 var _counting := false
 
@@ -87,7 +91,11 @@ func _build() -> void:
 	bl.add_child(cond)
 	_message_box = _tray(14)
 	_message = UIKit.label("", 30)
-	_message_box.add_child(_message)
+	_money = UIKit.label("", 40, UIKit.PAINT, "display")
+	var mr := UIKit.hbox(18)
+	mr.add_child(_message)
+	mr.add_child(_money)
+	_message_box.add_child(mr)
 	_message_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	tc.add_child(UIKit.spacer(0, 14))
 	tc.add_child(_message_box)
@@ -133,6 +141,9 @@ func _build() -> void:
 	sv.add_child(_rpm)
 	sp.add_child(sv)
 	br.add_child(sp)
+	for side: int in [-1, 1]:
+		_threats.append(ThreatMark.make(side))
+		add_child(_threats[-1])
 	# Centre: countdown plate.
 	_count_plate = PanelContainer.new()
 	var ps := UIKit.box(UIKit.BONE, 20)
@@ -285,11 +296,24 @@ func hide_countdown() -> void:
 	_go_left = 0.0
 
 
-## One short line under the road strip. A new message replaces the old one.
-func message(text: String, seconds: float = 2.5) -> void:
+## One short line under the road strip. A new message replaces the old one, but money just earned stays
+## readable for a moment. money: dollars, shown large in yellow after the text.
+func message(text: String, seconds: float = 2.5, money: int = 0) -> void:
+	if _money_hold > 0.0 and money < _money_shown and seconds < 3.0:
+		return
+	_money_hold = 1.2 if money > 0 else 0.0
+	_money_shown = money
+	_money.visible = money > 0
+	_text(_money, "+" + UIKit.money(money))
 	_text(_message, text)
 	_message_box.visible = text != ""
 	_message_left = seconds
+
+
+## A rival's blow at the player is on its way. side: -1 he is on the left, 1 on the right. seconds: until his
+## swing can no longer hit. can_grab: a punch now would take his weapon.
+func show_threat(side: int, attacker: Object, windup: float, seconds: float, can_grab: bool) -> void:
+	_threats[0 if side < 0 else 1].start(attacker, windup, seconds, can_grab)
 
 
 func _text(l: Label, t: String) -> void:
@@ -311,6 +335,9 @@ func bind(p_race: Object) -> void:
 
 func _process(delta: float) -> void:
 	if not get_tree().paused:
+		_money_hold -= delta
+		for m in _threats:
+			m.tick(delta)
 		if _message_left > 0.0:
 			_message_left -= delta
 			if _message_left <= 0.0:

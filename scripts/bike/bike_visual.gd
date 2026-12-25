@@ -36,10 +36,10 @@ const LOOKS := {
 ## Forward lean of the back when upright and tucked in, and how far the toes point down.
 const STANCE := {"km_naked": Vector3(0.36, 0.92, 0.18), "km_sport": Vector3(0.66, 1.08, 0.24),
 	"km_cruiser": Vector3(0.06, 0.40, -0.45), "km_adventure": Vector3(0.14, 0.62, 0.10)}
-## Windup, active, cooldown: same clock as Combat.MOVES. Rivals wind up for at least 0.32 s.
+## Windup, active, cooldown: same clock as Combat.MOVES. Rivals wind up for at least RIVAL_WINDUP.
 const SWING := {"punch": Vector3(0.10, 0.12, 0.35), "kick": Vector3(0.18, 0.12, 0.60),
 	"pipe": Vector3(0.22, 0.15, 0.70), "chain": Vector3(0.22, 0.15, 0.70)}
-const RIVAL_WINDUP := 0.32
+const RIVAL_WINDUP := 0.45
 const AXLE_Z := Vector2(0.72, 0.69)      ## front and rear axle distance from the middle
 const LOD_AT: Array[float] = [14.0, 45.0]   ## metres
 const SHOCK_LONG := 0.307               ## metres between the mounts of the visible rear springs
