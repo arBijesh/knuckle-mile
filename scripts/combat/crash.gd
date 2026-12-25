@@ -15,6 +15,7 @@ const BIKE_HALF_WID := 0.32
 const VEHICLE_CRASH := 7.0      ## closing speed with a vehicle that brings a rider down
 const SOLID_CRASH := 8.0
 const BIKE_CRASH := 17.0
+const NUDGE := 25.0             ## m/s^2 at most that one bike gets from running into another, more once the metal meets
 const HARD_LANDING := 25.0      ## fall speed in m/s that gives full landing effects
 ## A straight landing is always survivable. Sideways motion and wobble are what throw a rider.
 const CROOKED_LANDING := 15.0
@@ -212,6 +213,12 @@ func _against_scenery(b: BikeBase, dt: float) -> void:
 	# On the pavement there is nothing solid to hit.
 	if absf(b.x) < track.half_width(b.s) - 0.6:
 		return
+	# At the edge of the course: along the rail with sparks, else dirt flies.
+	var out: float = signf(b.x)
+	if b.state == BikeBase.State.RIDING and b.speed > 4.0 and absf(b.x) > track.half_width(b.s) + track.shoulder(b.s) - 0.05:
+		var f: Transform3D = track.sample(b.s)
+		var rail: bool = track.has_method("has_guardrail") and track.has_guardrail(b.s, int(out))
+		_puff(b, "scrape" if rail else "dust", f * Vector3(b.x + out * 0.3, 0.55 if rail else 0.05, 0.0), f.basis.x * -out, clampf(b.speed / 45.0, 0.2, 0.8))
 	for o: Dictionary in track.obstacles_near(b.s, 4.0 + b.speed * dt):
 		var ds: float = float(o["s"]) - b.s
 		var dx: float = b.x - float(o["x"])
@@ -226,7 +233,7 @@ func _against_scenery(b: BikeBase, dt: float) -> void:
 			if _smashed.has(key):
 				continue
 			_smashed[key] = true
-			b.speed *= 0.86
+			b.speed *= 0.985        # a thin post snaps off at the foot
 			impact.emit("debris", pos, frame.basis.z, 0.4)
 			shake.emit(0.3, pos)
 			if track.has_method("break_obstacle"):
@@ -273,18 +280,25 @@ func _pair(a: BikeBase, b: BikeBase, dt: float) -> void:
 	var pos: Vector3 = (a.global_position + b.global_position) * 0.5 + Vector3.UP * 0.6
 	var ma: float = bike_mass(a)
 	var mb: float = bike_mass(b)
-	if ds > 1.45 and absf(dx) < 0.45 and closing > 0.0:
+	if ds > (1.45 if closing < 1.0 else 0.6) and absf(dx) < 0.45 and closing > 0.0:
 		if resolve({"with": "bike", "end_on": true, "closing": closing, "overlap": 0.72 - absf(dx), "into": 0.0,
 				"mass_a": bike_mass(rear), "mass_b": bike_mass(front)}) == "crash":
 			start_crash(rear, Vector3(signf(rear.x - front.x) * 2.0, 1.5, 0.0), "bike")
 			return
+		# Tyre and springs give way: the push takes about a tenth of a second and unsettles both.
 		var share: float = bike_mass(rear) / (ma + mb)
-		rear.speed -= closing * (1.0 - share)
-		front.speed += closing * share * 0.6
-		rear.s = front.s - 1.95
-		if closing > 3.0:
+		var part: float = minf(closing * dt / 0.10, NUDGE * (1.0 + 5.0 * clampf(1.75 - ds, 0.0, 1.0)) * dt / maxf(share, 1.0 - share))
+		rear.speed -= part * (1.0 - share)
+		front.speed += part * share * 0.6
+		for b2: BikeBase in [rear, front]:
+			b2.wobble = minf(1.2, b2.wobble + part * 0.02)
+		if ds < 1.95:
+			rear.s -= minf(1.95 - ds, 3.0 * dt)
+		if closing > 3.0 and float(_fx_wait.get(rear, 0.0)) <= 0.0:
 			_puff(rear, "bump", pos, Vector3.UP, clampf(closing / BIKE_CRASH, 0.1, 1.0))
-		return
+			_fx_wait[rear] = 0.35      # one contact, one sound
+		if ds > 1.45:
+			return
 	# Bar to bar: push apart, the lighter bike further.
 	var pen: float = 0.72 - absf(dx)
 	if pen <= 0.0:

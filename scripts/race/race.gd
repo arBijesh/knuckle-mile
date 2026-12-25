@@ -38,11 +38,9 @@ var autopilot := false               ## a rival brain rides the player's bike, f
 var _times: Dictionary = {}
 var _ranks: Dictionary = {}          ## finishing order, so equal times never swap places
 var _clock := 0.0                    ## keeps running after the player finishes, for the riders behind
-var _last_hit: Array[BikeBase] = []
 var _end_in := -1.0
 var _result: Dictionary = {}
 var _beep := 4
-var _stop_until := 0
 var _sirens: Dictionary = {}
 var _fade: ColorRect
 var _fade_to := 0.0
@@ -148,7 +146,6 @@ func _connect_all() -> void:
 	combat.landed.connect(_on_hit_landed)
 	combat.swung.connect(func(a: BikeBase, _k: String, _s: int) -> void: Sfx.play("whoosh", a.global_position, -4.0))
 	combat.weapon_stolen.connect(func(thief: BikeBase, from: BikeBase, w: String) -> void:
-		_last_hit = [thief, from]
 		if thief == player:
 			_say("You took the %s from %s" % [w, from.rider_name])
 		elif from == player:
@@ -163,10 +160,6 @@ func _connect_all() -> void:
 		if is_instance_valid(hud):
 			hud.show_threat(-1 if a.x < player.x else 1, a, windup, windup + active, combat.can_grab(player, a))
 		InputSetup.shake(0.25, 0.0, 0.10))
-	combat.hit_stop.connect(func(seconds: float, _at: Variant = null) -> void:
-		if player in _last_hit:
-			_on_hit_stop(seconds))
-	crashes.hit_stop.connect(func(seconds: float, _at: Variant = null) -> void: _on_hit_stop(seconds))
 	for source: Object in [combat, crashes]:
 		source.connect("shake", _on_shake)
 	traffic.horn.connect(func(v: Variant, pos: Vector3) -> void:
@@ -315,7 +308,6 @@ func _on_impact(kind: String, pos: Vector3, normal: Vector3, strength: float) ->
 
 
 func _on_hit_landed(a: BikeBase, victim: BikeBase, kind: String, pos: Vector3) -> void:
-	_last_hit = [a, victim]
 	var mine := a == player or victim == player
 	Sfx.blow(kind, pos, mine)
 	# Carried along at road speed, or it would be left behind before anyone could see it.
@@ -362,22 +354,13 @@ func _on_shake(strength: float, pos: Vector3) -> void:
 	camera.add_shake(strength * near)
 
 
-## A few hundredths of a second of slow motion, only for hits the player gives or takes.
-func _on_hit_stop(seconds: float) -> void:
-	_stop_until = maxi(_stop_until, Time.get_ticks_msec() + int(seconds * 1000.0))
-	Engine.time_scale = 0.15
-
-
 func _process(_delta: float) -> void:
 	if FramePacing.smooth and phase != "results":
 		_smooth.draw(Engine.get_physics_interpolation_fraction())
-	if Engine.time_scale < 1.0 and Time.get_ticks_msec() >= _stop_until:
-		Engine.time_scale = 1.0
 
 
 func _exit_tree() -> void:
 	InputSetup.still()
-	Engine.time_scale = 1.0
 
 
 func _say(text: String, seconds := 2.5, money := 0) -> void:

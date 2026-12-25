@@ -246,13 +246,21 @@ func _process(dt: float) -> void:
 ## Stops every sound at once, before the game closes: a recording that still plays then is reported as leaked.
 func silence() -> void:
 	for l: Node in get_children() + _world.get_children():
-		if l is OverlapLoop:
+		if l is OverlapLoop or l is Emitter:
 			l.free()
+	_near.clear()
 	_ambience.clear()
 	for pool: Array[Voice] in [_v2, _v3, _vui]:
 		for v: Voice in pool:
 			v.player.call("stop")
 			v.player.set("stream", null)
+
+
+func _exit_tree() -> void:
+	for e: Emitter in _near:
+		if is_instance_valid(e):
+			e.stop()
+			e.stream = null
 
 
 func _make_voice(player: Node, parent: Node) -> Voice:
@@ -266,6 +274,8 @@ func _make_voice(player: Node, parent: Node) -> Voice:
 
 var _traffic: Node
 var _player: Node3D
+var _near: Array[Emitter] = []     # one loop for cars, one for heavy vehicles
+var _near_v: Array[Object] = []
 var _passed: Dictionary = {}  # vehicle -> time of its last pass-by
 var _cache: Dictionary = {}  # path -> AudioStream, kept so it is loaded once
 
@@ -365,15 +375,53 @@ func watch_traffic(traffic: Node, player: Node3D) -> void:
 	_traffic = traffic
 	_player = player
 	_passed.clear()
+	for e: Emitter in _near:
+		if is_instance_valid(e):
+			e.queue_free()
+	_near.clear()
+	_near_v.clear()
+	for id: String in ["engine_car_2_low_loop", "truck_idle_loop"]:
+		var e: Emitter = attach_loop(id, _world, -11.0 if _near.is_empty() else -7.0, 5.0)
+		if e != null:
+			e.max_distance = 60.0
+			e.set_on(false)
+			_near.append(e)
+			_near_v.append(null)
+
+
+## The engine of the nearest car and of the nearest truck or bus, also when it rides along or waits.
+func _hum(best: Array[Object]) -> void:
+	for i: int in _near.size():
+		var e: Emitter = _near[i]
+		if _near_v[i] != best[i]:
+			e.set_on(false)              # fades out where it was, then moves to the next one
+			if not e.playing or e._level <= 0.0:
+				_near_v[i] = best[i]
+				e._dop._dist = -1.0
+		elif best[i] != null and best[i].get("node") != null:
+			var speed: float = best[i].get("speed")
+			e.global_position = (best[i].get("node") as Node3D).global_position + Vector3.UP * 0.8
+			e.base_pitch = 0.8 + speed / (60.0 if i == 0 else 40.0)
+			e.set_on(true)
 
 
 func _check_traffic() -> void:
-	if not is_instance_valid(_traffic) or not is_instance_valid(_player) or get_tree().paused:
+	if not is_instance_valid(_traffic) or not is_instance_valid(_player):
+		for e: Emitter in _near:
+			e.set_on(false)
+		return
+	if get_tree().paused:
 		return
 	var s: float = float(_player.get("s"))
 	var speed: float = float(_player.get("speed"))
+	var best: Array[Object] = [null, null]
+	var least: Array[float] = [35.0, 35.0]
 	for v: Object in _traffic.get("vehicles"):
 		var gap: float = float(v.get("s")) - s
+		var big: int = 1 if float(v.get("mass_kg")) > 6000.0 else 0
+		if absf(gap) < least[big] and v.get("node") != null:
+			least[big] = absf(gap)
+			best[big] = v
 		if absf(gap) > 90.0:
 			continue
 		var vehicle_v: float = float(v.call("vel"))
@@ -389,6 +437,7 @@ func _check_traffic() -> void:
 		var id: String = "truck_pass" if float(v.get("mass_kg")) > 6000.0 else "car_pass"
 		var v01: float = clampf(absf(closing) / 80.0, 0.0, 1.0)
 		play(id, meet, lerpf(-10.0, 2.0, v01), lerpf(0.9, 1.2, v01))
+	_hum(best)
 
 
 func has_sound(id: String) -> bool:
@@ -611,7 +660,7 @@ static func bus_or_master(bus_name: StringName) -> StringName:
 # --- loops in the world --------------------------------------------------------
 
 ## Attaches a looping 3D sound to a node. Returns null when there is no recording.
-func attach_loop(id: String, parent: Node3D, volume_db: float = 0.0, unit_size: float = 9.0) -> Emitter:
+func attach_loop(id: String, parent: Node, volume_db: float = 0.0, unit_size: float = 9.0) -> Emitter:
 	var key: String = resolve(id)
 	if key == "" or parent == null:
 		return null

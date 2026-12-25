@@ -8,11 +8,13 @@ signal busted(player: BikeBase)
 signal gave_up(officer: Officer)
 
 const BUST_RADIUS := 12.0
-const BUST_TIME := 2.5
+const BUST_TIME := 1.6           ## counted from the moment both have stopped
 const BUST_SPEED := 3.0
 const ROLLING_START := 60.0     ## metres before the post at which an officer pulls out
-const PANIC_BRAKE := 24.0       ## m/s^2 when the player goes down in front of an officer
-const TURN_BACK := 14.0         ## m/s when riding back to a fallen player
+const PANIC_BRAKE := 12.0       ## m/s^2 when the player goes down in front of an officer
+const TURN_BACK := 14.0         ## most m/s when riding back to a fallen player
+const TURN_SPEED := 2.6         ## m/s round a half circle of TURN_RADIUS
+const TURN_RADIUS := 1.5
 const SIREN_LEAD := 4.5         ## seconds of siren before an officer may make contact
 const PROFILE := {"name": "Calder Patrol", "pace": 1.0, "aggression": 0.8, "skill": 0.9, "weapon": "", "likes": "kick"}
 const STATS := {"id": "patrol", "name": "Patrol", "engine": "four", "accel": 11.0, "brake": 13.0,
@@ -28,6 +30,7 @@ class Officer extends Rival:
 	var max_chase: float = 50.0
 	var top: float = 60.0
 	var turned: float = 0.0        ## 0 facing forward .. 1 facing back down the road
+	var hand: float = 1.0          ## turns to the right or, with -1, to the left
 
 	func _cruise_speed() -> float:
 		if duty != Duty.CHASING:
@@ -57,20 +60,34 @@ class Officer extends Rival:
 		elif duty == Duty.STANDING_DOWN:
 			_aim_x = track.half_width(s) - 0.6
 
-	## After riding past a fallen player an officer turns round and comes back.
+	## After riding past a fallen player an officer rides a half circle and comes back.
 	func step(dt: float) -> void:
 		var down: bool = duty == Duty.CHASING and player.is_dismounted()
 		stats["brake"] = PANIC_BRAKE if down else STATS["brake"]
 		var past: float = s - player.rider_s
-		var back: bool = down and is_riding() and past > BUST_RADIUS * 0.6 and speed < 4.0
-		if back or (turned > 0.0 and is_riding()):
-			turned = move_toward(turned, 1.0 if back else 0.0, dt / 0.6)
-			speed = 0.0
-			if turned >= 1.0 and back:
-				s -= minf(TURN_BACK, past) * dt
-				x = move_toward(x, clampf(player.rider_x, -5.0, 5.0) + 1.5, 2.5 * dt)
+		if is_riding() and (turned > 0.0 or (down and past > BUST_RADIUS * 0.6 and speed < TURN_SPEED)):
+			var to: float = 1.0 if down else 0.0
+			var want: float = TURN_SPEED
+			if turned == to:
+				want = minf(TURN_BACK, sqrt(2.0 * 7.0 * maxf(0.0, past - 2.5)))
+			elif turned == 0.0 or turned == 1.0:
+				want = TURN_SPEED if speed <= TURN_SPEED else 0.0     # slows down first
+				hand = -1.0 if x > 0.0 else 1.0                       # round where the road has room
+			speed = move_toward(speed, want, (5.0 if want > speed else 7.0) * dt)
+			if turned == to:
+				s -= speed * dt
+				x = move_toward(x, clampf(player.rider_x, -5.0, 5.0) + 1.5, minf(2.5, speed * 0.2) * dt)
+			elif speed <= TURN_SPEED:
+				turned = move_toward(turned, to, speed * dt / (PI * TURN_RADIUS))
+				s += cos(PI * turned) * speed * dt
+				x += hand * sin(PI * turned) * speed * dt
+			invuln = maxf(invuln, 0.3)       # his speed counts backwards here, so nothing may judge a contact by it
+			lateral_v = 0.0
+			lean = move_toward(lean, hand * 0.40 * sin(PI * turned) * speed / TURN_SPEED if turned != to else 0.0, 1.5 * dt)
+			rpm01 = move_toward(rpm01, 0.15 + speed * 0.045, 1.2 * dt)
+			throttle = 0.0
 			place()
-			rotate_object_local(Vector3.UP, PI * smoothstep(0.0, 1.0, turned))
+			rotate_object_local(Vector3.UP, -hand * PI * turned * (1.0 if to == 1.0 else -1.0))
 			return
 		super(dt)
 
@@ -224,8 +241,12 @@ func _run_officer(o: Officer, dt: float) -> void:
 func _tick_bust(dt: float) -> void:
 	if _done:
 		return
-	var down: bool = player.is_dismounted() or (player.state == BikeBase.State.RIDING and player.speed < BUST_SPEED)
+	# Nobody is arrested while he still slides, or by an officer who still rides. It fills half as fast while he runs.
+	var off: bool = player.is_dismounted()
+	var sliding: bool = player.state == BikeBase.State.CRASHED and player.rider_speed > 1.0
+	var down: bool = (off and not sliding) or (player.state == BikeBase.State.RIDING and player.speed < BUST_SPEED)
 	var near: bool = false
+	var close: bool = false
 	if down and not (player.state == BikeBase.State.RIDING and player.protected):
 		for o: Officer in officers:
 			if o.duty != Officer.Duty.CHASING or not o.is_riding():
@@ -234,7 +255,12 @@ func _tick_bust(dt: float) -> void:
 			var at_s: float = player.rider_s if player.is_dismounted() else player.s
 			var at_x: float = player.rider_x if player.is_dismounted() else player.x
 			if Vector2(o.s - at_s, o.x - at_x).length() < BUST_RADIUS:
-				near = true
+				close = true
+				near = near or o.speed < BUST_SPEED
+	if close and not near:
+		return
+	if off and player.rider_speed > 1.0:
+		dt *= 0.5
 	bust_progress = clampf(bust_progress + (dt / BUST_TIME if near else -dt / 1.2), 0.0, 1.0)
 	if bust_progress >= 1.0:
 		_done = true

@@ -60,6 +60,7 @@ var _resent: Dictionary = {}     # BikeBase -> 0..1
 var _aim_x: float = 2.5
 var _aim_v: float = 40.0
 var _think_wait: float = 0.0
+var _react: float = 0.0          # seconds until he lets the clutch out at the start
 var _attack_wait: float = 3.0
 var _fight_left: float = 0.0
 var _fight_rest: float = 6.0
@@ -101,6 +102,7 @@ func setup_ai(new_profile: Dictionary, race_tier: int, new_grudge: float, seed_v
 	_fight_rest = _rng.randf_range(6.0, 12.0)
 	_daze_in = _rng.randf_range(12.0, 40.0)
 	_think_wait = _rng.randf() * 0.1
+	_react = 0.10 + 0.35 * fposmod(seed_value * 0.618, 1.0)
 	if not was_hit.is_connected(_on_was_hit):
 		was_hit.connect(_on_was_hit)
 
@@ -128,6 +130,10 @@ func think(dt: float) -> void:
 		throttle = 1.0 if state == State.ON_FOOT else 0.0
 		brake = 0.0
 		steer = 0.0
+		return
+	if _react > 0.0:
+		_react -= dt
+		throttle = 0.0
 		return
 	for o: BikeBase in _resent.keys():
 		_resent[o] = float(_resent[o]) - dt / COOL_OFF

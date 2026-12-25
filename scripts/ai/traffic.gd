@@ -34,6 +34,8 @@ const SHOW_BEHIND := 90.0
 const START_CLEAR := 220.0      ## no vehicles near the grid when the race starts
 const FIRST_AHEAD := 110.0     ## the first vehicle going our way, already pulling away from the grid
 const FIRST_ONCOMING := 430.0
+const BRAKES := 11.0           ## m/s^2, the most tyres can do; HEAVY_BRAKES for trucks and buses
+const HEAVY_BRAKES := 7.0
 const LEAST_PER_KM := 5.5
 const VENUE_TRAFFIC := {"ironside": 1.6, "saltpan": 0.9}
 const WARM_KINDS: Array[String] = ["sedan", "sedan", "hatchback", "suv", "pickup_crew", "van_panel", "muscle_sedan"]
@@ -74,6 +76,8 @@ class Vehicle:
 	var rock := Vector2.ZERO    ## body on its springs: nose up, roll to the right, radians
 	var rock_v := Vector2.ZERO
 	var was_speed: float = 0.0
+	var side: float = 0.0       ## m/s across the road, + to the right of the race
+	var was_side: float = 0.0
 	var skip: BikeBase          ## the rider this car already let pass or crossed for
 	func vel() -> float:
 		return speed * dir
@@ -335,7 +339,10 @@ func _drive(v: Vehicle, dt: float) -> void:
 	var k: float = absf(track.curvature(v.s + v.dir * 25.0))
 	if k > 0.0005:
 		want = minf(want, sqrt(3.2 / k))
-	var firm: float = 8.5
+	var tyres: float = HEAVY_BRAKES if v.mass_kg > 6000.0 else BRAKES
+	var firm: float = minf(8.5, tyres)
+	var lying: Array[Vector3] = []     # how far ahead, x, how much it matters
+	var need: float = 0.0
 	v.blind = false
 	for c: float in _crests:
 		if v.s > c - 15.0 and v.s < c + 130.0:
@@ -365,26 +372,19 @@ func _drive(v: Vehicle, dt: float) -> void:
 			spots.append(Vector2(b.s, b.x))
 			if b.is_dismounted():
 				spots.append(Vector2(b.rider_s, b.rider_x))
-			for spot: Vector2 in spots:
+			for i: int in spots.size():
+				var spot: Vector2 = spots[i]
 				var to: float = (spot.x - v.s) * v.dir
 				var past: float = absf(spot.y - v.x) - v.half_wid
+				if to > -v.half_len - 1.0 and to < 60.0:
+					lying.append(Vector3(to, spot.y, 10.0 if i % 2 == 1 else 3.0))
 				if to < 0.0 or to > 95.0 or past > 3.2:
 					continue
 				want = minf(want, _follow(to - v.half_len - 6.0, 0.0))
 				if to < 45.0 and v.speed > 6.0:
 					_sound_horn(v)
-				if past > 0.8:
-					continue
-				# Emergency: as hard as tyres allow, and round him if that is not enough.
-				var left: float = maxf(0.3, to - v.half_len - 1.5)
-				var need: float = v.speed * v.speed / (2.0 * left)
-				firm = maxf(firm, minf(need, 10.5))
-				if need > 8.0 and v.speed > 3.0:
-					var aside: float = signf(v.x - spot.y) if absf(v.x - spot.y) > 0.4 else float(v.dir)
-					if absf(v.x + aside * 0.1 - _lane_x(v)) < 1.7:
-						v.x += aside * 2.6 * dt
-				if left < 1.5 and past < 0.35 and (b.state != BikeBase.State.CRASHED or b.state_time > 0.8):   # nobody is ever run over
-					firm = maxf(firm, minf(need, v.speed * 30.0))
+				if past < 0.8:
+					need = maxf(need, v.speed * v.speed / (2.0 * maxf(0.3, to - v.half_len - 1.5)))
 			continue
 		var ds: float = (b.s - v.s) * v.dir
 		if ds < 0.0 or ds > 75.0 or absf(b.x - v.x) > v.half_wid + 0.5:
@@ -394,6 +394,14 @@ func _drive(v: Vehicle, dt: float) -> void:
 			want = minf(want, _follow(ds - v.half_len - 3.0, maxf(0.0, bike_v)))
 		if ds < 45.0 and bike_v < v.speed - 6.0:
 			_sound_horn(v)
+	firm = clampf(need, firm, tyres)
+	# Round him if the brakes alone will not do, and no turning back in until the tail is past him.
+	var to_x: float = _lane_x(v)
+	var quick: float = 1.4
+	if not lying.is_empty() and v.speed > 0.5:
+		to_x = _way_round(v, lying, to_x if need < tyres * 0.7 else v.x)
+		if need > tyres * 0.7 or absf(to_x - _lane_x(v)) > 0.05:
+			quick = 3.4
 	var was: bool = v.braking
 	if want < v.speed - 0.3:
 		v.speed = maxf(want, v.speed - firm * dt)
@@ -401,14 +409,39 @@ func _drive(v: Vehicle, dt: float) -> void:
 		if not was and v.speed - want > 12.0:
 			braking_hard.emit(v, world_pos(v, 0.1))
 	else:
-		v.speed = minf(want, v.speed + 2.2 * dt)
+		v.speed = maxf(minf(want, v.speed + 2.2 * dt), v.speed - firm * dt)
 		v.braking = v.hold > 0.0 or v.speed < 0.3
 	v.s += v.vel() * dt
-	v.x = move_toward(v.x, _lane_x(v), 1.4 * dt * clampf(v.speed / 8.0, 0.0, 1.0))
+	# Across the road a car moves only as it rolls: it turns in, and straightens up again.
+	quick = minf(quick, v.speed * (0.3 if quick > 2.0 else 0.175))
+	var away: float = to_x - v.x
+	v.side = move_toward(v.side, signf(away) * minf(quick, sqrt(2.0 * quick * 1.2 * absf(away))), (14.0 if quick > 1.4 else 3.0) * dt)
+	v.x = move_toward(v.x, to_x, v.side * signf(away) * dt) if v.side * away > 0.0 else v.x + v.side * dt
 	if v.s > track.length + 60.0:
 		_recycle(v, 0.0)
 	elif v.s < 0.0:
 		_recycle(v, track.length + 40.0)
+
+
+## Where to put the car so that nobody lying there is under it: near `from`, on the road or its shoulder.
+func _way_round(v: Vehicle, lying: Array[Vector3], from: float) -> float:
+	var room: float = track.half_width(v.s) + minf(track.shoulder(v.s), 1.5) - v.half_wid
+	var best: float = from
+	var least: float = INF
+	var tries: Array[float] = [from]
+	for l: Vector3 in lying:
+		tries.append(l.y + v.half_wid + 0.75)
+		tries.append(l.y - v.half_wid - 0.75)
+	for to: float in tries:
+		if absf(to) > room and to != from:
+			continue
+		var cost: float = absf(to - from) + absf(to - v.x) * 0.5
+		for l: Vector3 in lying:
+			cost += l.z * clampf((v.half_wid + 0.7 - absf(to - l.y)) / 0.4, 0.0, 1.0)
+		if cost < least:
+			least = cost
+			best = to
+	return best
 
 
 ## One car waits at each crossing, on one side or the other.
@@ -470,6 +503,10 @@ func _drive_across(v: Vehicle, dt: float) -> void:
 	var stop: bool = v.hold > 0.0 or not clear
 	v.braking = stop
 	v.speed = move_toward(v.speed, 0.0 if stop else CROSS_SPEED, (9.0 if stop else 4.5) * dt)
+	var left: float = sqrt(12.0 * maxf(0.0, _wait_x(v) - v.x * v.across) + 0.01)      # draws up at the far kerb
+	if v.speed > left:
+		v.speed = left
+		v.braking = true
 	v.x += v.across * v.speed * dt
 	if v.shove != 0.0:                 # pushed sideways, tyres scrubbing
 		v.s += v.shove * dt
@@ -543,36 +580,78 @@ func _update_visuals(dt: float, budget: int = 1) -> void:
 	for v: Vehicle in vehicles:
 		if v.node == null:
 			continue
-		var f: Transform3D = track.sample(v.s).translated_local(Vector3(v.x, 0.0, 0.0))
+		var f: Transform3D
+		if v.across == 0 and v.node.has_meta("axles"):
+			f = _on_axles(v)
+		else:
+			f = track.sample(v.s).translated_local(Vector3(v.x, 0.0, 0.0))
 		if v.across != 0:
 			f.origin = track.ground_point(v.s, v.x) if track.has_method("ground_point") else f.origin
 			f = f.rotated_local(Vector3.UP, -PI * 0.5 * v.across)
-		elif v.dir < 0:
-			f = f.rotated_local(Vector3.UP, PI)
+		elif not v.node.has_meta("axles"):
+			f = f.rotated_local(Vector3.UP, (PI if v.dir < 0 else 0.0) - v.dir * _slant(v))
 		v.node.global_transform = _rocked(v, f, dt)
 		VehicleLook.animate(v.node, v.speed * dt, v.braking)
 
 
-## The body on its springs: it dives under the brakes and rocks after a knock. The wheels stay on the road.
+## The way its nose points when it changes lanes, radians from the road.
+func _slant(v: Vehicle) -> float:
+	return clampf(v.side / maxf(v.speed, 5.0), -0.3, 0.3)
+
+
+## A long vehicle stands on its front and rear axles, so it rides over crests and round bends as one of its
+## length does. A trailer hangs on its hitch and follows with its own axles.
+func _on_axles(v: Vehicle) -> Transform3D:
+	var a: Vector4 = v.node.get_meta("axles")       # front, rear, hitch, trailer: metres behind the middle
+	var f: Transform3D = _between_axles(v, _road_at(v, a.x), _road_at(v, a.y), a.y)
+	if v.node.has_meta("trailer"):
+		var hang: Transform3D = f.affine_inverse() * _between_axles(v, f * Vector3(0.0, 0.0, a.z), _road_at(v, a.w), a.w)
+		v.node.set_meta("hang", hang)
+		for part: Array in v.node.get_meta("trailer"):
+			(part[0] as Node3D).transform = hang * (part[1] as Transform3D)
+	return f
+
+
+func _road_at(v: Vehicle, back: float) -> Vector3:
+	return track.sample(v.s - v.dir * back) * Vector3(v.x - _slant(v) * back, 0.0, 0.0)
+
+
+func _between_axles(v: Vehicle, front: Vector3, rear: Vector3, rear_z: float) -> Transform3D:
+	var z: Vector3 = (rear - front).normalized()
+	var x: Vector3 = track.sample(v.s - v.dir * rear_z).basis.y.cross(z).normalized()
+	return Transform3D(Basis(x, z.cross(x), z), rear - z * rear_z)
+
+
+## The body on its springs: it dives under the brakes, squats when it pulls away, leans out of a bend and
+## rocks after a knock. The wheels stay on the road.
 func _rocked(v: Vehicle, f: Transform3D, dt: float) -> Transform3D:
 	var push: float = clampf((v.speed - v.was_speed) / dt, -11.0, 4.0) if dt > 0.0 else 0.0
+	var bend: float = 0.0
+	if v.across == 0:
+		bend = track.curvature(v.s) * v.speed * v.speed + (clampf((v.side - v.was_side) / dt, -6.0, 6.0) if dt > 0.0 else 0.0)
 	v.was_speed = v.speed
-	var still: bool = v.rock.length_squared() + v.rock_v.length_squared() < 0.000001 and absf(push) < 1.0
-	if still and v.rock == Vector2.ZERO:
-		return f
+	v.was_side = v.side
 	var soft: float = clampf(2000.0 / v.mass_kg, 0.35, 1.2)
-	v.rock_v += (Vector2(push * 0.0028 * soft, 0.0) - v.rock) * 95.0 * dt - v.rock_v * 5.0 * dt
-	v.rock += v.rock_v * dt
-	if still:
+	var to := Vector2(push * 0.0028 * soft, clampf(bend * v.dir * -0.006, -0.05, 0.05))
+	if v.rock.length_squared() + v.rock_v.length_squared() < 0.000001 and absf(push) < 1.0 and absf(to.y) < 0.001:
+		if v.rock == Vector2.ZERO:
+			return f
 		v.rock = Vector2.ZERO
 		v.rock_v = Vector2.ZERO
+	else:
+		var slow: float = 1.0 if v.mass_kg < 6000.0 else 0.66
+		v.rock_v += ((to - v.rock) * 95.0 * slow * slow - v.rock_v * 5.0 * slow) * dt
+		v.rock += v.rock_v * dt
 	var turn := Basis(Vector3.RIGHT, v.rock.x) * Basis(Vector3.BACK, -v.rock.y)
 	if v.node.has_meta("wheels"):
 		var back: Basis = turn.inverse()
 		for w: Node3D in v.node.get_meta("wheels"):
 			if not w.has_meta("rest"):
 				w.set_meta("rest", w.position)
-			w.position = back * (w.get_meta("rest") as Vector3)
+			var at: Vector3 = w.get_meta("rest")
+			if w.has_meta("towed") and v.node.has_meta("hang"):
+				at = (v.node.get_meta("hang") as Transform3D) * at
+			w.position = back * at
 	return Transform3D(f.basis * turn, f.origin)
 
 
@@ -785,9 +864,44 @@ func _wrap_model(kind: String, colour: int, dirt: float) -> Node3D:
 	root.set_meta("radius", maxf(0.28, wheels[0].position.y) if not wheels.is_empty() else 0.34)
 	_find_lenses(root)
 	VehicleLook.add_beam(root, KINDS[kind]["size"], night)
-	var size: Vector3 = KINDS[kind]["size"]  # length, width, height
-	root.add_child(Fx.contact_shadow(Vector2(size.y, size.x)))
+	_find_axles(root, KINDS[kind]["size"])
 	return root
+
+
+## Where a long vehicle stands on the road, and which parts belong to its trailer. Also the dark patch under it.
+func _find_axles(root: Node3D, size: Vector3) -> void:    # length, width, height
+	var own: Array[float] = []
+	var towed: Array[float] = []
+	var parts: Array[Array] = []
+	for m: Node3D in root.find_children("*", "Node3D", true, false):
+		var wheel: bool = String(m.name).contains("Wheel")
+		if String(m.name).begins_with("Trailer"):
+			if wheel:
+				towed.append(m.position.z)
+				m.set_meta("towed", true)
+				m.set_meta("rest", m.position)
+			parts.append([m, m.transform])
+		elif wheel:
+			own.append(m.position.z)
+	if size.x < 6.0 or own.is_empty():
+		root.add_child(Fx.contact_shadow(Vector2(size.y, size.x)))
+		return
+	var front: float = own.min()
+	var rears: Array[float] = own.filter(func(z: float) -> bool: return z > front + 1.0)
+	var rear: float = rears.reduce(func(sum: float, z: float) -> float: return sum + z, 0.0) / rears.size()
+	if towed.is_empty():
+		root.set_meta("axles", Vector4(front, rear, 0.0, 0.0))
+		root.add_child(Fx.contact_shadow(Vector2(size.y, size.x)))
+		return
+	var last: float = towed.reduce(func(sum: float, z: float) -> float: return sum + z, 0.0) / towed.size()
+	root.set_meta("axles", Vector4(front, rear, rear, last))
+	for span: Vector2 in [Vector2(-size.x * 0.5, rear + 1.2), Vector2(rear + 1.2, size.x * 0.5)]:
+		var shade: Node3D = Fx.contact_shadow(Vector2(size.y, span.y - span.x))
+		shade.position.z = (span.x + span.y) * 0.5
+		root.add_child(shade)
+		if span.y > rear + 2.0:
+			parts.append([shade, shade.transform])
+	root.set_meta("trailer", parts)
 
 
 ## The models carry their own lamps: light the headlamps at night and the red lenses when braking.
@@ -871,8 +985,11 @@ class VehicleLook:
 	static func animate(n: Node3D, travelled: float, braking: bool) -> void:
 		if n.has_meta("wheels"):
 			var r: float = n.get_meta("radius")
+			var turn: float = fposmod(float(n.get_meta("turn", 0.0)) - travelled / r, TAU)
+			n.set_meta("turn", turn)
+			var hang: Transform3D = n.get_meta("hang", Transform3D.IDENTITY)
 			for w: Node3D in n.get_meta("wheels"):
-				w.rotate_object_local(Vector3.RIGHT, -travelled / r)
+				w.basis = (hang.basis if w.has_meta("towed") else Basis.IDENTITY) * Basis(Vector3.RIGHT, turn)
 		if n.has_meta("lit") and bool(n.get_meta("lit")) != braking:
 			n.set_meta("lit", braking)
 			for a: Array in n.get_meta("lenses", []):

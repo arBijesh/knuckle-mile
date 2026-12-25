@@ -99,6 +99,7 @@ var _batches: Dictionary[String, Dictionary] = {}
 var _last_key: String = ""
 var _firs: Dictionary[Vector3i, Array] = {} ## cell along the road, band, side -> [kind, transform]
 var _breakables: Dictionary[String, Array] = {} ## road position -> [[MultiMesh, index, foot], ...]
+var _falling: Array[Array] = [] ## [MultiMesh, index, foot, how it stood, axis, up, seconds]
 var _font: Font = null
 var _clump := FastNoiseLite.new()
 var _grass_nodes: Array[MultiMeshInstance3D] = []
@@ -475,23 +476,33 @@ func _tag(s: float, x: float) -> String:
 	return "%.2f/%.2f" % [s, x]
 
 
-## Lays the breakable prop at road position (s, x) flat, away from oncoming riders. True if there was one.
+## Topples the breakable prop at road position (s, x), away from oncoming riders. True if there was one.
 func knock_down(s: float, x: float) -> bool:
 	var tag: String = _tag(s, x)
 	if not _breakables.has(tag):
 		return false
 	var t: Transform3D = _track.sample(s)
 	var yaw: float = fposmod(x * 7.3 + s, 1.2) - 0.6 # each falls its own way
-	var over := Basis(t.basis.x.rotated(t.basis.y, yaw).normalized(), -1.5)
+	var axis: Vector3 = t.basis.x.rotated(t.basis.y, yaw).normalized()
 	for e: Array in _breakables[tag]:
-		var mm: MultiMesh = e[0]
-		var i: int = e[1]
-		var pivot: Vector3 = e[2]
-		var now: Transform3D = mm.get_instance_transform(i)
-		mm.set_instance_transform(i, Transform3D(over * now.basis, pivot + over * (now.origin - pivot) + t.basis.y * 0.07))
+		_falling.append([e[0], e[1], e[2], (e[0] as MultiMesh).get_instance_transform(e[1]), axis, t.basis.y, 0.0])
 	_breakables.erase(tag)
+	set_process(true)
 	return true
 
+
+## The blow tips a post over in about 0.3 s; it springs up a little once and lies still.
+func _topple(dt: float) -> void:
+	for i: int in range(_falling.size() - 1, -1, -1):
+		var f: Array = _falling[i]
+		f[6] += dt
+		var u: float = minf(f[6] / 0.32, 1.0)
+		var turn: float = 1.5 * u * (0.6 + 0.4 * u) - 0.12 * sin(PI * clampf((f[6] - 0.32) / 0.22, 0.0, 1.0))
+		var over := Basis(f[4], -turn)
+		var was: Transform3D = f[3]
+		(f[0] as MultiMesh).set_instance_transform(f[1], Transform3D(over * was.basis, f[2] + over * (was.origin - f[2]) + f[5] * 0.07 * u))
+		if f[6] > 0.54:
+			_falling.remove_at(i)
 
 
 func _flush() -> void:
@@ -888,8 +899,10 @@ func _process(dt: float) -> void:
 	_clock = fposmod(_clock + dt, 3600.0)
 	for m: ShaderMaterial in _swaying:
 		m.set_shader_parameter(&"clock", _clock)
+	if not _falling.is_empty():
+		_topple(dt)
 	if _grass_nodes.is_empty():
-		set_process(not _swaying.is_empty())
+		set_process(not _swaying.is_empty() or not _falling.is_empty())
 		return
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
