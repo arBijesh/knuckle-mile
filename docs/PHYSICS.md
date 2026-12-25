@@ -29,6 +29,13 @@ Rules: 120 Hz fixed step, same result at any frame rate, no NaN, nothing through
 grows on impact. TUNING.md numbers win over realism where they conflict. No blood or gore.
 Bike and combat owners integrate these; physics agents do not edit their files.
 Status: CrashRig is NOT connected. In its own batch test (60 crashes, cutter and saltpan) single parts still jump up to
-0.49 m, joints open up to 0.77 m, and the bike can stop 0.2 m from the rider, too close to pick it up. The live fall is
-the laid-out slide in bike_base.gd with off_bike_pose.gd; bike_visual.gd limits every limb to 1300 deg/s off the bike.
+0.49 m, joints open up to 0.77 m, and the bike can stop 0.2 m from the rider, too close to pick it up.
+The live fall is BikeBase (_plan_slide, class Slide) with off_bike_pose.gd; bike_visual.gd limits every limb to 1300 deg/s.
+  - The rider keeps his speed, flies under 9.81 m/s^2, then slides at RIDER_GRIP (0.77 g, plus air); the bike at BIKE_GRIP
+    (0.55 g, plus air). On dirt both stop sooner. In a bend they go straight on until the edge of the ground.
+  - Bent for play: friction is moved a little so both stop clear of posts, 3 to 9.5 m apart, 12 m after hitting something.
+  - He goes over once at most (under 2 turns a second), and only when thrown high; else he drops and slides.
+  - CrashSystem: over a car (below VAULT) he flies on with 28% of the difference in speed; at a truck he stops. A body
+    that slides into a vehicle is stopped by it (block_slide). Traffic.struck pushes the vehicle by its mass and rocks it.
+  Check with scenes/test_crash.tscn (heights, distances, braking, turning) and test_bike.tscn -- --continuity.
 A fall costs the rider 10 health at 60 km/h and 40 at 160 km/h (BikeBase.fall_damage); he rides on with at least 60.
