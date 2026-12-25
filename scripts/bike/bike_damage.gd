@@ -14,8 +14,12 @@ varying vec3 on;
 void vertex() { op = VERTEX; on = NORMAL; }
 void fragment() {
 	vec3 n = normalize(on);
-	float side = max(smoothstep(0.25, 0.8, -n.x) * wear.x, smoothstep(0.25, 0.8, n.x) * wear.y);
+	float side = max(smoothstep(0.02, 0.6, -n.x) * wear.x, smoothstep(0.02, 0.6, n.x) * wear.y);
 	side = max(side, smoothstep(0.35, 0.9, -n.z) * wear.z);
+	// Whatever sticks out on that side, also seen from above: tank shoulder, edge of the tail.
+	side = max(side, 0.8 * max(smoothstep(0.03, 0.13, -op.x) * wear.x, smoothstep(0.03, 0.13, op.x) * wear.y));
+	// The tail, which the rider behind and the camera see most.
+	side = max(side, smoothstep(0.3, 0.9, n.z) * 0.85 * mix(wear.x, wear.y, smoothstep(-0.06, 0.06, op.x)));
 	float streak = texture(noise_tex, vec2(op.z * 0.55 + op.x * 0.3, op.y * 7.0)).r;
 	float patchy = texture(noise_tex, op.zy * 1.7 + op.x * 0.4).g;
 	float fine = texture(noise_tex, vec2(op.z * 1.3, op.y * 26.0)).r;
@@ -31,7 +35,7 @@ void fragment() {
 	ALPHA = clamp(max(max(bare * 0.92, edge * 0.55), crack * 0.85), 0.0, 1.0);
 }"
 
-## Pieces that are separate in the models. Boxes in the part's own metres: surface name, from, to.
+## Pieces that are separate in the models. Boxes in the part's own metres: surface name ("" = any), from, to.
 ## Entries with "side" exist left and right; the box is given for the right.
 const PIECES := {
 	"km_naked": [
@@ -39,34 +43,35 @@ const PIECES := {
 		{"id": "blinker", "on": "Fork", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.02, -1, -1), Vector3(1, 1, 1)]]},
 		{"id": "rear blinker", "on": "Body", "side": true, "tough": 0.45, "box": [["light_signal", Vector3(0.02, 0, 0), Vector3(1, 2, 2)]]},
 		{"id": "panel", "on": "Body", "side": true, "tough": 0.55, "box": [["paint_primary", Vector3(0.14, 0.63, -0.43), Vector3(0.22, 0.90, 0.02)]]},
-		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["plate", Vector3(-0.10, 0.60, 0.85), Vector3(0.10, 0.72, 0.93)]]}],
+		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["", Vector3(-0.10, 0.60, 0.85), Vector3(0.10, 0.72, 0.93)]]}],
 	"km_sport": [
 		{"id": "mirror", "on": "Body", "side": true, "tough": 0.20, "box": [["paint_secondary", Vector3(0.16, 0.93, -0.62), Vector3(0.42, 1.12, -0.50)], ["chrome", Vector3(0.27, 1.04, -0.54), Vector3(0.42, 1.12, -0.50)]]},
 		{"id": "blinker", "on": "Body", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.02, 0, -2), Vector3(1, 2, 0)], ["plastic", Vector3(0.20, 0.78, -0.67), Vector3(0.28, 0.82, -0.62)]]},
 		{"id": "rear blinker", "on": "Body", "side": true, "tough": 0.45, "box": [["light_signal", Vector3(0.02, 0, 0), Vector3(1, 2, 2)]]},
 		{"id": "lower panel", "on": "Body", "side": true, "tough": 0.50, "box": [["paint_primary", Vector3(0.18, 0.40, -0.42), Vector3(0.24, 0.452, -0.04)]]},
 		{"id": "screen", "on": "Body", "side": false, "tough": 0.70, "box": [["glass", Vector3(-0.21, 0.89, -0.77), Vector3(0.21, 1.13, -0.39)]]},
-		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["plate", Vector3(-0.10, 0.65, 0.93), Vector3(0.10, 0.78, 1.0)]]},
+		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["", Vector3(-0.10, 0.65, 0.93), Vector3(0.10, 0.78, 1.0)]]},
 		{"id": "panel", "on": "Body", "side": true, "tough": 0.95, "box": [["paint_primary", Vector3(0.16, 0.458, -0.61), Vector3(0.25, 0.86, 0.04)]]}],
 	"km_cruiser": [
 		{"id": "mirror", "on": "Fork", "side": true, "tough": 0.20, "box": [["plastic", Vector3(0.265, 0.235, -0.135), Vector3(0.40, 0.32, -0.065)], ["chrome", Vector3(0.265, 0.245, -0.115), Vector3(0.40, 0.32, -0.065)]]},
 		{"id": "blinker", "on": "Fork", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.02, -1, -1), Vector3(1, 1, 1)], ["plastic", Vector3(0.13, -0.15, -0.09), Vector3(0.22, -0.11, -0.05)]]},
 		{"id": "rear blinker", "on": "Body", "side": true, "tough": 0.45, "box": [["light_signal", Vector3(0.02, 0, 0), Vector3(1, 2, 2)], ["plastic", Vector3(0.12, 0.48, 1.09), Vector3(0.20, 0.52, 1.14)]]},
 		{"id": "panel", "on": "Body", "side": true, "tough": 0.55, "box": [["paint_primary", Vector3(0.145, 0.51, -0.08), Vector3(0.17, 0.62, 0.04)]]},
-		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["plate", Vector3(-0.10, 0.32, 1.17), Vector3(0.10, 0.45, 1.22)]]}],
+		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["", Vector3(-0.10, 0.32, 1.17), Vector3(0.10, 0.45, 1.22)]]}],
 	"km_adventure": [
 		{"id": "mirror", "on": "Fork", "side": true, "tough": 0.20, "box": [["plastic", Vector3(0.275, 0.355, -0.175), Vector3(0.42, 0.45, -0.10)], ["chrome", Vector3(0.28, 0.36, -0.16), Vector3(0.41, 0.45, -0.10)]]},
 		{"id": "blinker", "on": "Fork", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.02, -1, -1), Vector3(1, 1, 1)]]},
 		{"id": "rear blinker", "on": "Body", "side": true, "tough": 0.45, "box": [["light_signal", Vector3(0.02, 0, 0), Vector3(1, 2, 2)]]},
 		{"id": "hand guard", "on": "Fork", "side": true, "tough": 0.42, "box": [["plastic", Vector3(0.20, 0.17, -0.17), Vector3(0.44, 0.33, 0.04)]]},
 		{"id": "screen", "on": "Body", "side": false, "tough": 0.70, "box": [["glass", Vector3(-0.15, 1.09, -0.70), Vector3(0.15, 1.43, -0.51)]]},
-		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["plate", Vector3(-0.10, 0.57, 1.02), Vector3(0.10, 0.71, 1.08)]]},
+		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["", Vector3(-0.10, 0.57, 1.02), Vector3(0.10, 0.71, 1.08)]]},
 		{"id": "panel", "on": "Body", "side": true, "tough": 0.90, "box": [["paint_primary", Vector3(0.13, 0.62, -0.59), Vector3(0.23, 1.06, 0.05)], ["paint_secondary", Vector3(0.13, 0.59, -0.33), Vector3(0.21, 0.88, 0.08)]]}],
 }
 const WARM_FRAMES := 90        ## the scrape layer is drawn this long at the start, so macOS prepares it
 const SMOKE_BELOW := 35.0
 const SMOKE_RANGE := 70.0
-const MAX_TWIST := 0.075       ## radians the bars can end up out of line
+const MAX_TWIST := 0.20        ## radians the bars can end up out of line
+const MAX_BEND := 0.09         ## radians the fork can end up leaning
 
 static var _overlay: ShaderMaterial
 static var _cuts: Dictionary = {}     # source mesh -> {"base": Mesh, "parts": {id: [Mesh, centre, source surfaces]}}
@@ -151,6 +156,12 @@ func reset() -> void:
 		v.set_headlight(v._headlight)
 
 
+## How far the front wheel stays behind the bars: it leans with the bent fork and takes half of their turn.
+func wheel_off() -> Basis:
+	var e := twist.get_euler()
+	return twist.inverse() * Basis.from_euler(Vector3(0.0, e.y * 0.5, e.z))
+
+
 func _clean() -> void:
 	wear = Vector4.ZERO
 	twist = Basis.IDENTITY
@@ -172,9 +183,9 @@ func add(strength: float, side: float, cause: String) -> void:
 	wear[1 - i] = minf(1.0, wear[1 - i] + hit * 0.10)
 	wear.z = minf(1.0, wear.z + (0.45 if head_on else 0.12) * hit)
 	if hit > 0.3:
-		var a := twist.get_euler().y - side * randf_range(0.02, 0.05) * hit
-		var r := twist.get_euler().z + side * randf_range(0.004, 0.014) * hit
-		twist = Basis.from_euler(Vector3(0.0, clampf(a, -MAX_TWIST, MAX_TWIST), clampf(r, -0.03, 0.03)))
+		var a := twist.get_euler().y - side * randf_range(0.10, 0.15) * hit
+		var r := twist.get_euler().z + side * randf_range(0.045, 0.07) * hit
+		twist = Basis.from_euler(Vector3(0.0, clampf(a, -MAX_TWIST, MAX_TWIST), clampf(r, -MAX_BEND, MAX_BEND)))
 	if not lamp_broken and hit * randf_range(0.8, 1.2) > (0.55 if head_on else 0.8):
 		lamp_broken = true
 		wear.w = 1.0
@@ -285,8 +296,9 @@ static func _cut(mesh: Mesh, model: String, on: String, coarse: bool) -> void:
 		if own != null and own.resource_name != "":
 			n = own.resource_name
 		var flags := src.surface_get_format(i) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES
-		if boxes.has(n):
-			arrays = _split(arrays, boxes[n], made, flags, own, i)
+		var inside: Array = boxes.get(n, []) + boxes.get("", [])
+		if not inside.is_empty():
+			arrays = _split(arrays, inside, made, flags, own, i)
 		base.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 		base.surface_set_material(i, own)
 		base.surface_set_name(i, src.surface_get_name(i))

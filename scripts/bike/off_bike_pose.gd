@@ -87,7 +87,7 @@ class Body:
 			curl[i] = lerpf(curl[i], o.curl[i], k)
 
 	## The same, but arms and legs are blended as seen from the body, for when he is turning over.
-	func toward_limbs(o: Body, k: float) -> void:
+	func toward_limbs(o: Body, k: float, turn := Quaternion()) -> void:
 		var arms: Array[Vector3] = []
 		for i in 2:
 			arms.append((c.inverse() * (hand[i] - p)).lerp(o.c.inverse() * (o.hand[i] - o.p), k))
@@ -100,6 +100,8 @@ class Body:
 			soles.append((q.inverse() * fb[i]).slerp(o.q.inverse() * o.fb[i], k))
 		var nod := (c.inverse() * h).slerp(o.c.inverse() * o.h, k)
 		toward(o, k)
+		if turn != Quaternion.IDENTITY:          # the caller knows which way round he goes
+			q = turn
 		c = (q * bend).normalized()
 		h = (c * nod).normalized()
 		for i in 2:
@@ -381,27 +383,32 @@ func tumble(bike: BikeBase) -> Body:
 	var b := Body.new()
 	var spun := _turn(0.0, 0.0, key[5] - left, bike.rider_twist)
 	var settle := smoothstep(0.5, 0.86, u)
-	# Rolls about his belly, curled up while it goes fast.
-	var curl := (1.0 - settle) * smoothstep(0.0, 0.2, u)
-	b.q = spun
-	b.c = spun * Quaternion(Vector3.RIGHT, -0.55 * curl)
-	b.h = spun * Quaternion(Vector3.RIGHT, -0.85 * curl)
+	# Thrown loose: he half twists as he goes over, back and head flop, arms and legs swing out on their own.
+	var loose := smoothstep(0.0, 0.2, u) * (1.0 - settle)
 	var a := bike.rider_tumble
+	var luck := bike._launch * 1.7                              # no two falls alike
+	var way := -1.0 if mirror else 1.0
+	spun = spun * Quaternion(Vector3.UP, way * 0.75 * loose * sin(a * 0.55 + 0.4)) * Quaternion(Vector3.BACK, way * 0.22 * loose * sin(a * 0.8 + luck))
+	b.q = spun
+	b.c = spun * Quaternion(Vector3.RIGHT, loose * (-0.22 + 0.34 * sin(a * 0.9 + luck))) * Quaternion(Vector3.UP, loose * 0.28 * sin(a * 0.7 + 1.0))
+	b.h = b.c * Quaternion(Vector3.RIGHT, loose * (-0.22 + 0.30 * sin(a * 0.9 + luck - 0.9))) * Quaternion(Vector3.BACK, loose * 0.25 * cos(a * 0.8 + luck))
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
-		var w := a * 0.9 + i * 2.1
-		b.hand[i] = b.c * Vector3(side * (0.34 + 0.08 * sin(w)), 0.36 + 0.12 * cos(w), -0.32 + 0.06 * sin(w * 0.8))
-		b.foot[i] = b.q * (Vector3(side * (0.15 + 0.04 * cos(w)), -0.44 - 0.06 * sin(w + 1.0), -0.34 + 0.06 * cos(w)) * size)
-		b.knee[i] = b.q * Vector3(side * 0.2, 0, -1)
-		b.fb[i] = b.q * Quaternion(Vector3.RIGHT, -0.5)
+		var w := a * 0.95 + i * 2.4 + luck
+		var out := Vector3(side * (0.75 + 0.2 * sin(w)), 0.30 + 0.45 * cos(w * 0.8), -0.25 + 0.55 * sin(w + 0.7)).normalized()
+		b.hand[i] = b.c * (shoulder * Vector3(side, 1, 1) + out * arm * (0.76 + 0.15 * sin(w * 0.7 + 1.0)))
+		out = Vector3(side * (0.24 + 0.14 * cos(w)), -1.0, -0.30 + 0.45 * sin(w + 2.0)).normalized()
+		b.foot[i] = b.q * (hip * Vector3(side, 1, 1) + out * leg * (0.78 + 0.16 * cos(w * 0.8 + 1.0)))
+		b.knee[i] = b.q * Vector3(side * 0.25, 0, -1)
+		b.fb[i] = b.q * Quaternion(Vector3.RIGHT, -0.8)
 	_elbows(b)
 	b.toward_limbs(flat, settle)
 	var belly := Vector3(0, 0.2, 0)
 	var mid := Vector3(0, lerpf(1.10, 0.40, smoothstep(0.0, 0.34, u)), 0).lerp(flat.p + flat.q * belly, settle)
 	var move := mid - b.q * belly - b.p
-	# When the feet come round underneath, they carry him over instead of folding up.
+	# When the feet come round underneath, they buckle, and carry him over only a little.
 	var sole := minf(b.foot[0].y, b.foot[1].y) + move.y
-	move.y += 0.8 * (_above(sole, 0.08) - sole)
+	move.y += 0.35 * (_above(sole, 0.08) - sole)
 	b.p += move
 	for i in 2:
 		b.hand[i] += move
@@ -434,7 +441,7 @@ func _upright(clock: float) -> Body:
 		var side := -1.0 if i == 0 else 1.0
 		var q := swing if i == 0 else -swing                  # this arm goes back when its leg is in front
 		var hang := Vector3(side * 0.25, 0.86 - 0.02 * absf(q), -0.05 + q * 0.30)
-		var pump := Vector3(side * (0.24 - 0.05 * maxf(0.0, -q)), 1.05 + maxf(0.0, -q) * 0.15 - maxf(0.0, q) * 0.06, -0.24 + q * 0.38)
+		var pump := Vector3(side * (0.24 - 0.05 * maxf(0.0, -q)), 1.05 + maxf(0.0, -q) * 0.15 - maxf(0.0, q) * 0.06, -0.24 + q * (0.30 if q > 0.0 else 0.22))
 		b.hand[i] = hang.lerp(pump, go) * size
 		b.knee[i] = Vector3(side * 0.10, 0.15, -1)
 		b.elbow[i] = b.c * Vector3(side * 0.35, -0.35, 1.0)

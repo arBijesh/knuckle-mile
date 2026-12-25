@@ -292,6 +292,7 @@ func crash(impulse: Vector3, cause: String) -> void:
 	var side := lateral_v + impulse.x
 	crash_side = signf(side) if absf(side) > 0.5 else (signf(lean) if absf(lean) > 0.05 else 1.0)
 	_start_slide(impulse)
+	health = maxf(0.0, health - fall_damage(_launch))
 	bike_health = maxf(0.0, bike_health - (7.0 + _launch * 0.22) / maxf(0.3, _stat("toughness")))
 	wobble = 0.0
 	_shove = 0.0
@@ -309,6 +310,11 @@ func crash(impulse: Vector3, cause: String) -> void:
 	crashed.emit(cause)
 	if bike_health <= 0.0:
 		wrecked.emit()
+
+
+## What a fall costs the rider: 10 at 60 km/h, 40 at 160 km/h.
+static func fall_damage(v: float) -> float:
+	return clampf((v - 7.4) * 1.08, 1.0, 70.0)
 
 
 ## 0..1, how hard the last crash was, for the damage that shows.
@@ -901,6 +907,7 @@ func _remount(dt: float) -> void:
 		rider_speed = 0.0
 		_set_state(State.ON_FOOT)
 		return
+	health = maxf(health, 60.0 * remount01())    # gets his breath back; no more jump of the bar at the end
 	if t < REMOUNT_TIME:
 		return
 	lateral_v = 0.0
@@ -914,7 +921,6 @@ func _remount(dt: float) -> void:
 	speed = 1.0
 	_gap = 0.0                     # nothing left of the climb he crashed on
 	_vy = float(track.grade(s)) * speed
-	health = maxf(health, 60.0)
 	invuln = PROTECT_TIME
 	_set_state(State.RIDING)
 	remounted.emit()
