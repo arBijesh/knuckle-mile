@@ -361,7 +361,7 @@ func _read_race() -> void:
 	if race.has_method("place_of"):
 		set_place(int(race.call("place_of", player)), bikes.size())
 	set_time(float(_num(race, "time", 0.0)))
-	set_speed(float(_num(player, "speed", 0.0)), int(_num(player, "gear", 1)), float(_num(player, "rpm01", 0.0)))
+	set_speed(float(_num(player, "speed", 0.0)), 0 if player.has_method("rider_is_off") and player.rider_is_off() else int(_num(player, "gear", 1)), float(_num(player, "rpm01", 0.0)))
 	set_health(float(_num(player, "health", 100.0)), float(_num(player, "bike_health", 100.0)))
 	set_weapon(String(player.get("weapon")) if player.get("weapon") != null else "")
 	var others: Array[float] = []

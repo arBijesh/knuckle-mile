@@ -293,7 +293,7 @@ func _autotest(args: PackedStringArray) -> void:
 		last = now
 		if opt["shots"] != "" and race.time >= next_shot:
 			await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_png("%s/%s_%03d.png" % [opt["shots"], opt["venue"], int(next_shot)])
+			get_viewport().get_texture().get_image().save_png("%s/%s_%05.2f.png" % [opt["shots"], opt["venue"], next_shot])
 			next_shot += float(opt["every"])
 			last = Time.get_ticks_usec()
 	if hands:

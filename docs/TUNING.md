@@ -17,7 +17,7 @@ alongside, released by throttle or brake. Shoving a rival into traffic is the be
 Pace help: +-6% of pace, never above the bike's real top speed, capped at 150 m, zero in the last 20%.
 Traffic 4-6 vehicles/km rising to 12; none hidden just past a blind crest.
 Police: none in the first race, 1 from the third, max 2. Siren >= 4 s before contact. Bust only when the
-player is down or stopped within 12 m for 2.5 s; expose bust_progress 0..1 for the HUD meter.
+player and an officer within 12 m have both stopped for 1.6 s (half as fast while he runs, never while he slides); expose bust_progress 0..1 for the HUD meter.
 Most small roadside posts break and cost speed; only large solids crash the bike.
 First race: rivals do 60% damage, light traffic, aim for ~60% of new players in the top 4.
 
