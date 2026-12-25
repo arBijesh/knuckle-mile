@@ -87,7 +87,7 @@ class Body:
 			curl[i] = lerpf(curl[i], o.curl[i], k)
 
 	## The same, but arms and legs are blended as seen from the body, for when he is turning over.
-	func toward_limbs(o: Body, k: float) -> void:
+	func toward_limbs(o: Body, k: float, turn := Quaternion()) -> void:
 		var arms: Array[Vector3] = []
 		for i in 2:
 			arms.append((c.inverse() * (hand[i] - p)).lerp(o.c.inverse() * (o.hand[i] - o.p), k))
@@ -100,6 +100,8 @@ class Body:
 			soles.append((q.inverse() * fb[i]).slerp(o.q.inverse() * o.fb[i], k))
 		var nod := (c.inverse() * h).slerp(o.c.inverse() * o.h, k)
 		toward(o, k)
+		if turn != Quaternion.IDENTITY:          # the caller knows which way round he goes
+			q = turn
 		c = (q * bend).normalized()
 		h = (c * nod).normalized()
 		for i in 2:
@@ -434,7 +436,7 @@ func _upright(clock: float) -> Body:
 		var side := -1.0 if i == 0 else 1.0
 		var q := swing if i == 0 else -swing                  # this arm goes back when its leg is in front
 		var hang := Vector3(side * 0.25, 0.86 - 0.02 * absf(q), -0.05 + q * 0.30)
-		var pump := Vector3(side * (0.24 - 0.05 * maxf(0.0, -q)), 1.05 + maxf(0.0, -q) * 0.15 - maxf(0.0, q) * 0.06, -0.24 + q * 0.38)
+		var pump := Vector3(side * (0.24 - 0.05 * maxf(0.0, -q)), 1.05 + maxf(0.0, -q) * 0.15 - maxf(0.0, q) * 0.06, -0.24 + q * (0.30 if q > 0.0 else 0.22))
 		b.hand[i] = hang.lerp(pump, go) * size
 		b.knee[i] = Vector3(side * 0.10, 0.15, -1)
 		b.elbow[i] = b.c * Vector3(side * 0.35, -0.35, 1.0)

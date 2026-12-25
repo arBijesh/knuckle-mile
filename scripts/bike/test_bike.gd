@@ -741,7 +741,7 @@ func _continuity(args: PackedStringArray) -> void:
 
 ## Metres and degrees. "extra" is what a step covers beyond speed * dt.
 const LIMITS := {"rider extra m": 0.03, "bike extra m": 0.03, "body extra m": 0.03, "camera extra m": 0.03, "camera deg/s": 200.0,
-	"joint deg/s": 1500.0, "rest apart m": 10.0, "foot off m": 0.03, "foot slide m": 0.03, "hand off m": 0.03, "seconds to riding": 12.0}
+	"joint deg/s": 1500.0, "rest apart m": 10.0, "foot off m": 0.03, "foot slide m": 0.03, "hand off m": 0.03, "seconds to riding": 12.0, "off the saddle m": 0.45}
 
 
 func _one_crash(road: RoadTrack, rng: RandomNumberGenerator, rider: String, i: int) -> Dictionary:
@@ -773,6 +773,8 @@ func _one_crash(road: RoadTrack, rng: RandomNumberGenerator, rider: String, i: i
 		b.place()
 		b.visual.animate(DT)
 		c.step(DT)
+		if b.visual._anchor.has("Seat"):      # also over jumps: he never comes away from his bike
+			note.call("off the saddle m", _bone(b, "pelvis").distance_to((b.visual._anchor["Seat"] as Node3D).global_position), "%.2f s before the crash" % ((60 - n) * DT))
 	b._set_state(BikeBase.State.RIDING if b.h <= 0.0 else BikeBase.State.AIRBORNE)
 	b.invuln = 0.0
 	b.bike_health = 100.0
@@ -808,6 +810,7 @@ func _one_crash(road: RoadTrack, rng: RandomNumberGenerator, rider: String, i: i
 		elif mode == "steering":
 			b.throttle = 1.0
 			b.steer = steer_to if fmod(t, 5.0) < 3.0 else 0.0
+		var fall := Vector2(absf(b._rider_vh) if b.rider_h > 0.0 else 0.0, absf(b.vh) if b.h > 0.0 else 0.0)   # coming down from a jump
 		b.step(DT)
 		b.visual.animate(DT)
 		c.step(DT)
@@ -821,8 +824,8 @@ func _one_crash(road: RoadTrack, rng: RandomNumberGenerator, rider: String, i: i
 		var pace: float = b.speed if b.is_riding() else b.rider_speed
 		var walk := 2.2 if b.state == BikeBase.State.REMOUNTING else 0.0
 		var pos := b.rider_position()
-		note.call("rider extra m", (pos - last["rider"]).length() - Vector3(pace, 7.0 if b.rider_h > 0.0 else 0.0, 6.0 if b.state == BikeBase.State.CRASHED or b.is_riding() else walk).length() * DT, at)
-		note.call("bike extra m", (b.global_position - last["bike"]).length() - Vector2(b.speed, 6.0 if b.speed > 0.0 else 0.0).length() * DT, at)
+		note.call("rider extra m", (pos - last["rider"]).length() - Vector3(pace, maxf(7.0, fall.x) if b.rider_h > 0.0 or fall.x > 7.0 else 0.0, 6.0 if b.state == BikeBase.State.CRASHED or b.is_riding() else walk).length() * DT, at)
+		note.call("bike extra m", (b.global_position - last["bike"]).length() - Vector3(b.speed, maxf(fall.y, absf(b.vh)), 6.0 if b.speed > 0.0 else 0.0).length() * DT, at)
 		var pelvis := _bone(b, "pelvis")
 		note.call("body extra m", ((pelvis - last["pelvis"]) - (pos - last["rider"])).length() - 3.0 * DT, at)
 		var stepped: Vector3 = c.global_position - last["cam"]

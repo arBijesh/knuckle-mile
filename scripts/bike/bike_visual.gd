@@ -91,6 +91,10 @@ var _from: OffBike.Body           # pose being blended out: in rider space, or i
 var _from_world := false
 var _mix := 0.0                   # 1 .. 0 share of _from
 var _mix_len := 0.25
+var _from_turn := Quaternion.IDENTITY   ## body turn since _from while he is thrown, kept past half a turn
+var _limb_now: Dictionary = {}    # limb -> [upper bone seen from the body, lower bone seen from the upper]
+var _limb_was: Dictionary = {}    # the same as last drawn
+var _drawn_off := false           ## he was away from the saddle when last drawn
 var _joint: Dictionary = {}       # segment name -> Transform3D in rider space
 
 # Body measurements; replaced by the skeleton's own when a GLB rider is used.
@@ -113,6 +117,9 @@ var _pipe: MeshInstance3D
 var _chain: MultiMeshInstance3D
 var _cp := PackedVector3Array()
 var _cq := PackedVector3Array()
+
+
+const JOINT_SPEED := deg_to_rad(1300.0)   ## fastest a limb turns away from the saddle
 
 
 class Pose:
@@ -600,6 +607,7 @@ func animate(dt: float) -> void:
 	_clock += dt
 	_step_dt = dt
 	_bend_done.clear()
+	_limb_was = _limb_now.duplicate()
 	damage.tick(dt)
 	_animate_bike(dt)
 	_animate_rider(dt)
@@ -673,11 +681,16 @@ func _on_state(next: int) -> void:
 	# Blend out of the last drawn pose, so nothing ever pops.
 	if _fresh or rider_root == null:
 		return
+	# Taking off, landing or crossing the line in the saddle: the riding pose is already smooth, and a
+	# pose held in the world would leave him behind his own bike.
+	if not _drawn_off and not bike.rider_is_off():
+		return
 	var was := _body if _body != null else _to_body(_pose)
-	_from_world = next != BikeBase.State.CRASHED and next != BikeBase.State.RIDING
+	_from_world = next != BikeBase.State.CRASHED and bike.rider_is_off()
 	_from = was.moved(_last_root if _from_world else _root_target().affine_inverse() * _last_root)
 	_mix = 1.0
-	_mix_len = 0.22 if next == BikeBase.State.CRASHED else 0.22
+	_mix_len = 0.22
+	_from_turn = Quaternion.IDENTITY
 	if next == BikeBase.State.ON_FOOT:
 		_off.gait.plant(was, _last_root)
 
@@ -692,6 +705,7 @@ func _animate_rider(dt: float) -> void:
 	if body_now != _drawn_state and bike.state == BikeBase.State.BUSTED and body_now == BikeBase.State.ON_FOOT:
 		_on_state(body_now)
 	_drawn_state = body_now
+	_drawn_off = bike.rider_is_off()
 	var root := _root_target()
 	_off.ground = root
 	_mix = move_toward(_mix, 0.0, dt / _mix_len)
@@ -712,7 +726,11 @@ func _animate_rider(dt: float) -> void:
 	if _body != null and _mix > 0.0:
 		var old := _from.moved(root.affine_inverse()) if _from_world else _from
 		if bike.body_state() == BikeBase.State.CRASHED:
-			_body.toward_limbs(old, smoothstep(0.0, 1.0, _mix))
+			# He may turn more than half round while blending: go on the same way, not back the short way.
+			var turned := old.q.inverse() * _body.q
+			_from_turn = -turned if turned.dot(_from_turn) < 0.0 else turned
+			var share := smoothstep(0.0, 1.0, _mix)
+			_body.toward_limbs(old, share, (old.q * Quaternion.IDENTITY.slerpni(_from_turn, 1.0 - share)).normalized())
 		else:
 			_body.toward(old, smoothstep(0.0, 1.0, _mix))
 	rider_root.global_transform = root
@@ -1008,6 +1026,34 @@ func _steady(limb: String, part: String, along: Vector3, pole: Vector3, limited:
 	return want
 
 
+## Lays the two bones of a limb. Away from the saddle no joint turns faster than a body can.
+func _place_limb(limb: String, body: String, upper: String, lower: String, root: Vector3, mid: Vector3, end: Vector3, l1: float, limited: bool) -> void:
+	var frame: Basis = (_joint[body] as Transform3D).basis
+	var a := (frame.inverse() * (root - mid)).normalized()
+	var was: Array = _limb_was.get(limb, [])
+	limited = limited and not was.is_empty()
+	if limited:
+		a = _turn_toward(was[0], a)
+	var up := frame * _swing(a)
+	var b := (up.inverse() * (mid - end)).normalized()
+	if limited:
+		b = _turn_toward(was[1], b)
+	_limb_now[limb] = [a, b]
+	_joint[upper] = Transform3D(up, root)
+	_joint[lower] = Transform3D(up * _swing(b), root - up.y * l1)
+
+
+func _turn_toward(was: Vector3, want: Vector3) -> Vector3:
+	var angle := was.angle_to(want)
+	var most := JOINT_SPEED * _step_dt
+	if angle <= most or angle < 0.0001:
+		return want
+	var axis := was.cross(want)
+	if axis.length() < 0.0001:
+		axis = was.cross(Vector3.RIGHT if absf(was.x) < 0.9 else Vector3.BACK)
+	return was.rotated(axis.normalized(), most)
+
+
 ## Middle joint of a two-bone limb.
 static func _elbow_at(a: Vector3, b: Vector3, l1: float, l2: float, pole: Vector3) -> Vector3:
 	var d := b - a
@@ -1041,20 +1087,15 @@ func _solve(p: Pose) -> void:
 func _solve_arm(i: int, sh: Vector3, p: Pose) -> void:
 	var goal := _reach(sh, p.hand[i], _arm, 0.34)
 	var el := _elbow_at(sh, goal, _arm.x, _arm.y, _steady("arm%d" % i, "chest", goal - sh, p.elbow[i], p.free))
-	var wrist := el + (goal - el).normalized() * _arm.y
-	var upper := _swing_from((_joint["chest"] as Transform3D).basis, (sh - el).normalized())
-	_joint["upper_arm%d" % i] = Transform3D(upper, sh)
-	_joint["forearm%d" % i] = Transform3D(_swing_from(upper, (el - wrist).normalized()), el)
+	_place_limb("arm%d" % i, "chest", "upper_arm%d" % i, "forearm%d" % i, sh, el, goal, _arm.x, p.free)
 
 
 func _solve_leg(i: int, hip: Vector3, p: Pose) -> void:
 	var goal := _reach(hip, p.foot[i], _leg, 0.16)
 	var kn := _elbow_at(hip, goal, _leg.x, _leg.y, _steady("leg%d" % i, "pelvis", goal - hip, p.knee[i], p.free))
-	var ank := kn + (goal - kn).normalized() * _leg.y
-	var thigh := _swing_from((_joint["pelvis"] as Transform3D).basis, (hip - kn).normalized())
-	var shin := _swing_from(thigh, (kn - ank).normalized())
-	_joint["thigh%d" % i] = Transform3D(thigh, hip)
-	_joint["shin%d" % i] = Transform3D(shin, kn)
+	_place_limb("leg%d" % i, "pelvis", "thigh%d" % i, "shin%d" % i, hip, kn, goal, _leg.x, p.free)
+	var shin := (_joint["shin%d" % i] as Transform3D).basis
+	var ank: Vector3 = (_joint["shin%d" % i] as Transform3D).origin - shin.y * _leg.y
 	if p.free:
 		_joint["foot%d" % i] = Transform3D(Basis(p.foot_q[i]), ank)
 		return

@@ -14,3 +14,6 @@ P2 impacts, scripts/physics/impact_*.gd:
 Rules: 120 Hz fixed step, same result at any frame rate, no NaN, nothing through the road, energy never
 grows on impact. TUNING.md numbers win over realism where they conflict. No blood or gore.
 Bike and combat owners integrate these; physics agents do not edit their files.
+Status: CrashRig is NOT connected. In its own batch test (60 crashes, cutter and saltpan) single parts still jump up to
+0.49 m, joints open up to 0.77 m, and the bike can stop 0.2 m from the rider, too close to pick it up. The live fall is
+the laid-out slide in bike_base.gd with off_bike_pose.gd; bike_visual.gd limits every limb to 1300 deg/s off the bike.
