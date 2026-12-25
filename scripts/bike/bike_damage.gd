@@ -38,6 +38,13 @@ void fragment() {
 ## Pieces that are separate in the models. Boxes in the part's own metres: surface name ("" = any), from, to.
 ## Entries with "side" exist left and right; the box is given for the right.
 const PIECES := {
+	"km_suzhal": [
+		{"id": "mirror", "on": "Fork", "side": true, "tough": 0.20, "box": [["plastic", Vector3(0.30, 0.28, -0.08), Vector3(0.465, 0.36, -0.02)], ["chrome", Vector3(0.30, 0.28, -0.06), Vector3(0.465, 0.36, -0.02)]]},
+		{"id": "blinker", "on": "Fork", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.02, -1, -1), Vector3(1, 1, 1)]]},
+		{"id": "rear blinker", "on": "Body", "side": true, "tough": 0.45, "box": [["light_signal", Vector3(0.02, 0, 0), Vector3(1, 2, 2)]]},
+		{"id": "lower panel", "on": "Body", "side": true, "tough": 0.50, "box": [["paint_primary", Vector3(0.15, 0.49, -0.49), Vector3(0.225, 0.81, -0.18)]]},
+		{"id": "panel", "on": "Body", "side": true, "tough": 0.88, "box": [["paint_primary", Vector3(0.14, 0.775, -0.515), Vector3(0.235, 0.90, 0.075)], ["plate", Vector3(0.14, 0.775, -0.515), Vector3(0.245, 0.90, 0.075)], ["metal", Vector3(0.17, 0.79, -0.25), Vector3(0.245, 0.84, -0.02)]]},
+		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["", Vector3(-0.10, 0.63, 0.845), Vector3(0.10, 0.75, 0.895)]]}],
 	"km_naked": [
 		{"id": "mirror", "on": "Fork", "side": true, "tough": 0.20, "box": [["plastic", Vector3(0.32, 0.31, -0.12), Vector3(0.45, 0.40, -0.04)], ["chrome", Vector3(0.31, 0.31, -0.10), Vector3(0.44, 0.40, -0.04)]]},
 		{"id": "blinker", "on": "Fork", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.02, -1, -1), Vector3(1, 1, 1)]]},

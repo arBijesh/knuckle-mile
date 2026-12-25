@@ -762,7 +762,7 @@ func _damage() -> void:
 	add_child(road)
 	road.build(Venues.get_venue("saltpan"), 3000.0, 7)
 	seed(5)
-	for id: String in ["ditchdog", "plainsman", "mudlark", "hairpin", "fallback"]:
+	for id: String in ["ditchdog", "plainsman", "mudlark", "hairpin", "suzhal", "fallback"]:
 		if id == "fallback":
 			BikeVisual._scenes[BikeVisual.BIKE_DIR] = []
 		var t0 := Time.get_ticks_msec()

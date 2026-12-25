@@ -12,6 +12,7 @@ Four original bodies cover the eight shop bikes. `bike_visual.gd` should load th
 | lightkeeper | km_adventure | #e6dfcf bone | #7a1f24 oxblood | seat #3b2a20 |
 | hairpin | km_sport | #c43d4b red | #f0ece2 white | none |
 | nightjar | km_sport | #6a5a96 violet | #0d0d10 black | metal #3a3a40 |
+| suzhal | km_suzhal | #b8400f burnt copper | #2b2e33 gunmetal | none |
 
 Marker nodes on every body: `GripL`, `GripR`, `PegL`, `PegR`, `Seat`, `SeatTop`, `TailRail` (centre), `TailRailL`, `TailRailR`.
 

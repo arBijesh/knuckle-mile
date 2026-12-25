@@ -26,7 +26,7 @@ const ROSTER: Array[Dictionary] = [
 const TIER_BIKES: Array[Array] = [
 	["plainsman", "pinwheel", "ditchdog"],
 	["mudlark", "hairpin", "bellwether"],
-	["bellwether", "lightkeeper", "nightjar"],
+	["bellwether", "suzhal", "lightkeeper", "nightjar"],
 ]
 const TIER_SPEED: Array[float] = [52.0, 63.0, 73.0]  ## what a pace of 1.0 means, m/s
 const TIER_EASE: Array[float] = [0.975, 0.99, 1.0]  ## rivals go easier on a new career

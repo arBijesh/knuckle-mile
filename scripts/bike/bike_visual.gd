@@ -32,14 +32,17 @@ const LOOKS := {
 	"lightkeeper": ["km_adventure", "e6dfcf", "7a1f24", {"seat": "3b2a20"}],
 	"hairpin": ["km_sport", "c43d4b", "f0ece2", {}],
 	"nightjar": ["km_sport", "6a5a96", "0d0d10", {"metal": "3a3a40"}],
+	"suzhal": ["km_suzhal", "b8400f", "2b2e33", {}],
 }
 ## Forward lean of the back when upright and tucked in, and how far the toes point down.
 const STANCE := {"km_naked": Vector3(0.40, 1.20, 0.18), "km_sport": Vector3(0.68, 1.42, 0.24),
-	"km_cruiser": Vector3(0.06, 0.46, -0.45), "km_adventure": Vector3(0.16, 0.86, 0.10)}
+	"km_cruiser": Vector3(0.06, 0.46, -0.45), "km_adventure": Vector3(0.16, 0.86, 0.10),
+	"km_suzhal": Vector3(0.46, 1.24, 0.20)}
 ## How far he climbs off to the inside of a fast bend, and which way each body's right grip points.
-const HANG := {"km_naked": 0.85, "km_sport": 1.0, "km_cruiser": 0.35, "km_adventure": 0.6}
+const HANG := {"km_naked": 0.85, "km_sport": 1.0, "km_cruiser": 0.35, "km_adventure": 0.6, "km_suzhal": 0.9}
 const GRIP_OUT := {"km_naked": Vector3(0.130, -0.010, 0.050), "km_sport": Vector3(0.118, -0.022, 0.045),
-	"km_cruiser": Vector3(0.115, -0.014, 0.075), "km_adventure": Vector3(0.130, -0.008, 0.050)}
+	"km_cruiser": Vector3(0.115, -0.014, 0.075), "km_adventure": Vector3(0.130, -0.008, 0.050),
+	"km_suzhal": Vector3(0.130, -0.008, 0.052)}
 ## Windup, active, cooldown: same clock as Combat.MOVES. Rivals wind up for at least RIVAL_WINDUP.
 const SWING := {"punch": Vector3(0.10, 0.12, 0.35), "kick": Vector3(0.18, 0.12, 0.60),
 	"pipe": Vector3(0.22, 0.15, 0.70), "chain": Vector3(0.22, 0.15, 0.70)}

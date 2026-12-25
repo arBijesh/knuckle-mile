@@ -27,10 +27,12 @@ const STYLES := {
 		"roll": 1.05, "rate": 140.0, "loose": 1.22, "first": 0.32, "travel_f": 0.200, "travel_r": 0.190, "hz": 1.6, "damp": 0.50},
 	"naked": {"wheelbase": 1.39, "cg_h": 0.63, "cg_b": 0.66, "cda": 0.42, "lean": 44.0, "mu": 1.12,
 		"roll": 0.88, "rate": 175.0, "loose": 0.95, "first": 0.38, "travel_f": 0.125, "travel_r": 0.125, "hz": 2.2, "damp": 0.58},
+	"big_naked": {"wheelbase": 1.45, "cg_h": 0.62, "cg_b": 0.70, "cda": 0.43, "lean": 44.0, "mu": 1.14,
+		"roll": 0.94, "rate": 165.0, "loose": 0.93, "first": 0.43, "travel_f": 0.120, "travel_r": 0.140, "hz": 2.2, "damp": 0.74},
 	"sport": {"wheelbase": 1.40, "cg_h": 0.62, "cg_b": 0.67, "cda": 0.40, "lean": 45.0, "mu": 1.18,
 		"roll": 0.85, "rate": 180.0, "loose": 0.88, "first": 0.40, "travel_f": 0.115, "travel_r": 0.120, "hz": 2.5, "damp": 0.62},
 	"tourer": {"wheelbase": 1.46, "cg_h": 0.61, "cg_b": 0.70, "cda": 0.37, "lean": 43.0, "mu": 1.14,
-		"roll": 1.0, "rate": 155.0, "loose": 0.92, "first": 0.44, "travel_f": 0.125, "travel_r": 0.125, "hz": 2.1, "damp": 0.60},
+		"roll": 1.0, "rate": 155.0, "loose": 0.92, "first": 0.44, "travel_f": 0.125, "travel_r": 0.125, "hz": 2.1, "damp": 0.72},
 }
 const STYLE_OF := {
 	"ditchdog": "standard", "plainsman": "cruiser", "pinwheel": "naked", "mudlark": "tall",
