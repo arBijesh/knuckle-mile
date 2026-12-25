@@ -333,6 +333,29 @@ func _lane_x(v: Vehicle) -> float:
 	return x * v.dir
 
 
+## Where a vehicle will be across the road after some seconds, as far as a rider can tell: it goes on moving over
+## the way it does now, and everybody knows that cars keep to the edge near the top of a hill (blind) and come back after.
+func x_ahead(v: Vehicle, seconds: float) -> float:
+	var hw: float = track.half_width(v.s)
+	var home: float = hw * (0.26 if v.lane == 0 else 0.73) * v.dir
+	var edge: float = (hw - v.half_wid - 0.1) * v.dir
+	var from: float = 0.0              # when it starts to move over
+	var to_x: float = edge if v.blind else home
+	if v.speed > 3.0:
+		for c: float in _crests:
+			var enter: float = (c - 15.0 - v.s) / v.speed if v.dir > 0 else (v.s - c - 130.0) / v.speed
+			var leave: float = enter + 145.0 / v.speed
+			if v.blind and enter <= 0.0 and leave > 0.0 and leave < seconds:
+				from = leave
+				to_x = home
+			elif not v.blind and enter > 0.0 and enter < seconds:
+				from = enter
+				to_x = edge
+	if from <= 0.0 and v.side * (to_x - v.x) < -0.2:
+		return v.x + v.side * minf(seconds, 1.0)      # round something that lies there
+	return move_toward(v.x, to_x, minf(1.4, v.speed * 0.175) * maxf(0.0, seconds - from))
+
+
 func _drive(v: Vehicle, dt: float) -> void:
 	v.horn_wait = maxf(0.0, v.horn_wait - dt)
 	var want: float = v.cruise
