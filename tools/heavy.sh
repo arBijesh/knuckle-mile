@@ -7,6 +7,8 @@ if [[ -e "${0:A:h}/../build/slots/no_windows" && "${(L)*}" == *godot* && " $* " 
   print -u2 "heavy.sh: the user is working on this Mac. Run godot with --headless; window tests are off for now."; exit 75
 fi
 [[ -n "$HEAVY_HELD" ]] && exec "$@"
+# The user's own game always goes first: nothing starts while it is running.
+while pgrep -f '^/Applications/Knuckle Mile.app/' >/dev/null; do sleep 10; done
 export HEAVY_HELD=1
 dir="${0:A:h}/../build/slots"; mkdir -p "$dir"
 slots=(job1 job2 job3); [[ " $* " == *" --import "* ]] && slots=(import)
