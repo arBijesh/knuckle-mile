@@ -50,7 +50,7 @@ void fragment() {
 				vec4 s = textureLod(show_tex, vec3(d.x, 1.0 - d.y, trade), mip);
 				glow = mix(glow, s.rgb * 0.85, smoothstep(0.25, 0.75, s.a));
 			}
-			glow *= state > 7.5 ? vec3(0.030, 0.034, 0.042) : vec3(trade == 1.0 || trade == 3.0 ? 0.85 : (trade == 2.0 ? 1.9 : 1.35));
+			glow *= state > 7.5 ? vec3(0.030, 0.034, 0.042) : vec3(trade == 3.0 ? 0.55 : (trade == 1.0 ? 0.85 : (trade == 2.0 ? 1.9 : 1.35)));
 		}
 	} else { // a flat upstairs
 		float who = id.y + floor(ins.z * 911.0);
