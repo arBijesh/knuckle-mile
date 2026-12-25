@@ -122,6 +122,36 @@ func _damage() -> void:
 	add_child(traffic)
 	traffic.setup(road, none, 1, 5, 0.0)
 	var slowest: int = 0
+	# Several riders into the same end: the bumper hangs, but never through the road.
+	for kind: String in Damage.BARS:
+		for end: float in [-1.0, 1.0]:
+			for set: Array in [[0.9, 0.3], [0.9, -0.9], [0.9, 0.3, -0.4]]:
+				var v := Traffic.Vehicle.new()
+				v.kind = kind
+				v.mass_kg = Traffic.KINDS[kind]["mass"]
+				v.dir = 1
+				v.s = 500.0
+				v.node = traffic._take(v)
+				var hulls: Dictionary = v.node.get_meta("hulls")
+				for x: float in set:
+					traffic.mark(v, v.s - end * (Traffic.KINDS[kind]["size"] as Vector3).x * 0.5, v.x + x, 40.0, true)
+				while not traffic._repairs.is_empty() or not traffic._job.is_empty():
+					traffic._update_damage(0.0)
+					OS.delay_msec(1)
+				var lowest: float = INF
+				for key: String in hulls:
+					var now: Mesh = (hulls[key][0] as MeshInstance3D).mesh
+					var base: Mesh = hulls[key][1]
+					for q: int in base.get_surface_count() if now != base else 0:
+						var a: PackedVector3Array = base.surface_get_arrays(q)[Mesh.ARRAY_VERTEX]
+						var b: PackedVector3Array = now.surface_get_arrays(q)[Mesh.ARRAY_VERTEX]
+						for i: int in a.size():
+							if a[i].y - b[i].y > 0.02:
+								lowest = minf(lowest, b[i].y)
+				print("DAMAGE %s, %d hits on the %s: lowest bent point %.2f m" % [kind, v.damage.dents.size(), "front" if end < 0.0 else "rear", lowest])
+				if lowest < 0.04 or lowest == INF:
+					fail.call("%s: bumper at %.2f m after %d hits" % [kind, lowest, set.size()])
+				traffic._give(v)
 	for kind: String in Traffic.KINDS:
 		var size: Vector3 = Traffic.KINDS[kind]["size"]
 		var line: String = ""

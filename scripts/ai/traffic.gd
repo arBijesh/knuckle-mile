@@ -590,6 +590,10 @@ func _start_job(v: Vehicle) -> void:
 			names[key] = list
 	if names.is_empty():
 		return
+	for t: String in VehicleDamage.TAILS:        # load() on a worker thread leaks a small engine object each time
+		var path: String = "%s/%s%s.res" % [VehicleDamage.DATA_DIR, v.kind, t]
+		if ResourceLoader.exists(path):
+			ResourceLoader.load_threaded_request(path)
 	var out: Dictionary = {"names": names}
 	var hits: Array[VehicleDamage.Dent] = v.damage.dents.duplicate()
 	_job = {"v": v, "damage": v.damage, "version": v.damage.version, "out": out,

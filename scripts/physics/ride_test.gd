@@ -49,12 +49,22 @@ class LiveRoad extends Node3D:
 		return shape.amp * 0.5 * (1.0 + cos(TAU * d / shape.span)) if absf(d) < shape.span * 0.5 else 0.0
 
 
+## One bend that never ends.
+class BendRoad extends Node3D:
+	var k := 0.0
+	func sample(s: float) -> Transform3D: return Transform3D(Basis.IDENTITY, Vector3(0, 0, -s))
+	func curvature(_s: float) -> float: return k
+	func grade(_s: float) -> float: return 0.0
+	func half_width(_s: float) -> float: return 500.0
+	func shoulder(_s: float) -> float: return 4.0
+
+
 func _ready() -> void:
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("case="):
 			only = a.trim_prefix("case=")
-	for name: String in ["straight", "corner", "crest", "slide", "slow", "rate", "fuzz", "cost"]:
+	for name: String in ["straight", "corner", "crest", "slide", "slow", "handsoff", "rate", "fuzz", "cost"]:
 		if only == "" or only == name:
 			print("\n== ", name)
 			call("_" + name)
@@ -397,6 +407,32 @@ func _slow() -> void:
 
 
 ## The same ride drawn at different frame rates must match exactly.
+## The owner's rule: the bike must not steer itself. With the help off, a tap into a bend and then
+## no hands must still let the bend push the bike wide.
+func _handsoff() -> void:
+	for radius: float in [300.0, 500.0]:
+		for tap: float in [0.2, 0.4]:
+			var road := BendRoad.new()
+			road.k = 1.0 / radius
+			add_child(road)
+			var b := PlayerBike.new()
+			b.make_visual = false
+			b.setup(road, Shop.by_id("ditchdog"), "", 200.0, 0.0)
+			add_child(b)
+			b.apply_steering_help("off")
+			b.speed = 30.0
+			for i in int((tap + 4.0) / DT):
+				b.steer = move_toward(b.steer, 1.0 if i < int(tap / DT) else 0.0, (6.0 if i < int(tap / DT) else 10.0) * DT)
+				b.throttle = 0.5
+				b.brake = 0.0
+				b.integrate(DT, 0.5, 0.0, b.steer)
+				b.speed = 30.0
+			print("  R%.0f, %.1f s tap inward, 4 s hands off: %+.1f m, %+.1f m/s" % [radius, tap, b.x, b.lateral_v])
+			_check(b.lateral_v < -0.3 and b.x < 1.0, "help off follows the bend by itself")
+			b.free()
+			road.free()
+
+
 func _rate() -> void:
 	var results := {}
 	for fps: int in [30, 60, 90, 120, 144]:

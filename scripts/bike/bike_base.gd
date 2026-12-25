@@ -492,7 +492,10 @@ func _ride(dt: float, thr: float, brk: float, str_in: float, p: RideParams) -> v
 		catch *= 1.4                 # and let go quicker still
 	_bar = lerpf(_bar, absf(str_in), 1.0 - exp(-dt * catch * 0.5))
 	if absf(target) < absf(lateral_v) and _bar < 0.1:
-		response *= lerpf(1.0, straighten, clampf(speed / 8.0, 0.0, 1.0))     # nobody drifts sideways at a standstill
+		var hold := straighten
+		if bend * lateral_v > 0.0:       # moving into the bend: it keeps pushing out, or the bike would follow the road by itself
+			hold = maxf(hold, 0.30 * clampf(absf(bend), 0.0, 1.0))
+		response *= lerpf(1.0, hold, clampf(speed / 8.0, 0.0, 1.0))     # nobody drifts sideways at a standstill
 	response = 1.0 / maxf(1.0 / response - 2.0 / catch, 0.05)      # so a change of line takes no longer in all
 	var ask := clampf((target - lateral_v - _lat_a / catch) * response, -pull_max, pull_max)
 	var pulled := RideParams.settle(_lat_a, _lat_j, ask, catch, dt)

@@ -129,7 +129,7 @@ static func work(kind: String, hits: Array[Dent], out: Dictionary) -> void:
 	var data: Array[Dictionary] = []
 	for t: String in TAILS:
 		var path := "%s/%s%s.res" % [DATA_DIR, kind, t]
-		var r: Resource = load(path) if ResourceLoader.exists(path) else null
+		var r: Resource = ResourceLoader.load_threaded_get(path) if ResourceLoader.exists(path) else null     # asked for by the caller
 		data.append(r.get_meta("hulls") if r != null else {})
 	var names: Dictionary = out["names"]
 	for d: Dent in hits:
@@ -143,8 +143,13 @@ static func work(kind: String, hits: Array[Dent], out: Dictionary) -> void:
 	out["lamp"] = false
 	if live.is_empty():
 		return
+	var torn: Dictionary = {}        # each bar comes loose once, at the deepest hit: two drops would push it into the road
 	for d: Dent in live:
-		if d.dir.z != 0.0 and d.depth >= HANG_FROM and BARS.has(kind):
+		d.hang = 0.0
+		if d.dir.z != 0.0 and (not torn.has(d.dir.z > 0.0) or d.depth > (torn[d.dir.z > 0.0] as Dent).depth):
+			torn[d.dir.z > 0.0] = d
+	for d: Dent in torn.values():
+		if d.depth >= HANG_FROM and BARS.has(kind):
 			d.bar = BARS[kind][0 if d.dir.z > 0.0 else 1]
 			d.hang = minf(0.8 * d.depth + 0.06, d.bar.position.y - 0.09)
 			d.side = signf(d.at.x) if absf(d.at.x) > 0.05 else (1.0 if sin(d.phase * 9.0) > 0.0 else -1.0)
