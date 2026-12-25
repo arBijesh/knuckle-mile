@@ -103,7 +103,7 @@ func build(v: BikeVisual) -> void:
 	_clean()
 	if v.bike.track == null:           # garage and title bikes never crash
 		return
-	for n: String in ["Body", "Fork", "LightHead"]:
+	for n: String in ["Body", "Fork", "Slider", "Swing", "Shock", "LightHead"]:
 		if v._node.has(n):
 			var root: Node3D = v._node[n]
 			if root is MeshInstance3D:
