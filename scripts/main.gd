@@ -108,6 +108,8 @@ func start_race(venue_id: String, tier: int, autopilot := false, roam := false) 
 	race.hud = ui.show_hud(race)
 	_apply_settings(Save.settings)
 	await Fx.prewarm(race.camera, _show_step if preparing else Callable())
+	if _quitting:        # closed half-way: the graphics are not ready, so the next start must say so again
+		return
 	_note_shaders_ready()
 	if _testing:
 		print("AUTOTEST loading: start-up %d ms, race %d ms, effects %d ms" % [began, built - began, Time.get_ticks_msec() - built])

@@ -129,8 +129,7 @@ func _process(delta: float) -> void:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventJoypadMotion:       # a stick reports many times on its way over: one step a push
-		if (e.is_action("ui_down") and Input.is_action_just_pressed("ui_down")) \
-				or (e.is_action("ui_up") and Input.is_action_just_pressed("ui_up")):
+		if Input.is_action_just_pressed_by_event("ui_down", e) or Input.is_action_just_pressed_by_event("ui_up", e):
 			_scroll.scroll_vertical += 130 if e.is_action("ui_down") and e.axis_value > 0.0 else -130
 		if e.is_action("ui_down") or e.is_action("ui_up"):
 			get_viewport().set_input_as_handled()
