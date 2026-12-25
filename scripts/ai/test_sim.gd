@@ -1,6 +1,8 @@
 extends Node
 ## Headless race simulation with an autopilot player.
 ##   godot --headless --path . res://scenes/test_sim.tscn -- seeds=5 tier=1 race=3 venue=all stub=0
+## first=20 starts at another seed. why=1 tells what a rider did before he hit a vehicle.
+## lone=1 lets every rival ride alone; with guess=1 it checks Rival._ride_ahead() against the real bike.
 
 const DT := 1.0 / 120.0
 

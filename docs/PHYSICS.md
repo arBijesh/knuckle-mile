@@ -25,6 +25,15 @@ Live riding is BikeBase.integrate() in scripts/bike/bike_base.gd, for the player
   Check with scenes/test_ride.tscn (numbers for every bike and a lone lap of every venue).
   Steering help (player_bike.gd): "low" is the default; "off" is truly off, the bike keeps the way it points until
   the player steers back, and never leans into a bend by itself. With "low" a bike already leaned into a bend stays over for a moment.
+Rivals (rival.gd) use the same bike and look ahead with it: _ride_ahead() repeats the sideways part of BikeBase._ride()
+  in steps of 0.1 s, so when the roll, grip or steering there changes, change it here too (test_sim -- lone=1 guess=1 compares).
+  - 30 times a second he feels 1 s ahead (_feel) and steers a little beside his line, so an S-bend does not throw him wide.
+  - 10 times a second he scores places across the road, rides the best four at most 2.6 s ahead (_clear_speed) and takes the first
+    that passes every vehicle with up to 0.5 m of air. None open: he slows so that he can stay behind (brakes 80% on a straight,
+    55% in a hard bend). Traffic.x_ahead() tells him that cars move to the edge near the top of a hill.
+  - The other half of the road costs more where a bend or crest hides it; he never passes on the far side of a car that comes.
+  - He dodges a swing, and stays in a fight, only while the road beside him is free for 3 s; he does not dream behind a car.
+  - Before landing from a jump he leans into the bend, or the first moment on the ground carries him wide.
 Roads and jumps: gravity is real, so the road decides how a bike flies. Hills ("hills" in venues.gd) fall away slower
   than a thrown stone at 360 km/h and never lift a bike. Each crest ("crest_top" metres of rounding, "crest_slope")
   is made gentler in RoadTrack._add_crest() until longest_flight() keeps to the limits; the middle crest of a road is
