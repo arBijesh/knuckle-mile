@@ -11,6 +11,7 @@ uniform float grow_curve = 0.5;
 uniform float bounce = -1.0; // below zero: no floor
 uniform float spin = 0.5;
 uniform float stretch = 0.0; // seconds of travel drawn as a streak
+uniform float stretch_max = 10.0; // longest streak in metres
 uniform float tumble = 0.0;
 uniform vec3 wind = vec3(0.0);
 void start() {
@@ -38,7 +39,7 @@ void process() {
 		vec3 y = s > 0.01 ? VELOCITY / s : vec3(0.0, 1.0, 0.0);
 		vec3 x = normalize(cross(y, vec3(0.13, 0.31, 0.94)));
 		TRANSFORM[0].xyz = x * size;
-		TRANSFORM[1].xyz = y * max(s * stretch, size);
+		TRANSFORM[1].xyz = y * max(min(s * stretch, stretch_max), size);
 		TRANSFORM[2].xyz = cross(x, y) * size;
 	} else if (tumble > 0.0) {
 		float a = CUSTOM.z * tumble;

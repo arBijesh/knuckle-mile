@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS := {
 	"master": 0.9, "sfx": 0.9, "engine": 0.8, "music": 0.7,
 	"fullscreen": true, "camera_shake": 1.0, "difficulty": "normal", "steering_help": "low",
 	"graphics": "high", "render_scale": 1.0, "motion_blur": 0.5,
+	"vibration": true,
 	"frame_rate": "vsync", "dynamic_scale": false, "perf_overlay": false,
 }
 ## Allowed values for the settings that are words.
@@ -49,6 +50,8 @@ var load_note := ""                    ## set when a damaged save had to be reco
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if DisplayServer.get_name() == "headless":   # tests without a window never see the player's save
+		path = "user://headless_save.json"
 	load_game()
 	apply_settings.call_deferred()
 

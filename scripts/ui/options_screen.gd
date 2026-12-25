@@ -46,6 +46,8 @@ func build() -> void:
 		grid.add_child(UIKit.label(line[1], 25, UIKit.MUTED))
 		grid.add_child(UIKit.label(line[2], 25, UIKit.MUTED))
 	c.add_child(grid)
+	c.add_child(UIKit.spacer(0, 14))
+	_toggle(c, "Vibration", "vibration", "Shakes the controller for hits, crashes and hard landings.")
 	body.add_child(cols)
 	_hint = UIKit.label("", 26)
 	var foot := UIKit.hbox(24)
@@ -56,7 +58,7 @@ func build() -> void:
 		foot.add_child(RoadButton.make("Start over", _start_over, "", 28))
 	foot.add_child(done)
 	body.add_child(foot)
-	# Left and right change values, so up and down run through both columns and on to Done.
+	# Left and right change values, so up and down run through every column and on to Done.
 	UIKit.chain(_columns[0] + _columns[1] + [done])
 	footer(true, [["Left / Right  Change", "D-pad  Change"]])
 

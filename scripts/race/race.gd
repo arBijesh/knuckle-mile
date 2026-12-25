@@ -40,6 +40,7 @@ var _sirens: Dictionary = {}
 var _fade: ColorRect
 var _fade_to := 0.0
 var _after_fade := ""                ## "lap" or "ride": what happens once the picture is black
+var _smooth := SmoothMotion.new()
 var _wait := -1.0                    ## seconds until a busted or wrecked rider gets a fresh bike
 
 
@@ -167,6 +168,8 @@ func _connect_all() -> void:
 			_fresh_bike_soon("Bike wrecked. A repaired one is on its way")
 		else:
 			_end(false, true))
+	if player is PlayerBike:
+		_connect_shakes()
 	for b in bikes:
 		b.crashed.connect(_on_crashed.bind(b))
 		if b is Rival and b != player:
@@ -174,6 +177,7 @@ func _connect_all() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	_smooth.before_step()
 	match phase:
 		"countdown":
 			countdown -= dt
@@ -201,6 +205,10 @@ func _physics_process(dt: float) -> void:
 					phase = "results"
 					finished.emit(_result)
 	camera.step(dt)
+	if FramePacing.smooth:
+		_smooth.after_step(bikes, police.officers, traffic.vehicles, camera)
+	else:
+		_smooth.clear()
 
 
 func _tick_race(dt: float) -> void:
@@ -295,9 +303,26 @@ func _on_hit_landed(a: BikeBase, victim: BikeBase, kind: String, pos: Vector3) -
 	Sfx.blow(kind, pos, mine)
 	# Carried along at road speed, or it would be left behind before anyone could see it.
 	var along := -track.sample(victim.s).basis.z * victim.speed
-	Fx.spawn(&"blow", pos, (victim.global_position - a.global_position).normalized(), 1.0 if mine else 0.5, along)
+	Fx.spawn(&"kick" if kind == "kick" else &"blow", pos, (victim.global_position - a.global_position).normalized(), 1.0 if mine else 0.5, along)
 	if randf() < 0.6:
 		Sfx.grunt(victim)
+
+
+## What the player feels in the hands: a tap for a blow he lands, more for one he takes, most for a fall.
+func _connect_shakes() -> void:
+	combat.landed.connect(func(a: BikeBase, _v: BikeBase, _k: String, _p: Vector3) -> void:
+		if a == player:
+			InputSetup.shake(0.35, 0.2, 0.10))
+	player.was_hit.connect(func(_f: BikeBase, _k: String, damage: float) -> void:
+		InputSetup.shake(0.4, clampf(0.3 + damage * 0.015, 0.3, 0.6), 0.18))
+	player.crashed.connect(func(_c: String) -> void: InputSetup.shake(0.6, 0.8, 0.45))
+	player.landed.connect(func(impact: float) -> void:
+		if impact > 1.5:
+			var hard := clampf(impact / 9.0, 0.0, 1.0)
+			InputSetup.shake(0.15 + 0.25 * hard, 0.15 + 0.5 * hard, 0.08 + 0.14 * hard))
+	crashes.impact.connect(func(kind: String, pos: Vector3, _n: Vector3, strength: float) -> void:
+		if kind == "bump" and pos.distance_to(player.global_position) < 3.0:
+			InputSetup.shake(0.3, 0.2 + 0.3 * clampf(strength, 0.0, 1.0), 0.12))
 
 
 func _on_crashed(_cause: String, b: BikeBase) -> void:
@@ -327,11 +352,14 @@ func _on_hit_stop(seconds: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if FramePacing.smooth and phase != "results":
+		_smooth.draw(Engine.get_physics_interpolation_fraction())
 	if Engine.time_scale < 1.0 and Time.get_ticks_msec() >= _stop_until:
 		Engine.time_scale = 1.0
 
 
 func _exit_tree() -> void:
+	InputSetup.still()
 	Engine.time_scale = 1.0
 
 

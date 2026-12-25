@@ -9,6 +9,7 @@ const LICENCE_KEYS: Array[String] = ["license", "licence", "license_name", "lice
 const SOURCE_KEYS: Array[String] = ["source_url", "url", "source", "link", "page"]
 const CHANGE_KEYS: Array[String] = ["changes_made", "changes", "modifications"]
 var _scroll: ScrollContainer
+var _held := 0.0
 
 
 func build() -> void:
@@ -118,7 +119,22 @@ static func _first(row: Dictionary, keys: Array[String], fallback: String) -> St
 	return fallback
 
 
+## Holding the D-pad or the stick rolls on through the list; keys repeat by themselves.
+func _process(delta: float) -> void:
+	var way := Input.get_axis("ui_up", "ui_down") if ui.using_gamepad else 0.0
+	_held = _held + delta if absf(way) > 0.5 else 0.0
+	if _held > 0.35:
+		_scroll.scroll_vertical += roundi(way * 1500.0 * delta)
+
+
 func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadMotion:       # a stick reports many times on its way over: one step a push
+		if (e.is_action("ui_down") and Input.is_action_just_pressed("ui_down")) \
+				or (e.is_action("ui_up") and Input.is_action_just_pressed("ui_up")):
+			_scroll.scroll_vertical += 130 if e.is_action("ui_down") and e.axis_value > 0.0 else -130
+		if e.is_action("ui_down") or e.is_action("ui_up"):
+			get_viewport().set_input_as_handled()
+		return
 	if e.is_action_pressed("ui_down", true) or e.is_action_pressed("ui_up", true):
 		_scroll.scroll_vertical += 130 if e.is_action("ui_down") else -130
 		get_viewport().set_input_as_handled()

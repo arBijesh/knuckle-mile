@@ -43,6 +43,8 @@ var _view: SubViewport
 var _table: Node3D
 var _camera: Camera3D
 var _shown := ""
+var _flag: VehicleFlag
+var _clock := 0.0
 
 
 func _init() -> void:
@@ -189,8 +191,14 @@ func _undress(bike: Node3D) -> void:
 		if part is Node3D:
 			(part as Node3D).visible = false
 	bike.visible = bool((visual as Node3D).get("using_glb_bike"))
+	if bike.visible:
+		_flag = VehicleFlag.attach(bike, "bike")
 
 
 func _process(delta: float) -> void:
 	if is_visible_in_tree() and _table:
 		_table.rotation.y += delta * turn_speed
+		if is_instance_valid(_flag):       # a studio fan ahead of the bike, never quite steady
+			_clock += delta
+			var b := _flag.vehicle.global_basis
+			_flag.set_motion(0.0, 0.0, b.z * (4.6 + 1.4 * sin(_clock * 0.9)) + b.x * 1.6 * sin(_clock * 0.55))

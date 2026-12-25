@@ -243,6 +243,18 @@ func _process(dt: float) -> void:
 		_cache[path] = load_stream(path)
 
 
+## Stops every sound at once, before the game closes: a recording that still plays then is reported as leaked.
+func silence() -> void:
+	for l: Node in get_children() + _world.get_children():
+		if l is OverlapLoop:
+			l.free()
+	_ambience.clear()
+	for pool: Array[Voice] in [_v2, _v3, _vui]:
+		for v: Voice in pool:
+			v.player.call("stop")
+			v.player.set("stream", null)
+
+
 func _make_voice(player: Node, parent: Node) -> Voice:
 	var v := Voice.new()
 	v.player = player

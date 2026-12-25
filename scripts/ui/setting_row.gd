@@ -52,6 +52,12 @@ func _init() -> void:
 
 
 func _gui_input(e: InputEvent) -> void:
+	if e is InputEventJoypadMotion:       # a stick reports many times on its way over: one step a push
+		for a: String in ["ui_left", "ui_right"]:
+			if e.is_action(a) and Input.is_action_just_pressed(a):
+				_step(-1 if a == "ui_left" else 1, false)
+				accept_event()
+		return
 	if e.is_action_pressed("ui_left", true):
 		_step(-1, false)
 	elif e.is_action_pressed("ui_right", true):

@@ -10,6 +10,8 @@ var _tier := 1
 var _roam := false
 var _loading := false
 var _testing := false
+var _quitting := false
+var _cover_label: Label
 var _keep_3d := false
 var _applied: Array = []          ## graphics settings now in force for this race
 
@@ -29,12 +31,14 @@ func _ready() -> void:
 		else:
 			start_race(_venue, _tier))
 	ui.pause_requested.connect(_pause)
-	ui.resume.connect(func() -> void: get_tree().paused = false)
+	ui.resume.connect(_resume)
+	Input.joy_connection_changed.connect(_on_pad)
 	ui.quit_to_menu.connect(_to_menu)
 	ui.results_closed.connect(func() -> void:
 		_drop_race()
 		Music.play_menu())
-	ui.quit_game.connect(func() -> void: get_tree().quit())
+	ui.quit_game.connect(_quit)
+	get_tree().auto_accept_quit = false
 	ui.settings_changed.connect(_apply_settings)
 	_apply_settings(Save.settings)
 	var args := OS.get_cmdline_user_args()
@@ -42,6 +46,26 @@ func _ready() -> void:
 		_autotest(args)
 	else:
 		_to_menu()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit()
+
+
+## Sound stops first, and the mixer gets a moment to let go of the recordings it was playing.
+func _quit() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	InputSetup.still()
+	_drop_race()
+	Music.silence()
+	Sfx.silence()
+	var until := Time.get_ticks_msec() + 250
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	get_tree().quit()
 
 
 ## The race never runs on without the player: any time the window is not in front, it pauses.
@@ -66,7 +90,8 @@ func start_race(venue_id: String, tier: int, autopilot := false, roam := false) 
 	_tier = tier
 	_roam = roam
 	Music.stop(0.6)
-	var cover := _cover()
+	var preparing := not _shaders_ready()
+	var cover := _cover(preparing)
 	# Two frames so the loading message is on screen before the road is built.
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -82,7 +107,7 @@ func start_race(venue_id: String, tier: int, autopilot := false, roam := false) 
 	race.finished.connect(_on_finished)
 	race.hud = ui.show_hud(race)
 	_apply_settings(Save.settings)
-	await Fx.prewarm(race.camera)
+	await Fx.prewarm(race.camera, _show_step if preparing else Callable())
 	_note_shaders_ready()
 	if _testing:
 		print("AUTOTEST loading: start-up %d ms, race %d ms, effects %d ms" % [began, built - began, Time.get_ticks_msec() - built])
@@ -111,15 +136,22 @@ func _note_shaders_ready() -> void:
 		f.store_string(_build_id())
 
 
-func _cover() -> CanvasLayer:
+func _show_step(step: int, steps: int) -> void:
+	_cover_label.text = "Preparing the graphics for your Mac.\nThis happens once after installing and can take a few minutes.\n\n" \
+			+ "Step %d of %d" % [step, steps]
+
+
+func _cover(preparing: bool) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	var back := ColorRect.new()
 	back.color = Color(0.05, 0.055, 0.06)
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var label := Label.new()
-	label.text = "Loading the road" if _shaders_ready() else "Preparing the graphics for your Mac.\n" \
-			+ "This happens once after installing and can take a few minutes."
+	_cover_label = label
+	label.text = "Loading the road"
+	if preparing:
+		_show_step(1, Fx.STEPS)
 	label.add_theme_font_size_override("font_size", 40)
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -130,10 +162,29 @@ func _cover() -> CanvasLayer:
 	return layer
 
 
+## The button that closes the pause menu is also a riding button (B swings the weapon), so the race
+## goes on one physics step later, when that press is over.
+func _resume() -> void:
+	var step := Engine.get_physics_frames()
+	while Engine.get_physics_frames() <= step:
+		await get_tree().process_frame
+	if race != null and not _loading and ui.screen_name == "hud":
+		get_tree().paused = false
+
+
+## The controller in use ran out of battery or was unplugged.
+func _on_pad(device: int, connected: bool) -> void:
+	if not connected and device == InputSetup.pad:
+		InputSetup.pad = -1
+		if race != null and not race.autopilot and not get_tree().paused:
+			_pause()
+
+
 func _pause() -> void:
 	if race == null or _loading or race.phase in ["ending", "results"]:
 		return
 	get_tree().paused = true
+	InputSetup.still()
 	ui.show_pause()
 
 
@@ -167,6 +218,9 @@ func _drop_race() -> void:
 func _apply_settings(settings: Dictionary) -> void:
 	FramePacing.apply(settings["frame_rate"])
 	overlay.show_overlay(settings["perf_overlay"])
+	InputSetup.vibration = settings["vibration"]
+	if not InputSetup.vibration:
+		InputSetup.still()
 	Graphics.motion_blur = settings["motion_blur"]
 	if race == null or race.track == null:
 		return
@@ -267,7 +321,7 @@ func _autotest(args: PackedStringArray) -> void:
 	print("AUTOTEST frames over 25 ms: ", slow.size())
 	print("AUTOTEST t=%.1f s=%.0f place=%d speed=%.0f km/h state=%d frames=%d median=%.1f ms p99=%.1f ms" % [race.time, race.player.s,
 		race.place_of(race.player), race.player.speed * 3.6, race.player.state, frames.size(), frames[frames.size() / 2], frames[int(frames.size() * 0.99)]])
-	get_tree().quit()
+	_quit()
 
 
 ## Steers toward the right-hand lane with key presses and throws a punch now and then.
@@ -294,6 +348,8 @@ func _check_roam_menus() -> void:
 	_pause()
 	print("AUTOTEST roam pause: paused %s, %s" % [get_tree().paused, words.call()])
 	ui.resume.emit()
+	while get_tree().paused:
+		await get_tree().process_frame
 	print("AUTOTEST roam resume: paused %s, on %s" % [get_tree().paused, ui.screen_name])
 	_pause()
 	ui.restart.emit()

@@ -13,3 +13,13 @@ the end of a 20-minute continuous session, with ~25% frame-time headroom so the 
 - Graphics owns MSAA, TAA/MetalFX and render scale. Do not pay for MSAA and temporal AA together.
 - Chunk every MultiMesh along the road with visibility ranges; no shadows on far chunks.
 - Show every effect once while loading. Pause the race when the window loses focus.
+
+## Steadiness
+Tests without a window: `scenes/test_steady.tscn -- --long rounds=4 | --pad | --music | --extras`, and `--even` with `--fixed-fps 144`.
+- Bikes, cars and camera move 120 times a second. On displays that do not divide into that (144, 100, 75 Hz) and
+  uncapped, `SmoothMotion` draws them between two steps and puts the exact values back before the next one, at most
+  1/120 s behind. It is off on 60 and 120 Hz. A new field that BikeVisual draws and step() changes belongs in its lists.
+- `load()` on a WorkerThreadPool thread leaks a small engine object each time. Use `load_threaded_request` on the main
+  thread and `load_threaded_get` on the worker.
+- Leave through `main._quit()`: it stops all sound first, or playing recordings are reported as leaked.
+- Without a window the game uses its own save file, never the player's.
