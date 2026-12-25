@@ -15,8 +15,8 @@ const QUALITY := {
 	},
 	"High": {
 		"lines": 720.0, "shadow": 4096, "shadow_q": 2, "splits": 4, "shadow_dist": 140.0,
-		"ssao": true, "ssao_q": 1, "own_ao": true, "ssil": false, "ssr": true, "ssr_steps": 40, "volumetric": false, "sdfgi": false,
-		"glow": true, "blur": true, "lod": 1.0, "contact": false, "radiance": 256, "aniso": 3,
+		"ssao": true, "ssao_q": 1, "own_ao": true, "ssil": false, "ssr": false, "ssr_steps": 0, "volumetric": false, "sdfgi": false,
+		"glow": true, "blur": true, "lod": 1.0, "contact": false, "radiance": 256, "aniso": 2,
 	},
 	"Ultra": {
 		"lines": 864.0, "shadow": 8192, "shadow_q": 4, "splits": 4, "shadow_dist": 260.0,
@@ -32,8 +32,8 @@ const QUALITY := {
 ## venue["night"] take priority when present, so light and road composition agree.
 const LIGHTING := {
 	"saltpan": { # last hour of sun over pale desert, long warm key against blue fill
-		"sun_az": 48.0, "sun_el": 13.0, "sun_color": Color(1.0, 0.74, 0.50), "sun_energy": 2.9, "sun_size": 0.55,
-		"sky_mean": 0.62, "exposure": 0.66, "contrast": 1.46, "saturation": 1.10, "sky_view": 0.62, "ground": Color(0.36, 0.28, 0.20),
+		"sun_az": 48.0, "sun_el": 13.0, "sun_color": Color(1.0, 0.84, 0.66), "sun_energy": 3.8, "sun_size": 0.55,
+		"sky_mean": 0.62, "exposure": 0.78, "contrast": 1.34, "saturation": 1.0, "sky_view": 0.72, "balance": Vector3(1.08, 1.01, 0.78), "shade": 0.8, "ground": Color(0.36, 0.28, 0.20),
 		"fog_color": Color(0.80, 0.66, 0.54), "fog_density": 0.00045, "fog_scatter": 0.18, "fog_height": 6.0, "fog_height_density": 0.0010,
 		"haze": 1.2, "wetness": 0.0, "glow": 0.18, "vol": 0.0025, "hdri": ["belfast_sunset", "golden", "desert"],
 		"ridge": {"height": 0.045, "mesa": 0.9, "haze": 0.80, "albedo": Color(0.30, 0.19, 0.14)},
@@ -41,8 +41,8 @@ const LIGHTING := {
 			"cloud_lit": Color(1.0, 0.80, 0.60), "cloud_dark": Color(0.52, 0.48, 0.55), "cover": 0.30, "energy": 0.9, "cloud_soft": 0.40},
 	},
 	"cutter": { # clear late morning in red rock: hard key, blue shade, strong red bounce
-		"sun_az": 130.0, "sun_el": 52.0, "sun_color": Color(1.0, 0.95, 0.88), "sun_energy": 3.3, "sun_size": 0.53,
-		"sky_mean": 0.60, "exposure": 0.50, "contrast": 1.48, "saturation": 1.08, "sky_view": 0.85, "ground": Color(0.27, 0.13, 0.075),
+		"sun_az": 130.0, "sun_el": 52.0, "sun_color": Color(1.0, 0.95, 0.88), "sun_energy": 3.8, "sun_size": 0.53,
+		"sky_mean": 0.60, "exposure": 0.57, "contrast": 1.42, "saturation": 0.96, "sky_view": 0.85, "shade": 0.8, "ground": Color(0.27, 0.13, 0.075),
 		"fog_color": Color(0.60, 0.67, 0.76), "fog_density": 0.00032, "fog_scatter": 0.05, "fog_height": 0.0, "fog_height_density": 0.0,
 		"haze": 0.9, "wetness": 0.0, "glow": 0.12, "vol": 0.0012, "hdri": ["kloofendal_48d", "partly_cloudy", "midday", "noon"],
 		"ridge": {"height": 0.085, "mesa": 1.0, "haze": 0.62, "albedo": Color(0.30, 0.13, 0.08)},
@@ -50,9 +50,9 @@ const LIGHTING := {
 			"cloud_lit": Color(1.0, 0.98, 0.95), "cloud_dark": Color(0.56, 0.61, 0.69), "cover": 0.38, "energy": 0.95, "cloud_soft": 0.30},
 	},
 	"pinehollow": { # thick cloud after rain: no hard key, the whole sky is the lamp
-		"sun_az": 210.0, "sun_el": 48.0, "sun_color": Color(0.96, 0.98, 1.0), "sun_energy": 0.35, "sun_size": 9.0, "shadow_near": 50.0,
-		"sky_mean": 0.95, "exposure": 0.66, "contrast": 1.46, "saturation": 1.06, "sky_view": 0.80, "ground": Color(0.07, 0.075, 0.04),
-		"fog_color": Color(0.66, 0.71, 0.75), "fog_density": 0.0016, "fog_scatter": 0.0, "fog_height": 12.0, "fog_height_density": 0.0040,
+		"sun_az": 210.0, "sun_el": 48.0, "sun_color": Color(0.96, 0.98, 1.0), "sun_energy": 0.35, "sun_size": 9.0, "no_shadow": true,
+		"sky_mean": 0.95, "exposure": 0.88, "contrast": 1.60, "saturation": 0.98, "sky_view": 1.0, "shade": 0.95, "ground": Color(0.07, 0.075, 0.04),
+		"fog_color": Color(0.66, 0.71, 0.75), "fog_density": 0.0011, "fog_scatter": 0.0, "fog_height": 12.0, "fog_height_density": 0.0013,
 		"haze": 0.0, "wetness": 0.45, "glow": 0.12, "vol": 0.006, "hdri": ["overcast", "forest", "mist"],
 		"ridge": {"height": 0.090, "mesa": 0.0, "haze": 0.85, "albedo": Color(0.045, 0.065, 0.045)},
 		"sky": {"zenith": Color(0.66, 0.71, 0.77), "horizon": Color(0.82, 0.85, 0.87), "sun_glow": Color(0.35, 0.36, 0.36),
@@ -60,8 +60,8 @@ const LIGHTING := {
 			"cloud_soft": 0.55, "glow_power": 3.0, "sun_disc": 0.0},
 	},
 	"gullcoast": { # one strong low sun under an evening sky (values from the art test)
-		"sun_az": -58.0, "sun_el": 9.5, "keep_sun_el": true, "sun_color": Color(1.0, 0.80, 0.58), "sun_energy": 4.6, "sun_size": 0.6,
-		"sky_mean": 0.50, "exposure": 0.90, "contrast": 1.30, "saturation": 1.0, "ground": Color(0.13, 0.12, 0.10),
+		"sun_az": -58.0, "sun_el": 9.5, "keep_sun_el": true, "sun_color": Color(1.0, 0.85, 0.68), "sun_energy": 5.4, "sun_size": 0.6,
+		"sky_mean": 0.50, "exposure": 0.94, "contrast": 1.30, "saturation": 1.0, "balance": Vector3(1.05, 1.0, 0.88), "shade": 0.8, "ground": Color(0.13, 0.12, 0.10),
 		"fog_color": Color(0.70, 0.60, 0.55), "fog_density": 0.00034, "fog_scatter": 0.07, "fog_height": -10.0, "fog_height_density": 0.0022,
 		"haze": 0.0, "wetness": 0.0, "glow": 0.10, "vol": 0.004, "hdri": ["golden", "dusk", "coast", "sea"],
 		"ridge": {"height": 0.030, "mesa": 0.0, "haze": 0.85, "albedo": Color(0.07, 0.075, 0.07)},
@@ -70,7 +70,7 @@ const LIGHTING := {
 	},
 	"ironside": { # wet street under lamps: moonlight is only a hint, sky glow lifts the blacks
 		"sun_az": 160.0, "sun_el": 38.0, "sun_color": Color(0.66, 0.76, 1.0), "sun_energy": 0.05, "sun_size": 0.6,
-		"sky_mean": 0.055, "exposure": 1.5, "contrast": 1.36, "saturation": 1.04, "sky_view": 0.24, "night": true, "ground": Color(0.10, 0.095, 0.09),
+		"sky_mean": 0.055, "exposure": 1.5, "contrast": 1.36, "saturation": 1.04, "sky_view": 0.24, "shade": 0.9, "shutter": 0.75, "night": true, "ground": Color(0.10, 0.095, 0.09),
 		"fog_color": Color(0.050, 0.054, 0.066), "fill": Color(0.17, 0.215, 0.30), "fog_density": 0.0024, "fog_scatter": 0.0, "fog_height": 10.0, "fog_height_density": 0.0020,
 		"haze": 0.0, "wetness": 0.72, "glow": 0.28, "vol": 0.008, "hdri": ["qwantani_night", "night", "city"],
 		"ridge": {"height": 0.0, "mesa": 0.0, "haze": 0.9, "albedo": Color(0.05, 0.05, 0.05)}, "ae_min": 85.0, "ae_max": 125.0,
@@ -131,6 +131,7 @@ static func apply(preset: String, env: WorldEnvironment, sun: DirectionalLight3D
 		env.set_meta(&"fx_release_hook", true)
 		env.tree_exiting.connect(func() -> void: Graphics.release(env))
 	Fx.wet_ground = float(light["wetness"]) > 0.3
+	Fx.ground_shade = float(light.get("shade", 0.8))
 
 
 ## The LIGHTING entry for a venue with its overrides merged in.
@@ -259,7 +260,8 @@ static func _apply_sun(sun: DirectionalLight3D, light: Dictionary, q: Dictionary
 	sun.light_angular_distance = 0.0 # contact-hardening mode drops long shadows at low sun; shadow_blur softens instead
 	sun.light_specular = 1.0
 	# Moonlight is far below the street lamps, so its shadows cost about 3 ms and change nothing.
-	var casts: bool = float(light["sun_energy"]) > 0.15
+	# Under thick cloud they cost 2 ms and hardly show; the ground patches of Fx.contact_shadow do that job.
+	var casts: bool = float(light["sun_energy"]) > 0.15 and (q["sdfgi"] or not light.has("no_shadow"))
 	sun.shadow_enabled = casts
 	# A sun this low draws stripes on a flat road with the normal bias.
 	var low: bool = float(light["sun_el"]) < 12.0
@@ -274,10 +276,6 @@ static func _apply_sun(sun: DirectionalLight3D, light: Dictionary, q: Dictionary
 	sun.directional_shadow_split_3 = 0.42
 	sun.directional_shadow_blend_splits = q["splits"] == 4
 	sun.directional_shadow_fade_start = 0.82
-	if light.has("shadow_near") and not q["sdfgi"]: # no far shadow shows under thick cloud
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = light["shadow_near"]
-		sun.directional_shadow_split_1 = 0.25
 	# Under a low sun, contact shadows cover the far road in ripples.
 	sun.shadow_contact_shadows_allow = bool(q["contact"]) and casts and float(light["sun_el"]) > 20.0
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
@@ -314,7 +312,7 @@ static func _apply_environment(e: Environment, light: Dictionary, q: Dictionary)
 	e.ssil_enabled = q["ssil"]
 	e.ssil_radius = 3.0
 	e.ssil_intensity = 0.8
-	# Screen-space reflections only pay off on wet ground; dry and merely damp roads skip the cost below Ultra.
+	# Ultra only: they cost 2.5 ms. Below it the wet road draws the long lamp reflections itself (road_surface.gdshader).
 	e.ssr_enabled = _uses_ssr(light, q)
 	e.ssr_max_steps = maxi(int(q["ssr_steps"]), 1)
 	e.ssr_fade_in = 0.1
@@ -383,6 +381,7 @@ static func _apply_compositor(env: WorldEnvironment, light: Dictionary, q: Dicti
 		comp.compositor_effects = [_ao, _blur] as Array[CompositorEffect]
 	_ao.enabled = _uses_own_ao(light, q)
 	_ao.lit = maxf(float(light["sun_energy"]), 0.5)
+	_blur.shutter = float(light.get("shutter", 0.62))
 	_blur.set_meta(&"allowed", q["blur"])
 	_push_blur()
 

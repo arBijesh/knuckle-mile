@@ -50,8 +50,8 @@ float lamp_pool(vec2 p) {
 	for (float i = -1.0; i <= 1.0; i += 1.0) {
 		float k = n + i;
 		float side = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
-		vec2 d = (p - vec2(side * (lamp_x - 2.2), k * lamp_every)) / vec2(9.0, 10.5);
-		sum += 1.0 / pow(1.0 + dot(d, d), 2.0) * smoothstep(3.4, 1.0, length(d));
+		vec2 d = (p - vec2(side * (lamp_x - 2.2), k * lamp_every)) / vec2(8.2, 8.6);
+		sum += 1.15 / pow(1.0 + dot(d, d), 2.0) * smoothstep(3.4, 1.0, length(d));
 	}
 	return sum;
 }

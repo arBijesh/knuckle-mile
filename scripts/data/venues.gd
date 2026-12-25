@@ -59,7 +59,7 @@ static func _saltpan() -> Dictionary:
 			"wear": 0.9, "wet": 0.0, "paved_shoulder": 0.0,
 		},
 		"ground": {
-			"a": Color(0.66, 0.54, 0.41), "b": Color(0.77, 0.69, 0.58), "rock": Color(0.54, 0.38, 0.28),
+			"a": Color(0.64, 0.51, 0.37), "b": Color(0.73, 0.61, 0.46), "rock": Color(0.54, 0.38, 0.28),
 			"stone": Color(0.64, 0.55, 0.45), "scrub": Color(0.36, 0.33, 0.23),
 			"edge": Color(0.62, 0.52, 0.41), "strata": 0.6, "mix_b": 0.55, "stones": 0.45, "cover": 0.45,
 			"tex_a": "sand", "tex_b": "dirt",

@@ -6,6 +6,9 @@ AgX tonemapping, auto exposure, SSAO + SSIL, SSR on wet/night roads, restrained 
 volumetric fog and SDFGI on Ultra only, soft shadows with well-tuned cascades, TAA or MetalFX temporal
 upscaling, per-object/camera motion blur via CompositorEffect, light depth of field in menus and crash shots,
 heat haze, subtle grain and vignette. No heavy colour filter.
+Motion blur: `LIGHTING.shutter` shortens the smear in daylight; tyres and bikes keep their outline (`moves()` in the shader).
+Under every bike and car lies a multiplied dark patch (`Fx.contact_shadow`, strength `LIGHTING.shade`). It stays on the road
+while a bike flies, so the gap shows the height. Pinehollow has no sun shadows below Ultra: thick cloud.
 Presets: Medium / High (default, 60 fps at 1080p output on Apple M5) / Ultra (30+ fps).
 API: class_name Graphics, static apply(preset: String, env: WorldEnvironment, sun: DirectionalLight3D,
 venue: Dictionary); motion_blur 0..1.

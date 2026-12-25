@@ -124,7 +124,10 @@ void fragment() {
 		vec3 rc = mix(vec3(dot(rq, vec3(0.34, 0.45, 0.21))), rq, 0.45) * col_rock * mix(1.0, mix(0.50, 1.45, smoothstep(0.30, 0.70, layer)), strata);
 		// pale beds between the dark ones, and water stains down the face
 		rc = mix(rc, rc * vec3(1.10, 1.24, 1.34), smoothstep(0.60, 0.68, layer) * strata * 0.7);
-		rc *= 1.0 - smoothstep(0.55, 0.72, textureLod(noise_tex, vec2((p.x + p.y) * 0.17, wp.y * 0.02), smoothstep(40.0, 300.0, dist) * 3.0).b) * 0.40;
+		// far walls get broad, uneven stains: the fine ones would line up into stripes there
+		float broad = smoothstep(50.0, 160.0, dist), run = p.x + p.y + (nB.g - 0.5) * 14.0;
+		if (broad < 1.0) rc *= 1.0 - smoothstep(0.55, 0.72, textureLod(noise_tex, vec2((p.x + p.y) * 0.17, wp.y * 0.02), smoothstep(40.0, 300.0, dist) * 3.0).b) * 0.40 * (1.0 - broad);
+		if (broad > 0.0) rc *= 1.0 - smoothstep(0.46, 0.66, textureLod(noise_tex, vec2(run * 0.0083, wp.y * 0.0045), 0.0).b) * 0.34 * broad;
 		col = mix(col, rc, kr);
 		N = normalize(mix(N, bump(N0, T, -B, rn, 1.5 * fine_n), kr));
 	}

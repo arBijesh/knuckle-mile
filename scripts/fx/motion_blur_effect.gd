@@ -5,6 +5,11 @@ extends CompositorEffect
 
 const SHADER_PATH := "res://assets/shaders/fx_motion_blur.glsl"
 const SHUTTER := 1.0 / 90.0
+## Longest smear at normal strength, as a share of the picture height.
+const LONGEST := 0.05
+
+## Shutter time against SHUTTER: a camera in daylight uses a shorter one, and the road keeps its grain at speed.
+var shutter: float = 1.0
 
 ## User strength 0..1 (0 and no haze skips all GPU work).
 var strength: float = 0.5
@@ -104,7 +109,7 @@ func _pass(src: RID, depth: RID, vel: RID, dst: RID, size: Vector2i, m: Projecti
 	var pc := PackedFloat32Array([
 		m.x.x, m.x.y, m.x.z, m.x.w, m.y.x, m.y.y, m.y.z, m.y.w,
 		m.z.x, m.z.y, m.z.z, m.z.w, m.w.x, m.w.y, m.w.z, m.w.w,
-		size.x, size.y, strength * 2.0 * SHUTTER / _dt, 0.05 * strength * 2.0,
+		size.x, size.y, strength * 2.0 * SHUTTER * shutter / _dt, LONGEST * strength * 2.0,
 		haze, fmod(Time.get_ticks_msec() * 0.001, 100.0), near, mode])
 	var bytes: PackedByteArray = pc.to_byte_array()
 	var list: int = _rd.compute_list_begin()

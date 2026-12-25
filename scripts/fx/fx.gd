@@ -56,6 +56,14 @@ const NO_COLOR := Color(0, 0, 0, 0)
 
 ## Set by Graphics.apply(): on wet roads dust turns into spray.
 static var wet_ground: bool = false
+## Set by Graphics.apply(): how dark the road gets under a vehicle.
+static var ground_shade: float = 0.75:
+	set(v):
+		ground_shade = v
+		if _shade_mat != null:
+			_shade_mat.set_shader_parameter("amount", v)
+static var _shade_mat: ShaderMaterial
+static var _shade_mesh: PlaneMesh
 
 static var _self: Fx
 static var _warned: Dictionary = {}
@@ -145,21 +153,24 @@ static func heat_haze(size: float = 0.35) -> MeshInstance3D:
 	return m
 
 
-## Soft ambient occlusion under a vehicle or person: blocks sky light only, so it never doubles the sun's shadow.
-## Parent it to the body at ground level (y = 0). footprint: width and length in metres. One decal each.
-static func contact_shadow(footprint: Vector2, strength: float = 0.85) -> Decal:
-	var d := Decal.new()
-	d.texture_albedo = load("res://assets/shaders/fx_contact.png")
-	d.texture_orm = load("res://assets/shaders/fx_contact_orm.png")
-	d.albedo_mix = 0.45
-	d.modulate = Color(1, 1, 1, strength)
-	d.size = Vector3(footprint.x * 1.9, 0.5, footprint.y * 1.35)
-	d.upper_fade = 0.6
-	d.lower_fade = 0.6
-	d.normal_fade = 0.6
-	d.distance_fade_enabled = true
-	d.distance_fade_begin = 70.0
-	d.distance_fade_length = 25.0
+## Dark patch under a vehicle that ties it to the road. Parent it to the body at ground level (y = 0).
+## footprint: width and length in metres. Under a bike in the air it stays on the road (see _ground_shades).
+static func contact_shadow(footprint: Vector2, strength: float = 0.85) -> MeshInstance3D:
+	if _shade_mat == null:
+		_shade_mat = _shader_mat("fx_ground_shade", {})
+		_shade_mat.render_priority = -8
+		_shade_mesh = PlaneMesh.new()
+		_shade_mesh.size = Vector2.ONE
+	_shade_mat.set_shader_parameter("amount", ground_shade)
+	var d := MeshInstance3D.new()
+	d.mesh = _shade_mesh
+	d.material_override = _shade_mat
+	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	d.extra_cull_margin = 4.0
+	d.visibility_range_end = 100.0
+	d.set_instance_shader_parameter(&"foot", Vector4(footprint.x, footprint.y, strength, 0.0))
+	d.set_meta(&"foot", Vector4(footprint.x, footprint.y, strength, 0.0))
+	d.add_to_group(&"fx_shades")
 	return d
 
 
@@ -325,6 +336,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _self == self:
 		_self = null
+		_shade_mat = null
+		_shade_mesh = null
 
 
 func _process(delta: float) -> void:
@@ -334,6 +347,50 @@ func _process(delta: float) -> void:
 		if l.visible:
 			l.light_energy *= exp(-delta * 16.0)
 			l.visible = l.light_energy > 0.02
+	_ground_shades()
+	if wet_ground:
+		_lamp_reflections()
+
+
+## The patch under a bike stays on the road when the bike leaves it: the gap between the two shows the height.
+func _ground_shades() -> void:
+	for d: Node in get_tree().get_nodes_in_group(&"fx_shades"):
+		var b := d.get_parent() as BikeBase
+		if b == null:
+			continue
+		var up: float = maxf(b.h, 0.0)
+		if absf(up - float(d.get_meta(&"up", 0.0))) > 0.01:
+			d.set_meta(&"up", up)
+			(d as Node3D).position.y = -up
+			var foot: Vector4 = d.get_meta(&"foot")
+			foot.w = up
+			(d as MeshInstance3D).set_instance_shader_parameter(&"foot", foot)
+
+
+## Hands the lamps of the nearest bikes and cars to the wet road, which draws their long reflections.
+func _lamp_reflections() -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var race: Node = get_parent()
+	var track: RoadTrack = race.get("track") as RoadTrack
+	if cam == null or track == null or track._road_mat == null or not race.get("player") is BikeBase:
+		return
+	var at: float = (race.get("player") as BikeBase).s - 7.0
+	var found: Array[Vector4] = [] # metres right, metres along the road, height, + red / - white strength
+	for b: BikeBase in race.get("bikes"):
+		if b.s > at and b.s < at + 90.0 and not b.rider_is_off():
+			found.append(Vector4(b.x, b.s - 0.9, 0.75 + b.h, 1.0 + b.brake * 1.5))
+	var traffic := race.get("traffic") as Traffic
+	if traffic != null:
+		for v: Traffic.Vehicle in traffic.between(at, at + 140.0):
+			if v.across == 0:
+				var red: float = (2.0 if v.braking else 1.0) if v.dir > 0 else -1.0
+				for side: float in [-0.36, 0.36]:
+					found.append(Vector4(v.x + side * v.half_wid * 2.0, v.s - v.half_len, 0.8, red))
+	found.sort_custom(func(a: Vector4, b: Vector4) -> bool: return a.y < b.y)
+	found.resize(mini(found.size(), 12))
+	track._road_mat.set_shader_parameter("tail_count", found.size())
+	found.resize(12)
+	track._road_mat.set_shader_parameter("tails", found)
 
 
 func _make_system(k: Dictionary) -> GPUParticles3D:
