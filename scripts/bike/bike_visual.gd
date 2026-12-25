@@ -34,8 +34,12 @@ const LOOKS := {
 	"nightjar": ["km_sport", "6a5a96", "0d0d10", {"metal": "3a3a40"}],
 }
 ## Forward lean of the back when upright and tucked in, and how far the toes point down.
-const STANCE := {"km_naked": Vector3(0.36, 0.92, 0.18), "km_sport": Vector3(0.66, 1.08, 0.24),
-	"km_cruiser": Vector3(0.06, 0.40, -0.45), "km_adventure": Vector3(0.14, 0.62, 0.10)}
+const STANCE := {"km_naked": Vector3(0.40, 1.20, 0.18), "km_sport": Vector3(0.68, 1.42, 0.24),
+	"km_cruiser": Vector3(0.06, 0.46, -0.45), "km_adventure": Vector3(0.16, 0.86, 0.10)}
+## How far he climbs off to the inside of a fast bend, and which way each body's right grip points.
+const HANG := {"km_naked": 0.85, "km_sport": 1.0, "km_cruiser": 0.35, "km_adventure": 0.6}
+const GRIP_OUT := {"km_naked": Vector3(0.130, -0.010, 0.050), "km_sport": Vector3(0.118, -0.022, 0.045),
+	"km_cruiser": Vector3(0.115, -0.014, 0.075), "km_adventure": Vector3(0.130, -0.008, 0.050)}
 ## Windup, active, cooldown: same clock as Combat.MOVES. Rivals wind up for at least RIVAL_WINDUP.
 const SWING := {"punch": Vector3(0.10, 0.12, 0.35), "kick": Vector3(0.18, 0.12, 0.60),
 	"pipe": Vector3(0.22, 0.15, 0.70), "chain": Vector3(0.22, 0.15, 0.70)}
@@ -117,6 +121,15 @@ var _fingers: Array = [[], []]    # per hand: [bone, open rotation, closed rotat
 var _curled: Array[float] = [-1.0, -1.0]
 var _bends: Dictionary = {}       # limb -> where its elbow or knee points, seen from the body
 var _step_dt := 0.0
+var _seated := 0.0                # 1 in the saddle, fades within a moment of leaving it
+var _hang := 0.0                  # -1 .. 1, off the inside of the saddle
+var _tuck := 0.0                  # 0 upright .. 1 flat behind the clocks
+var _sit := 0.0                   # sat up against the brakes
+var _hold: Array[float] = [0.0, 0.0]   ## how firmly each hand is on its grip
+var _hand_to: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]   ## turn of the gripping hand from its rest, rider space
+var _wrist: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]   ## bend of the wrist while it holds
+var _busy := -1                   # the arm that is swinging at somebody
+var _palm: Array = []             # per hand: [rest frame of the palm inverse, wrist to knuckles]
 var _bend_done: Dictionary = {}
 
 var _pipe: MeshInstance3D
@@ -384,7 +397,7 @@ func _build_rider() -> void:
 		if _bind_skeleton(root):
 			_bind_fingers(root)
 			using_glb_rider = true
-			_apply_livery(rider_root)
+			_apply_livery(rider_root, {}, 0.05)
 			return
 		push_warning("BikeVisual: no usable skeleton in %s, using the built-in rider" % scene.resource_path)
 		rider_root.remove_child(root)
@@ -473,7 +486,7 @@ static func _scene(path: String) -> PackedScene:
 
 ## ---- materials ------------------------------------------------------------------------------
 
-func _apply_livery(root: Node, own_colours := {}) -> void:
+func _apply_livery(root: Node, own_colours := {}, grime := 0.25) -> void:
 	var colours := livery()
 	for mi in _meshes(root):
 		if mi.mesh == null:
@@ -485,7 +498,7 @@ func _apply_livery(root: Node, own_colours := {}) -> void:
 			var own := mi.mesh.surface_get_material(i)
 			if own != null and own.resource_name != "":
 				n = own.resource_name
-			var mat := _material(n, colours, own)
+			var mat := _material(n, colours, own, grime)
 			if own_colours.has(n) and own is BaseMaterial3D:
 				mat = _tinted(own, Color(String(own_colours[n])), 0.35 if n == "chrome" else -1.0)
 			if mat != null:
@@ -493,7 +506,7 @@ func _apply_livery(root: Node, own_colours := {}) -> void:
 
 
 ## Shared materials by name. A GLB keeps its own textured material for names not listed here.
-static func _material(n: String, col: Array[Color], own: Material = null) -> Material:
+static func _material(n: String, col: Array[Color], own: Material = null, grime := 0.25) -> Material:
 	var m := n.to_lower()
 	var tint := Color.BLACK
 	if m.contains("paint_primary"):
@@ -521,8 +534,10 @@ static func _material(n: String, col: Array[Color], own: Material = null) -> Mat
 		# Textured model: keep its maps and tint only the coloured parts.
 		if tint == Color.BLACK:
 			return null
-		if m == "leather" and (own as BaseMaterial3D).albedo_texture != null:
-			return _suit(own as BaseMaterial3D, tint)
+		if m == "leather":
+			return _suit(own as BaseMaterial3D, tint, 1.0 if (own as BaseMaterial3D).albedo_texture != null else 0.14)
+		if m == "paint":
+			return _body_paint(own as BaseMaterial3D, tint, grime)
 		return _tinted(own, tint)
 	if not _mats.has(key):
 		var made := _make(m, tint)
@@ -544,12 +559,22 @@ static func _tinted(own: Material, tint: Color, rough := -1.0) -> Material:
 	return _mats[key]
 
 
+## Lacquered paint with the model's own maps, road dirt and stone chips.
+static func _body_paint(own: BaseMaterial3D, tint: Color, grime: float) -> Material:
+	var key := "body%s%s%.2f" % [own.get_instance_id(), tint.to_html(), grime]
+	if not _mats.has(key):
+		_mats[key] = _fx("body", {"normal_tex": own.normal_texture, "rough_tex": own.roughness_texture, "normal_depth": own.normal_scale,
+				"tint": tint, "grime": grime}, tint, 0.35, 0.3, true)
+	return _mats[key]
+
+
 ## The suit keeps the model's maps and gains leather grain and worn patches.
-static func _suit(own: BaseMaterial3D, tint: Color) -> Material:
+static func _suit(own: BaseMaterial3D, tint: Color, uv_scale: float) -> Material:
 	var key := "suit%s%s" % [own.get_instance_id(), tint.to_html()]
 	if not _mats.has(key):
 		_mats[key] = _fx("suit", {"albedo_tex": own.albedo_texture, "normal_tex": own.normal_texture, "rough_tex": own.roughness_texture,
-				"normal_depth": own.normal_scale, "tint": tint}, tint, 0.0, 0.5)
+				"normal_depth": own.normal_scale, "tint": tint, "uv_scale": uv_scale, "own_scale": 1.0 if uv_scale == 1.0 else 2.6, "own_depth": 1.35 if uv_scale == 1.0 else 0.4, "gain": 37.0 if uv_scale == 1.0 else 1.0,
+				"crumple": 1.0 if uv_scale == 1.0 else 0.5, "scuffs": 0.25 if uv_scale == 1.0 else 0.6}, tint, 0.0, 0.5)
 	return _mats[key]
 
 
@@ -690,7 +715,7 @@ func _animate_bike(dt: float) -> void:
 	_place_wheel("WheelF", -bike.fork)
 	_place_wheel("WheelR", -bike.shock)
 
-	var glow := 1.0 if bike.brake > 0.05 and bike.is_riding() else 0.28
+	var glow := 1.0 if bike.brake > 0.05 and bike.is_riding() else (0.10 if _headlight else 0.045)
 	for mi in _brake_mats:
 		mi.set_instance_shader_parameter("lamp_on", glow * 2.2)
 
@@ -760,6 +785,10 @@ func _animate_rider(dt: float) -> void:
 		_on_state(body_now)
 	_drawn_state = body_now
 	_drawn_off = bike.rider_is_off()
+	_busy = -1 if bike.attack_anim in ["", "kick"] else (0 if bike.attack_side < 0 else 1)
+	for i in 2:
+		_hold[i] = move_toward(_hold[i], 0.0 if _drawn_off or i == _busy else 1.0, 1.0 if _fresh else dt / 0.18)
+	_seated = move_toward(_seated, 0.0 if _drawn_off else 1.0, 1.0 if _fresh else dt / 0.25)
 	var root := _root_target()
 	_off.ground = root
 	_mix = move_toward(_mix, 0.0, dt / _mix_len)
@@ -782,6 +811,8 @@ func _animate_rider(dt: float) -> void:
 		_absorb(dt)
 		_pose.free = false
 		_pose.curl = [1.0, 1.0]
+		for i in 2:       # a hand that holds the grip moves with the bars, not after them
+			_pose.hand[i] = _pose.hand[i].lerp(_want.hand[i], _hold[i])
 		_ride_ready = true
 		_body = _to_body(_pose) if _mix > 0.0 else null
 	if _body != null and _mix > 0.0:
@@ -905,20 +936,27 @@ func _ride_pose() -> void:
 	var top := maxf(1.0, float(bike.stats.get("top_speed", 60.0)))
 	var v01 := clampf(bike.speed / top, 0.0, 1.0)
 	var over := clampf(bike.lean / BikeBase.MAX_LEAN, -1.0, 1.0)
-	var tuck := smoothstep(0.35, 0.9, v01) * (1.0 - absf(over) * 0.5) * (1.0 - bike.brake * 0.8)
+	# A body moves later and slower than a bike: into the tuck, off the side, up against the brakes.
+	_hang = _ease(_hang, signf(over) * smoothstep(0.14, 0.72, absf(over) + (0.12 * absf(bike.steer) if over * bike.steer > 0.0 else 0.0)) * smoothstep(0.12, 0.4, v01) * float(HANG.get(_model, 0.7)), 5.5)
+	_sit = _ease(_sit, bike.brake * smoothstep(0.03, 0.2, v01), 9.0)
+	_tuck = _ease(_tuck, smoothstep(0.35, 0.85, v01) * (1.0 - absf(_hang) * 0.45) * (1.0 - bike.brake) * lerpf(0.45, 1.0, bike.throttle), 3.6)
+	var tuck := _tuck
+	var drive := clampf(bike.accel_g / 9.0, 0.0, 1.0)
+	var own := _clock + float(bike.rider_name.hash() % 97)       # no two riders breathe together
 	var seat := _anchor_in(space, "Seat", Vector3(0, 0.8, 0.3))
-	w.pelvis = seat + Vector3(over * 0.10, 0.105, 0.03 * tuck - 0.05 * bike.brake + clampf(bike.accel_g, 0.0, 6.0) * 0.004)
+	w.pelvis = seat + Vector3(over * 0.03 + _hang * 0.125, 0.105 - absf(_hang) * 0.025, (0.03 if _model == "km_cruiser" else 0.15) * tuck - 0.045 * _sit + drive * 0.03)
 	var stance: Vector3 = STANCE.get(_model, Vector3(0.66, 1.06, 0.18) if _sport else Vector3(0.16, 0.62, 0.18))
 	var low := stance.x
 	var high := stance.y
-	w.pitch = lerpf(low, high, tuck) - bike.brake * 0.14
+	w.pitch = lerpf(low, high, tuck) - _sit * 0.02 + drive * 0.07 + absf(_hang) * 0.16 + sin(own * 1.9) * 0.010
 	w.pitch += sin(_clock * 31.0) * 0.012 * (v01 + bike.off_road)
-	w.roll = over * 0.20 + sin(_clock * 29.0) * bike.wobble * 0.05
-	w.yaw = -over * 0.14
+	w.roll = over * 0.08 + _hang * 0.30 + sin(own * 0.83) * 0.012 + sin(_clock * 29.0) * bike.wobble * 0.05
+	w.yaw = -over * 0.06 - _hang * 0.16
 	w.tilt = 0.55
-	w.head_pitch = lerpf(0.10, 0.30, tuck)
-	w.head_yaw = -over * 0.35 - bike.steer * 0.12
-	w.head_roll = -bike.lean * 0.55       # eyes stay near the horizon
+	w.head_pitch = lerpf(0.10, 0.26, tuck) + _sit * 0.05 + sin(own * 1.31) * 0.012
+	# He looks through the bend, not at the front wheel, and keeps his eyes near the horizon.
+	w.head_yaw = -over * 0.22 - _hang * 0.42 - bike.steer * 0.12 + sin(own * 0.47) * sin(own * 0.29) * lerpf(0.16, 0.04, v01)
+	w.head_roll = -bike.lean * 0.50 - w.roll * 0.45
 	if bike is PlayerBike and (bike as PlayerBike).look_back:
 		w.head_yaw = 1.25
 		w.yaw = 0.30
@@ -926,13 +964,14 @@ func _ride_pose() -> void:
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var grip := _anchor_in(space, "GripL" if i == 0 else "GripR", Vector3(side * 0.3, 0.95, -0.33))
-		w.hand[i] = grip + Vector3(-side * 0.008, 0.032, 0.064)
-		w.elbow[i] = Vector3(side * lerpf(0.75, 0.9, tuck), -0.55, 0.42)
+		w.hand[i] = _grip_hand(i, side, grip, space, w)
+		w.elbow[i] = Vector3(side * (lerpf(0.40, 0.52, tuck) + _sit * 0.25 + maxf(0.0, _hang * side) * 0.15), -0.85, 0.30)
 		var peg := _anchor_in(space, "PegL" if i == 0 else "PegR", Vector3(side * 0.19, 0.4, 0.27))
 		w.foot[i] = peg + Vector3(side * 0.012, 0.088, 0.068)
 		w.toe[i] = stance.z
-		# The inside knee opens into the bend.
-		w.knee[i] = Vector3(side * (0.22 + maxf(0.0, over * side) * 1.5), 0.35, -1.0)
+		# The inside knee opens into the bend, the other one holds on to the tank.
+		var open := maxf(0.0, _hang * side)
+		w.knee[i] = Vector3(side * (lerpf(0.20, 0.10, tuck) + open * 2.4 - maxf(0.0, -_hang * side) * 0.12), 0.35 - open * 0.25, -1.0)
 		w.sole[i] = 0.0
 	if parked:
 		w.foot[0] = Vector3(-0.27, 0.088 - _sprung.position.y, 0.10)
@@ -985,9 +1024,28 @@ func _absorb(dt: float) -> void:
 	_given.y = _pose.pitch - pitch
 
 
+func _ease(was: float, to: float, rate: float) -> float:
+	return to if _fresh or not _ride_ready else lerpf(was, to, 1.0 - exp(-rate * _step_dt))
+
+
+## The wrist of a hand closed round its grip: palm on the rubber, knuckles over the bar. Also sets the turn of the hand.
+func _grip_hand(i: int, side: float, grip: Vector3, space: Transform3D, w: Pose) -> Vector3:
+	if _palm.is_empty():
+		return grip + Vector3(-side * 0.008, 0.032, 0.064)
+	var out: Vector3 = GRIP_OUT.get(_model, Vector3.RIGHT) * Vector3(side, 1, 1)
+	out = (space.basis.inverse() * (_anchor["GripL" if i == 0 else "GripR"] as Node3D).global_basis.orthonormalized() * out).normalized()
+	var ahead := Vector3.UP.cross(out).normalized() * side
+	var from := w.pelvis + _chest_basis(w) * (_shoulder * Vector3(side, 1, 1))
+	var tip := 0.30 + 0.5 * asin(clampf((grip - from).normalized().y, -1.0, 1.0)) - (0.22 * bike.throttle if i == 1 else 0.0)
+	var along := ahead.rotated(out * side, clampf(tip, -0.30, 0.34))
+	var back := (Vector3.UP - along * along.y).normalized()
+	_hand_to[i] = Basis(along, back, along.cross(back)) * (_palm[i][0] as Basis)
+	return grip - along * float(_palm[i][1]) * 0.80 + back * 0.034
+
+
 ## Leans the torso until both wrists are within reach of the bars.
 func _fit_torso(w: Pose) -> void:
-	var reach := (_arm.x + _arm.y) * 0.955
+	var reach := (_arm.x + _arm.y) * 0.925
 	var was := 0.0
 	for pass_i in 14:
 		var cb := _chest_basis(w)
@@ -1289,7 +1347,37 @@ func _bind_skeleton(root: Node) -> bool:
 		if next.has(part):
 			canon = _swing(((at.call(k) as Vector3) - (at.call(next[part] + k.right(1)) as Vector3)).normalized())
 		_bone_rest[k] = [canon.inverse(), rest_b]
+	_palm.clear()
+	for i in 2:
+		var side := "Left" if i == 0 else "Right"
+		var knuckle: Array[Vector3] = []
+		for f: String in ["Index", "Middle", "Ring", "Little"]:
+			var b := _skel.find_bone(side + f + "Proximal")
+			if b >= 0:
+				knuckle.append(to_model * _skel.get_bone_global_rest(b).origin)
+		var collar := _skel.find_bone(side + "Shoulder")
+		if knuckle.size() < 4 or collar < 0:
+			_palm.clear()
+			break
+		var along: Vector3 = (knuckle[0] + knuckle[1] + knuckle[2] + knuckle[3]) * 0.25 - at.call("hand%d" % i)
+		var x := along.normalized()
+		var back := (knuckle[0] - knuckle[3]).cross(x)
+		back = (back - x * back.dot(x)).normalized() * (signf(back.x) * (-1.0 if i == 0 else 1.0))
+		_palm.append([Basis(x, back, x.cross(back)).inverse(), along.length(), collar, (to_model * _skel.get_bone_global_rest(collar)).basis.orthonormalized()])
 	return true
+
+
+## The roll about its own length that turns a bone's bending side to where the elbow or knee points.
+func _roll(k: String, part: String, limb: String, rest_front: Vector3, share: float) -> Basis:
+	var now: Basis = (_joint[k] as Transform3D).basis * (_bone_rest[k][0] as Basis)
+	var y: Vector3 = (_joint[k] as Transform3D).basis.y
+	var front := now * rest_front
+	var want: Vector3 = (_joint[part] as Transform3D).basis * (_bends[limb] as Vector3)
+	front -= y * front.dot(y)
+	want -= y * want.dot(y)
+	if front.length() < 0.05 or want.length() < 0.05:
+		return now
+	return Basis(y, front.signed_angle_to(want, y) * share) * now
 
 
 ## Turns each bone by the difference between its solved and its rest direction. Bone lengths
@@ -1310,6 +1398,11 @@ func _drive_skeleton() -> void:
 		_set_bone(_bones["neck"], inv, mid * (_bone_rest["neck"][1] as Basis), Vector3.ZERO, false)
 	_set_bone(_bones["head"], inv, (_joint["head"] as Transform3D).basis * (_bone_rest["head"][1] as Basis), Vector3.ZERO, false)
 	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		var fore := Basis.IDENTITY
+		var hold := smoothstep(0.0, 1.0, _hold[i])
+		if not _palm.is_empty():     # reaching for the bars brings the shoulder blade round
+			_set_bone(_palm[i][2], inv, chest.basis * Basis(Vector3.UP, side * hold * (0.17 + 0.12 * _tuck)) * (_palm[i][3] as Basis), Vector3.ZERO, false)
 		# The bending spine moves the shoulders, so solve the arms again from where they are.
 		var sh: Vector3 = to_model * _skel.get_bone_global_pose(_bones["upper_arm%d" % i]).origin
 		_solve_arm(i, sh, _pose)
@@ -1317,12 +1410,28 @@ func _drive_skeleton() -> void:
 		_solve_leg(i, hip, _pose)
 		for part: String in ["upper_arm", "forearm", "thigh", "shin", "foot"]:
 			var k := part + str(i)
-			_set_bone(_bones[k], inv, (_joint[k] as Transform3D).basis * (_bone_rest[k][0] as Basis) * (_bone_rest[k][1] as Basis), Vector3.ZERO, false)
-		# The hand follows the forearm, or lies flat when it carries weight on the ground.
-		var fore: Basis = (_joint["forearm%d" % i] as Transform3D).basis
-		var hb := fore * (_bone_rest["forearm%d" % i][0] as Basis) * (_bone_rest["hand%d" % i][1] as Basis)
+			var turn := (_joint[k] as Transform3D).basis * (_bone_rest[k][0] as Basis)
+			if part != "foot" and not _palm.is_empty():
+				var arm := part.ends_with("arm")
+				turn = _roll(k, "chest" if arm else "pelvis", ("arm%d" if arm else "leg%d") % i, Vector3(side * 0.35, 0, 1) if arm else Vector3(side * 0.10, 0, -1), hold if arm else _seated)
+			if part == "forearm":
+				fore = turn
+			_set_bone(_bones[k], inv, turn * (_bone_rest[k][1] as Basis), Vector3.ZERO, false)
+		# The hand closes round the grip, follows the forearm, or lies flat when it carries weight on the ground.
+		var hb := fore * (_bone_rest["hand%d" % i][1] as Basis)
+		if hold > 0.0 and not _palm.is_empty():
+			if not _drawn_off and i != _busy:
+				_wrist[i] = (hb.inverse() * (_hand_to[i] * (_bone_rest["hand%d" % i][1] as Basis))).get_rotation_quaternion()
+			var held := hb * Basis(Quaternion.IDENTITY.slerp(_wrist[i], hold))
+			# Most of the turn happens in the forearm, as in a real arm, so the sleeve does not wring at the cuff.
+			var q := (held * hb.inverse()).get_rotation_quaternion()
+			var axis: Vector3 = (_joint["forearm%d" % i] as Transform3D).basis.y.normalized()
+			var twist := wrapf(2.0 * atan2(Vector3(q.x, q.y, q.z).dot(axis), q.w), -PI, PI)
+			var bone: int = _bones["forearm%d" % i]
+			_set_bone(bone, inv, Basis(axis, twist * 0.6) * fore * (_bone_rest["forearm%d" % i][1] as Basis), Vector3.ZERO, false)
+			hb = held
 		if _pose.free and _pose.flat[i] > 0.0:
-			var along := -fore.y
+			var along: Vector3 = -(_joint["forearm%d" % i] as Transform3D).basis.y
 			var level := Vector3(along.x, 0.0, along.z) + Vector3(0, 0, -0.35)
 			if level.length() > 0.05:
 				hb = Basis.IDENTITY.slerp(Basis(Quaternion(along, level.normalized())), _pose.flat[i]) * hb
