@@ -2,8 +2,8 @@ class_name GarageScreen
 extends UIScreen
 
 const STATS: Array[Array] = [
-	["top_speed", "Top speed", "%d km/h", 3.6], ["accel", "Acceleration", "%.1f m/s²", 1.0],
-	["brake", "Braking", "%.1f m/s²", 1.0], ["handling", "Handling", "%d%%", 100.0],
+	["top_speed", "Top speed", "%d km/h", 3.6], ["accel", "Acceleration", "%.1f", 1.0],
+	["brake", "Braking", "%.1f", 1.0], ["handling", "Handling", "%d%%", 100.0],
 	["toughness", "Toughness", "%d%%", 100.0],
 ]
 var _rows: Dictionary = {}

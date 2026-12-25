@@ -48,7 +48,7 @@ const STYLE_OF := {
 const TORQUE_STEPS := 50
 const WHEELS_KG := 10.0        ## what turning both wheels adds to the weight
 const LAUNCH_REVS := 0.55      ## of the limiter: where the clutch is held off the line on full throttle
-const TUNE_MOST := 1.8         ## an engine is never made stronger than this to reach a top speed; the air gives way instead
+const TUNE_MOST := 1.3         ## an engine is never made stronger than this to reach a top speed; the air gives way instead
 
 var style := "standard"
 var detail := true             ## false: AI riders, same pace and grip, no suspension or slide motion

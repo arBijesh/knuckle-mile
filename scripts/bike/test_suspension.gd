@@ -126,7 +126,7 @@ func _land(id: String, fall: float) -> void:
 			if log[i][k + 2] < low[k]:
 				low[k] = log[i][k + 2]
 				when[k] = i - down
-		if absf(log[i][2]) > 10.0:
+		if absf(log[i][2] - log[-1][2]) > 10.0:
 			still = i
 	for i in range(down + int(when[0]), log.size()):
 		up = maxf(up, log[i][2])

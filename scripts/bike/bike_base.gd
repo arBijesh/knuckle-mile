@@ -763,7 +763,8 @@ func _fly(dt: float, thr: float, str_in: float) -> void:
 	s += speed * dt
 	# 30% of the steering authority while the tyres are off the ground.
 	lateral_v = lerpf(lateral_v, str_in * 10.0 * _stat("handling"), 1.0 - exp(-4.0 * 0.3 * dt))
-	x = _keep_in(x + lateral_v * dt, s)
+	var room := maxf(_limit(s), absf(x))     # a hop off the end of the verge starts where he is
+	x = clampf(x + lateral_v * dt, -room, room)
 	lean = lerpf(lean, str_in * 0.25, 1.0 - exp(-3.0 * dt))
 	_lat_a = 0.0
 	_lat_j = 0.0
@@ -1325,7 +1326,8 @@ func remount_time() -> float:
 
 ## Rides out of the angle the bike lay at, instead of snapping it straight.
 func _straighten(dt: float) -> void:
-	x = _keep_in(x - speed * sin(bike_spin) * dt, s)
+	var room := maxf(_limit(s), absf(x))
+	x = clampf(x - speed * sin(bike_spin) * dt, -room, room)
 	bike_spin *= exp(-0.45 * speed * dt)
 	if absf(bike_spin) < 0.002:
 		bike_spin = 0.0
