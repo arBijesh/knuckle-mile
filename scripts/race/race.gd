@@ -294,7 +294,7 @@ func _on_impact(kind: String, pos: Vector3, normal: Vector3, strength: float) ->
 	elif kind == "bump":
 		Sfx.play("metal_hit", pos, linear_to_db(clampf(strength, 0.1, 1.0)) - 6.0, 0.8)
 	elif kind == "landing":
-		Sfx.land(pos, strength)
+		Sfx.land(pos, sqrt(strength))        # an everyday landing falls at 2 to 5 m/s, a fifth of the hardest
 
 
 func _on_hit_landed(a: BikeBase, victim: BikeBase, kind: String, pos: Vector3) -> void:

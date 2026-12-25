@@ -9,6 +9,10 @@ Live riding is BikeBase.integrate() in scripts/bike/bike_base.gd, for the player
     (looks only, it never steers), about 37% less braking at the very limit of a bend;
   - roll with weight: sideways pull and lean build up and fade (RideParams.settle), heavy bikes slower;
   - engine braking by revs and gear; throttle and brakes answer after 0.03 to 0.06 s.
+  - suspension you can see: landings hand the whole fall speed to fork and shock (rear first), one dive, one rebound,
+    still after about 0.5 s; seams and the road edge knock the wheels; BikeVisual._absorb() lets the rider follow later.
+    Fork bottoms and swingarm are own parts of the km_* models, cut out by tools/modeling/split_sprung.py: run it again
+    after rebuilding a bike. Check with scenes/test_suspension.tscn (numbers; dump= and draw_dump.py for a side view);
   Not changed by it: steering help, jumps, top speeds, gear ratios, the speed a bend can be held at.
   Check with scenes/test_ride.tscn (numbers for every bike and a lone lap of every venue).
   Steering help (player_bike.gd): "low" is the default; "off" is truly off, the bike keeps the way it points until

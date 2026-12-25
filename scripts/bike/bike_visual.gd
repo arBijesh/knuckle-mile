@@ -9,6 +9,7 @@ const RIDER_DIR := "res://assets/models/riders/"
 const FX := "res://assets/shaders/fx_"
 const PARTS: Array[String] = ["Body", "Fork", "WheelF", "WheelR", "LightHead", "LightBrake"]
 const ANCHORS: Array[String] = ["GripL", "GripR", "PegL", "PegR", "Seat"]
+const SPRUNG: Array[String] = ["Slider", "Swing", "Shock"]     ## optional, move with the wheels; see tools/modeling/split_sprung.py
 const MARKERS: Array[String] = ["SeatTop", "TailRail", "TailRailL", "TailRailR"]    ## optional
 ## Paint, accent, leather, leather accent, helmet.
 const LIVERIES := {
@@ -41,6 +42,7 @@ const SWING := {"punch": Vector3(0.10, 0.12, 0.35), "kick": Vector3(0.18, 0.12, 
 const RIVAL_WINDUP := 0.32
 const AXLE_Z := Vector2(0.72, 0.69)      ## front and rear axle distance from the middle
 const LOD_AT: Array[float] = [14.0, 45.0]   ## metres
+const SHOCK_LONG := 0.307               ## metres between the mounts of the visible rear springs
 const LINKS := 22
 const LINK_GAP := 0.040
 const OffBike := preload("res://scripts/bike/off_bike_pose.gd")
@@ -72,10 +74,13 @@ var _headlight := false
 
 var _spin := 0.0
 var _heave := 0.0
-var _rise := 0.0               # 0 seated .. 1 standing on the pegs
-var _rise_v := 0.0
-var _flew := false
-var _sink := 0.0
+var _seat_y := 0.0             # height of the saddle a moment ago
+var _hip_y := 0.0              # his hips: their own weight on bent legs, a moment behind the bike
+var _hip_v := 0.0
+var _bow := 0.0                # chest, metres it sinks toward the bars after the hips
+var _bow_v := 0.0
+var _nod := 0.0                # the head goes last
+var _given := Vector3.ZERO     # hips up, back and head bend the absorbing has put into _pose
 var _lying := 0.0
 var _ride_ready := false            # _pose holds a riding pose
 var _clock := 0.0
@@ -265,7 +270,7 @@ func _build_bike() -> void:
 	if scene != null:
 		var root := scene.instantiate() as Node3D
 		var found := {}
-		for n in PARTS + ANCHORS + MARKERS:
+		for n in PARTS + SPRUNG + ANCHORS + MARKERS:
 			var hit := root.find_child(n, true, false)
 			if hit is Node3D:
 				found[n] = hit
@@ -274,7 +279,7 @@ func _build_bike() -> void:
 			_model = scene.resource_path.get_file().get_basename()
 			_sprung.add_child(root)
 			for n: String in found:
-				if n in PARTS:
+				if n in PARTS or n in SPRUNG:
 					_node[n] = found[n]
 				else:
 					_anchor[n] = found[n]
@@ -335,7 +340,7 @@ func _add_lods(path: String) -> void:
 			break
 		var root := _scene(file).instantiate()
 		var meshes := {}
-		for n in PARTS:
+		for n in PARTS + SPRUNG:
 			var hit := root.find_child(n, true, false) as MeshInstance3D
 			if hit != null:
 				meshes[n] = hit.mesh
@@ -344,13 +349,17 @@ func _add_lods(path: String) -> void:
 			levels.append(meshes)
 	if levels.is_empty():
 		return
-	for n in PARTS:
+	for n in PARTS + SPRUNG:
 		var near := _node.get(n) as MeshInstance3D
 		if near == null:
 			continue
 		var last := near
 		for i in levels.size():
 			if not levels[i].has(n):
+				if n in SPRUNG:        # further out it is one piece with the frame again
+					last.visibility_range_end = LOD_AT[i]
+					last.visibility_range_end_margin = 1.0
+					break
 				continue
 			var far := MeshInstance3D.new()
 			far.name = "%sLod%d" % [n, i + 1]
@@ -646,8 +655,9 @@ func _animate_bike(dt: float) -> void:
 	var v01 := clampf(bike.speed / top, 0.0, 1.1)
 
 	# The bodywork rides on the fork and shock; the wheels stay on the road.
-	var front := -bike.fork
-	var rear := -bike.shock
+	# A pressed tyre flattens a little too.
+	var front := -bike.fork * 1.10 if bike.fork > 0.0 else -bike.fork
+	var rear := -bike.shock * 1.10 if bike.shock > 0.0 else -bike.shock
 	_heave = lerpf(front, rear, AXLE_Z.x / (AXLE_Z.x + AXLE_Z.y))
 	var dive := asin(clampf((front - rear) / (AXLE_Z.x + AXLE_Z.y), -0.3, 0.3))
 	var tip := bike.pitch
@@ -676,15 +686,16 @@ func _animate_bike(dt: float) -> void:
 	if _node.has("Fork"):
 		var f: Node3D = _node["Fork"]
 		f.transform = (_rest["Fork"] as Transform3D) * Transform3D(Basis(Vector3.UP, _bars) * damage.twist, Vector3.ZERO)
-	_place_wheel("WheelF", front)
-	_place_wheel("WheelR", rear)
+	_place_wheel("WheelF", -bike.fork)
+	_place_wheel("WheelR", -bike.shock)
 
 	var glow := 1.0 if bike.brake > 0.05 and bike.is_riding() else 0.28
 	for mi in _brake_mats:
 		mi.set_instance_shader_parameter("lamp_on", glow * 2.2)
 
 
-## Spins a wheel and keeps it on the ground while the bodywork moves above it.
+## Spins a wheel and keeps it on the ground while the bodywork moves above it. The front one slides along the
+## fork legs with the parts bolted to them, the rear one swings with its arm.
 func _place_wheel(n: String, lift: float) -> void:
 	if not _node.has(n):
 		return
@@ -695,7 +706,24 @@ func _place_wheel(n: String, lift: float) -> void:
 	var local_up := parent.global_basis.inverse() * up
 	if n == "WheelF" and parent == _node.get("Fork"):
 		rest = Transform3D(damage.wheel_off(), Vector3.ZERO) * rest
-	w.transform = Transform3D(rest.basis * Basis(Vector3.RIGHT, -_spin), rest.origin - local_up * lift)
+	var at := rest.origin - local_up * lift
+	if n == "WheelF" and _node.has("Slider"):
+		var slide := Vector3(0, -lift / maxf(local_up.y, 0.5), 0)
+		at = rest.origin + slide
+		(_node["Slider"] as Node3D).position = slide
+	elif n == "WheelR" and _node.has("Swing"):
+		var arm: Node3D = _node["Swing"]
+		var long := rest.origin - arm.position
+		var l := Vector2(long.y, long.z).length()
+		var turn := asin(clampf(long.y / l, -1.0, 1.0)) - asin(clampf((long.y - lift) / l, -1.0, 1.0))
+		arm.basis = Basis(Vector3.RIGHT, turn)
+		at = arm.position + arm.basis * long
+		if _node.has("Shock"):
+			var spring: Transform3D = _rest["Shock"]
+			var foot := spring.origin - spring.basis.y * SHOCK_LONG        # its lower end is bolted to the arm
+			var now := spring.origin - (arm.position + arm.basis * (foot - arm.position))
+			(_node["Shock"] as Node3D).basis = Basis(Vector3.RIGHT, atan2(now.z, now.y)) * Basis.from_scale(Vector3(1, now.length() / SHOCK_LONG, 1))
+	w.transform = Transform3D(rest.basis * Basis(Vector3.RIGHT, -_spin), at)
 
 
 ## ---- rider ----------------------------------------------------------------------------------
@@ -739,11 +767,18 @@ func _animate_rider(dt: float) -> void:
 		_ride_ready = false
 	else:
 		var rate := 14.0
+		if not _ride_ready:
+			_given = Vector3.ZERO
+			_seat_y = INF
+		_pose.pelvis -= Vector3(0, _given.x, minf(0.0, _given.x * -1.0))
+		_pose.pitch -= _given.y
+		_pose.head_pitch -= _given.z
 		_ride_pose()
 		if bike.attack_anim != "":
 			_attack_pose()
 			rate = 42.0
 		_pose.toward(_want, 1.0 if _fresh or not _ride_ready else 1.0 - exp(-rate * dt))
+		_absorb(dt)
 		_pose.free = false
 		_pose.curl = [1.0, 1.0]
 		_ride_ready = true
@@ -853,22 +888,12 @@ func _ride_pose() -> void:
 	var v01 := clampf(bike.speed / top, 0.0, 1.0)
 	var over := clampf(bike.lean / BikeBase.MAX_LEAN, -1.0, 1.0)
 	var tuck := smoothstep(0.35, 0.9, v01) * (1.0 - absf(over) * 0.5) * (1.0 - bike.brake * 0.8)
-	# He rises on the pegs in the air; his weight carries him down again when the tyres land.
-	var flying := bike.state == BikeBase.State.AIRBORNE
-	if _flew and not flying:
-		_rise_v -= clampf(_sink * 0.12, 0.0, 1.0)
-	_flew = flying
-	_sink = maxf(0.0, -bike.vh)
-	var step := minf(_step_dt, 0.033)
-	_rise_v += (((1.0 if flying else 0.0) - _rise) * 80.0 - _rise_v * 15.0) * step
-	_rise = clampf(_rise + _rise_v * step, -0.4, 1.2)
-	var air := _rise
 	var seat := _anchor_in(space, "Seat", Vector3(0, 0.8, 0.3))
-	w.pelvis = seat + Vector3(over * 0.10, 0.105 + air * 0.10 + maxf(0.0, -_heave) * 0.6, 0.03 * tuck - 0.05 * bike.brake + clampf(bike.accel_g, 0.0, 6.0) * 0.004)
+	w.pelvis = seat + Vector3(over * 0.10, 0.105, 0.03 * tuck - 0.05 * bike.brake + clampf(bike.accel_g, 0.0, 6.0) * 0.004)
 	var stance: Vector3 = STANCE.get(_model, Vector3(0.66, 1.06, 0.18) if _sport else Vector3(0.16, 0.62, 0.18))
 	var low := stance.x
 	var high := stance.y
-	w.pitch = lerpf(low, high, tuck) - bike.brake * 0.14 + air * 0.12
+	w.pitch = lerpf(low, high, tuck) - bike.brake * 0.14
 	w.pitch += sin(_clock * 31.0) * 0.012 * (v01 + bike.off_road)
 	w.roll = over * 0.20 + sin(_clock * 29.0) * bike.wobble * 0.05
 	w.yaw = -over * 0.14
@@ -896,6 +921,50 @@ func _ride_pose() -> void:
 		w.toe[0] = 0.0
 		w.knee[0] = Vector3(-0.5, 0.2, -1.0)
 	_fit_torso(w)
+
+
+## He is a second weight on springs of his own. In the air he stands on the pegs; when the tyres land the hips go on
+## down on bending knees, then the chest over bending elbows, the head last, and all come back up after the bike.
+## Hands and feet stay where they are: they are placed on the bars and pegs of the moving bike.
+func _absorb(dt: float) -> void:
+	var y := bike.h + _heave
+	if absf(y - _seat_y) > 1.0 or dt <= 0.0:
+		_seat_y = y
+		_hip_y = y
+		_hip_v = 0.0
+		_bow = 0.0
+		_bow_v = 0.0
+		_nod = 0.0
+	var flying := bike.h > 0.0
+	var stand := (0.07 if _model == "km_sport" else 0.11) if flying else 0.03 * bike.off_road * clampf(bike.speed / 10.0, 0.0, 1.0)
+	var steps := clampi(ceili(dt / 0.006), 1, 12)
+	var part := minf(dt, 0.07) / steps
+	var from := _seat_y
+	var seat_v := clampf((y - from) / maxf(dt, 0.001), -12.0, 12.0)
+	for i in steps:
+		var seat := lerpf(from, y, (i + 1.0) / steps)
+		var was := _hip_v
+		# The legs brace harder the nearer he comes to the saddle.
+		var brace := 15.0 + 40.0 * smoothstep(0.09, 0.0, _hip_y - seat) * float(_hip_v < seat_v)
+		_hip_v += ((seat + stand - _hip_y) * 100.0 + (seat_v - _hip_v) * brace - (BikeBase.AIR_GRAVITY if flying else 0.0)) * part
+		_hip_y += _hip_v * part
+		if _hip_y < seat - 0.015:             # the saddle
+			_hip_y = seat - 0.015
+			_hip_v = maxf(_hip_v, seat_v)
+		elif _hip_y > seat + 0.19:            # straight legs
+			_hip_y = seat + 0.19
+			_hip_v = minf(_hip_v, seat_v)
+		_bow_v += (-_bow * 85.0 - _bow_v * 10.0) * part - clampf(_hip_v - was + (BikeBase.AIR_GRAVITY * part if flying else 0.0), -1.0, 1.0) * 0.55
+		_bow = clampf(_bow + _bow_v * part, -0.20, 0.07)
+		_nod = lerpf(_nod, _bow, 1.0 - exp(-11.0 * part))
+	_seat_y = y
+	var pitch := _pose.pitch
+	_given = Vector3(_hip_y - y, 0.0, -_nod * 1.9)
+	_pose.pelvis += Vector3(0, _given.x, minf(0.0, _given.x * -1.0))       # rising takes him forward
+	_pose.pitch += -_bow * 1.8 + _given.x * 0.9
+	_pose.head_pitch += _given.z
+	_fit_torso(_pose)
+	_given.y = _pose.pitch - pitch
 
 
 ## Leans the torso until both wrists are within reach of the bars.

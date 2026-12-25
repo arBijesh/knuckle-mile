@@ -390,29 +390,48 @@ func chassis() -> RideParams:
 	return _rp
 
 
-## Fork and shock as two spring-dampers fed by the weight on each tyre, road texture and landings.
+## Suspension. fork and shock are metres of travel from where the bike sits at rest, + pressed in. The sprung weight
+## (body and rider) bounces on them at 1.6 to 2.5 Hz with about a third of critical damping: one dive, one rebound, still.
+const REACH := 0.055           ## how far a hanging wheel drops
+const HARD_HIT := 3.0          ## 1/m; dampers push back with the square of a fast blow
+var _nose_hit := 0.0           # fall speed the fork has yet to take: the rear tyre lands first
+var _nose_t := 0.0
+var _nose_rate := 20.0
+var _touch := 1.0              # seconds since the tyres came down
+var _rough := false            # off the tarmac a moment ago
+var _seam_s := 0.0
+
+
 func _suspend(dt: float, thr: float, brk: float, p: RideParams) -> void:
 	var v01 := clampf(speed / _stat("top_speed"), 0.0, 1.1)
 	var flying := h > 0.0
+	_touch = 0.0 if flying else _touch + dt
 	# Braking throws weight onto the front tyre, power onto the rear; crests lift both, dips press both.
 	var shift := accel_g * p.cg_h / (RideParams.G * p.wheelbase)
 	load_front = 0.0 if flying else clampf(p.front_static - shift, 0.03, 0.97)
 	var press := _heavy / maxf(cos(lean), 0.7)
-	var bump := (sin(s * 1.7) + sin(s * 0.53 + 1.0)) * 0.0016 * v01
-	bump += sin(s * 2.9) * 0.013 * off_road * clampf(speed / 10.0, 0.0, 1.0)
 	var reach := minf(_gap * 0.6, 0.05)
-	var fork_to := -0.05
-	var shock_to := -0.05
+	var fork_to := -REACH
+	var shock_to := -REACH
 	if not flying:
-		fork_to = -reach + p.travel_f * 0.36 * (load_front * press / p.front_static - 1.0) + bump
-		shock_to = -reach + p.travel_r * 0.36 * ((1.0 - load_front) * press / (1.0 - p.front_static) - 1.0)
-		shock_to += sin((s - p.wheelbase) * 1.7) * 0.0016 * v01
-	var firm := p.spring * p.spring
-	var damping := 2.0 * p.damp * p.spring
-	_fork_v += ((fork_to - fork) * firm - _fork_v * damping) * dt
-	_shock_v += ((shock_to - shock) * firm - _shock_v * damping) * dt
-	fork = clampf(fork + _fork_v * dt, -0.05, 0.10)
-	shock = clampf(shock + _shock_v * dt, -0.05, 0.09)
+		_bumps(p)
+		var wave := 0.004 * v01 + 0.016 * off_road * clampf(speed / 10.0, 0.0, 1.0)      # long swells of the surface
+		shock_to = -reach + p.travel_r * 0.50 * ((1.0 - load_front) * press / (1.0 - p.front_static) - 1.0) \
+			+ sin((s - p.wheelbase) * lerpf(0.31, 0.95, off_road)) * wave
+		if _nose_hit > 0.0:
+			_nose_t += dt
+			if pitch * p.wheelbase < 0.02 or _nose_t > 0.10:
+				_fork_v += _nose_hit
+				_nose_hit = 0.0
+		if _nose_hit <= 0.0:
+			fork_to = -reach + p.travel_f * 0.50 * (load_front * press / p.front_static - 1.0) + sin(s * lerpf(0.31, 0.95, off_road)) * wave
+	var front := _spring(fork, _fork_v, fork_to, minf(p.travel_f * 0.9, 0.12), p, dt)
+	fork = front.x
+	_fork_v = front.y
+	# A cruiser's rear tyre has little room under its mudguard.
+	var rear := _spring(shock, _shock_v, shock_to, minf(p.travel_r * 0.9, 0.12) if p.travel_r > 0.10 else 0.048, p, dt)
+	shock = rear.x
+	_shock_v = rear.y
 	var want := 0.0
 	if flying:
 		# Points along the flight path, and is brought level with the road, rear tyre first, to land.
@@ -423,10 +442,57 @@ func _suspend(dt: float, thr: float, brk: float, p: RideParams) -> void:
 		want = clampf((accel_g / p.wheelie_a - 0.62) * 0.45, 0.0, 0.18)       # no weight left in front
 	elif speed > 8.0 and off_road < 0.1:
 		want = -clampf((-accel_g / p.stoppie_a - 1.0) * 0.20, 0.0, 0.05)      # or none behind
-	pitch = lerpf(pitch, want, 1.0 - exp(-7.0 * dt))
+	# With the rear tyre down the nose drops on at the speed of the fall.
+	pitch = lerpf(pitch, want, 1.0 - exp(-(_nose_rate if _touch < 0.25 and not flying else 7.0) * dt))
 	if flying:
 		slip_front = 0.0
 		slip_rear = 0.0
+
+
+## One spring and damper, stiffer the deeper it goes. Returns the new travel and its speed.
+func _spring(at: float, going: float, to: float, most: float, p: RideParams, dt: float) -> Vector2:
+	var k := p.spring * p.spring
+	going += ((to - at) * k - maxf(0.0, at - most * 0.6) * k * 5.0 - going * 2.0 * maxf(p.damp * 0.62, 0.35) * (1.0 if going > 0.0 else 1.2) * p.spring) * dt
+	if going > 0.0:
+		going /= 1.0 + HARD_HIT * going * dt
+	at += going * dt
+	if at > most:
+		return Vector2(most, minf(going, 0.0))
+	if at < -REACH:
+		return Vector2(-REACH, maxf(going, 0.0))
+	return Vector2(at, going)
+
+
+## Seams, patches and stones: each knocks the front and then the rear wheel up. The same ones on every lap.
+func _bumps(p: RideParams) -> void:
+	var gap := lerpf(17.0, 4.0, off_road)
+	var way := s - _seam_s
+	_seam_s = s
+	if way <= 0.0 or way > 3.0:
+		return
+	var knock := clampf(speed / 18.0, 0.0, 1.0) * (1.0 + off_road)
+	for wheel in 2:
+		var at := s + p.wheelbase * (0.5 - wheel)
+		var cell := floorf(at / gap)
+		var seam := (cell + 0.2 + 0.6 * _hash(cell)) * gap
+		if at >= seam and at - way < seam:
+			_knock(wheel, knock * lerpf(0.10, 0.42, _hash(cell + 0.5)))
+	var rough := off_road > 0.02
+	if rough != _rough:                 # over the kerb or the edge of the tarmac
+		_rough = rough
+		_knock(0, 0.55 * clampf(speed / 12.0, 0.0, 1.0))
+		_knock(1, 0.45 * clampf(speed / 12.0, 0.0, 1.0))
+
+
+func _knock(wheel: int, v: float) -> void:
+	if wheel == 0:
+		_fork_v += v
+	else:
+		_shock_v += v
+
+
+static func _hash(n: float) -> float:
+	return fposmod(sin(n * 127.1) * 43758.5, 1.0)
 
 
 func _ride(dt: float, thr: float, brk: float, str_in: float, p: RideParams) -> void:
@@ -627,8 +693,11 @@ func _fly(dt: float, thr: float, str_in: float) -> void:
 	if impact > 2.0:
 		wobble = minf(1.2, wobble + impact * 0.025 + absf(lateral_v) * impact * 0.003)
 		speed *= 1.0 - clampf(impact * 0.004, 0.0, 0.08)
-	_fork_v += clampf(impact * 0.17, 0.0, 2.2)
-	_shock_v += clampf(impact * 0.15, 0.0, 2.0)
+	# The wheels stop, bike and rider go on down at the same speed until the springs have caught them.
+	_shock_v += minf(impact, 9.0)
+	_nose_hit = minf(impact, 9.0)
+	_nose_t = 0.0
+	_nose_rate = clampf(impact * 13.0, 10.0, 60.0)
 	landed.emit(impact)
 
 
