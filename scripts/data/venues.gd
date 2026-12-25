@@ -49,8 +49,8 @@ static func _saltpan() -> Dictionary:
 		"road": {
 			"straight": [260.0, 620.0], "radius": [260.0, 520.0], "angle_deg": [14.0, 38.0],
 			"heading_limit_deg": 48.0, "s_curve_chance": 0.15,
-			"hills": [[7.0, 1350.0], [2.6, 460.0]],
-			"crest_every": [420.0, 760.0], "crest_amp": [3.6, 4.8], "crest_len": [82.0, 100.0],
+			"hills": [[9.0, 1350.0], [1.6, 460.0]],
+			"crest_every": [420.0, 760.0], "crest_top": [15.0, 56.0], "crest_slope": [0.036, 0.050],
 		},
 		"shoulder": 4.0, "guardrail": false,
 		"surface": {
@@ -111,8 +111,8 @@ static func _cutter() -> Dictionary:
 		"road": {
 			"straight": [45.0, 150.0], "radius": [62.0, 150.0], "angle_deg": [32.0, 88.0],
 			"heading_limit_deg": 62.0, "s_curve_chance": 0.55,
-			"hills": [[12.0, 900.0], [3.2, 310.0]],
-			"crest_every": [900.0, 1500.0], "crest_amp": [2.8, 3.6], "crest_len": [78.0, 92.0],
+			"hills": [[11.0, 1100.0], [1.2, 390.0]],
+			"crest_every": [900.0, 1500.0], "crest_top": [16.0, 46.0], "crest_slope": [0.034, 0.046],
 		},
 		"shoulder": 1.8, "guardrail": true,
 		"surface": {
@@ -170,8 +170,8 @@ static func _pinehollow() -> Dictionary:
 		"road": {
 			"straight": [90.0, 260.0], "radius": [130.0, 300.0], "angle_deg": [18.0, 55.0],
 			"heading_limit_deg": 52.0, "s_curve_chance": 0.35,
-			"hills": [[10.0, 620.0], [4.0, 250.0]],
-			"crest_every": [300.0, 520.0], "crest_amp": [3.6, 4.8], "crest_len": [76.0, 94.0],
+			"hills": [[10.0, 1000.0], [1.3, 410.0]],
+			"crest_every": [300.0, 520.0], "crest_top": [14.0, 56.0], "crest_slope": [0.040, 0.052],
 		},
 		"shoulder": 2.4, "guardrail": false,
 		"surface": {
@@ -230,8 +230,8 @@ static func _gullcoast() -> Dictionary:
 		"road": {
 			"straight": [70.0, 230.0], "radius": [170.0, 380.0], "angle_deg": [28.0, 72.0],
 			"heading_limit_deg": 50.0, "s_curve_chance": 0.45,
-			"hills": [[7.0, 1050.0], [2.4, 420.0]],
-			"crest_every": [800.0, 1300.0], "crest_amp": [3.2, 4.2], "crest_len": [80.0, 96.0],
+			"hills": [[8.0, 1050.0], [1.5, 430.0]],
+			"crest_every": [800.0, 1300.0], "crest_top": [16.0, 54.0], "crest_slope": [0.034, 0.048],
 		},
 		"shoulder": 2.4, "guardrail": true,
 		"surface": {
@@ -295,8 +295,8 @@ static func _ironside() -> Dictionary:
 		"road": {
 			"straight": [160.0, 420.0], "radius": [150.0, 280.0], "angle_deg": [14.0, 42.0],
 			"heading_limit_deg": 34.0, "s_curve_chance": 0.2,
-			"hills": [[4.0, 1150.0], [1.1, 420.0]],
-			"crest_every": [650.0, 1100.0], "crest_amp": [3.4, 4.2], "crest_len": [80.0, 94.0],
+			"hills": [[4.0, 1150.0], [1.0, 420.0]],
+			"crest_every": [650.0, 1100.0], "crest_top": [16.0, 48.0], "crest_slope": [0.032, 0.044],
 		},
 		"shoulder": 2.6, "guardrail": false,
 		"surface": {

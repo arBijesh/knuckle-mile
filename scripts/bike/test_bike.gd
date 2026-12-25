@@ -119,7 +119,7 @@ func _ready() -> void:
 		return
 	if args.has("--jumps"):
 		_jumps()
-		get_tree().quit()
+		get_tree().quit(1 if _flight_limits() > 0 else 0)
 		return
 	if args.has("--damage"):
 		_damage()
@@ -421,6 +421,128 @@ func _jumps() -> void:
 			print(head, ", off road %.1f s" % off)
 			b.free()
 		road.free()
+
+
+## The limits every road has to keep, on every venue and tier: up to 162 km/h the wheels leave the road for less
+## than 0.35 s and 0.3 m; at 295 km/h at most two crests go past 0.6 s or 0.8 m; nothing ever past 0.8 s or 1.2 m,
+## up to 360 km/h, also on the verge and after being hit, slowed or knocked off in the air. Returns the failures.
+func _flight_limits() -> int:
+	var fails: Array[String] = []
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 5
+	for venue: Dictionary in Venues.all():
+		for tier in 3:
+			var road := RoadTrack.new()
+			add_child(road)
+			road.venue = venue
+			road.length = Venues.length_for_tier(tier)
+			road.track_seed = Venues.seed_for(venue["id"], tier)
+			road._sh = float(venue["shoulder"])
+			road._build_centre_line()
+			var name_ := "%s tier %d" % [venue["id"], tier + 1]
+			var steep := 0.0
+			var hops := 0
+			var low := INF
+			var high := -INF
+			for i in range(0, int(road.length), 5):
+				steep = maxf(steep, absf(road.grade(i)))
+				var y := road.sample(i).origin.y
+				low = minf(low, y)
+				high = maxf(high, y)
+			if steep > 0.101 or steep < 0.05:
+				fails.append("%s: steepest grade %.1f%%" % [name_, steep * 100.0])
+			var rises: Array[float] = []       # how high each crest stands over the road 100 m before and after it
+			for c in road.crests:
+				rises.append(road.sample(c).origin.y - 0.5 * (road.sample(c - 100.0).origin.y + road.sample(c + 100.0).origin.y))
+			rises.sort()
+			var line := "LIMITS %s: %d crests standing %.1f to %.1f m, height range %.0f m, steepest %.1f%%;" % [name_, road.crests.size(), rises[0], rises[-1], high - low, steep * 100.0]
+			for v: float in [45.0, 56.0, 68.0, 82.0, 100.0]:
+				var f := _fly_road(road, v, 0.0, null, road.length + 300.0)
+				line += " %.0f km/h %d x, typical %.2f s %.2f m, most %.2f s %.2f m, landing %.1f;" % [v * 3.6, f["n"], f["air"], f["high"], f["air_max"], f["high_max"], f["fall"]]
+				hops += f["hops"] if v <= 82.0 else 0
+				if f["hops"] > 0:
+					line += " (%d hops)" % f["hops"]
+				if f["air_max"] > (0.35 if v <= 45.0 else 0.8) or f["high_max"] > (0.3 if v <= 45.0 else 1.2) or (v == 82.0 and f["big"] > 2):
+					fails.append("%s at %.0f km/h: %.2f s, %.2f m, %d big ones" % [name_, v * 3.6, f["air_max"], f["high_max"], f["big"]])
+			for v in range(35, 101, 5):      # the speeds in between
+				var w := road.longest_flight(0.0, road.length + 300.0, v)
+				if w.x > (0.35 if v <= 45 else 0.8) or w.y > (0.3 if v <= 45 else 1.2):
+					fails.append("%s at %d km/h: %.2f s, %.2f m" % [name_, v * 3.6, w.x, w.y])
+			var edge: float = road.half_width(0.0) + road.shoulder(0.0)
+			var rough := _fly_road(road, 80.0, edge, dice, road.length)
+			line += " hit, slowed and on the verge: most %.2f s %.2f m, bike of a fallen rider %.2f m" % [rough["air_max"], rough["high_max"], rough["wreck"]]
+			if rough["air_max"] > 0.8 or rough["high_max"] > 1.2 or rough["wreck"] > 1.2:
+				fails.append("%s after hits: %.2f s, %.2f m, wreck %.2f m" % [name_, rough["air_max"], rough["high_max"], rough["wreck"]])
+			if hops > 0:
+				fails.append("%s: %d hops" % [name_, hops])
+			print(line)
+			road.free()
+	for f in fails:
+		print("FAIL ", f)
+	print("JUMP LIMITS ", "OK" if fails.is_empty() else "BROKEN: %d" % fails.size())
+	return fails.size()
+
+
+## Rides to `to_s` at a fixed speed. With dice: weaves over the verge, is hit on the ground and in the air, loses
+## speed at once, and now and then is knocked off while flying.
+func _fly_road(road: RoadTrack, v: float, edge: float, dice: RandomNumberGenerator, to_s: float) -> Dictionary:
+	var b := BikeBase.new()
+	b.make_visual = false
+	b.setup(road, Bikes.by_id("nightjar"), "", 5.0, 0.0)
+	add_child(b)
+	var out := {"n": 0, "air": 0.0, "high": 0.0, "air_max": 0.0, "high_max": 0.0, "fall": 0.0, "big": 0, "hops": 0, "wreck": 0.0}
+	var airs: Array[float] = []
+	var tops: Array[float] = []
+	var m := {"top": 0.0, "at": -1000.0}
+	b.landed.connect(func(f: float) -> void:
+		airs.append(b.air_time)
+		tops.append(m["top"])
+		out["fall"] = maxf(out["fall"], f)
+		out["big"] += 1 if b.air_time > 0.6 or m["top"] > 0.8 else 0
+		out["hops"] += 1 if b.air_time < 0.05 or b.s - m["at"] < v * 0.8 else 0
+		m["at"] = b.s
+		m["top"] = 0.0)
+	b.speed = v
+	var spare := 2.0
+	while b.s < to_s:
+		b.throttle = 1.0
+		b.health = 100.0
+		b.bike_health = 100.0
+		b.steer = clampf((edge * sin(b.s * 0.01) * 1.2 - b.x) * 0.4 - b.lateral_v * 0.1, -1.0, 1.0)
+		if dice == null:
+			b.speed = v
+		else:
+			b.speed = maxf(b.speed, minf(b.speed + 0.3, v))
+			spare -= DT * (6.0 if b.h > 0.0 else 1.0)
+			if spare < 0.0:
+				spare = dice.randf_range(0.5, 3.0)
+				b.invuln = 0.0
+				b.hit(5.0, dice.randf_range(-5.0, 5.0), null, "kick")
+				if dice.randf() < 0.4:
+					b.speed *= dice.randf_range(0.4, 0.95)
+				elif dice.randf() < 0.25 and b.h > 0.0:
+					b.crash(Vector3(2.0, 2.0, 0.0), "test")
+					while b.state == BikeBase.State.CRASHED and b.state_time < 6.0:
+						b.step(DT)
+						out["wreck"] = maxf(out["wreck"], b.h)
+					b._set_state(BikeBase.State.RIDING)
+					b.h = 0.0
+					b.speed = v
+					b.bike_spin = 0.0
+					m["at"] = -1000.0
+					m["top"] = 0.0
+		b.step(DT)
+		m["top"] = maxf(m["top"], b.h)
+	if not airs.is_empty():
+		out["n"] = airs.size()
+		airs.sort()
+		tops.sort()
+		out["air"] = airs[airs.size() / 2]
+		out["high"] = tops[tops.size() / 2]
+		out["air_max"] = airs[-1]
+		out["high_max"] = tops[-1]
+	b.free()
+	return out
 
 
 ## Binds a made-up T-pose skeleton facing -Z (face 1) or +Z (face -1) and checks where the

@@ -14,6 +14,8 @@ const MARGIN_FRONT := 1100.0    ## road that exists after s = length
 const CHUNK := 128.0            ## metres of road per mesh chunk
 const NEAR := 25.0
 const MIN_RADIUS := 45.0
+const CREST_FLANK := 72.0       ## metres over which the climb to a crest begins and the fall after it ends
+const MAX_GRADE := 0.10
 const START_LINE_S := 30.0      ## grid forms up on s = 0..26, just behind the line
 const OBSTACLE_BUCKET := 25.0
 const REAL_LAMPS := 6
@@ -23,7 +25,7 @@ var venue: Dictionary = {}
 var track_seed: int = 0
 ## Cross streets (s values). Only venues with "crossing_every" have any.
 var crossings: PackedFloat32Array = PackedFloat32Array()
-## Middle of each jumpable crest (s values). Traffic should not hide just past these.
+## Middle of each crest (s values). Traffic should not hide just past these.
 var crests: PackedFloat32Array = PackedFloat32Array()
 ## Set to false before build() if the caller supplies its own WorldEnvironment and sun.
 var create_atmosphere: bool = true
@@ -316,43 +318,44 @@ func _build_centre_line() -> void:
 		head += sgn * angle
 		cur += total
 
+	# Rolling hills, flattened around the grid and finish. All of them together fall away slower than a thrown
+	# stone at 360 km/h, so only a crest can lift a bike.
+	var hills: Array = road["hills"]
+
 	# Crests: off the grid, off the finish, and only where the road is fairly straight.
 	crests = PackedFloat32Array()
-	var bumps: Array[Vector3] = []
+	var tops: Array[Vector2] = []
 	var c: float = 260.0 + _pick(rng, road["crest_every"]) * 0.4
 	while c < length - 260.0:
-		var len_m: float = _pick(rng, road["crest_len"])
-		var amp: float = _pick(rng, road["crest_amp"])
+		var top: float = _pick(rng, road["crest_top"])
+		var slope: float = _pick(rng, road["crest_slope"])
 		var tries: int = 0
 		while tries < 12 and absf(curvature(c)) > 0.0045:
 			c += 25.0
 			tries += 1
 		if c < length - 260.0 and absf(curvature(c)) <= 0.0045:
-			bumps.append(Vector3(c, amp, len_m))
+			tops.append(Vector2(top, slope))
 			crests.append(c)
 		c += _pick(rng, road["crest_every"])
-
-	# Grade is analytic: rolling sines plus raised-cosine bumps, flattened around the grid and finish.
-	var hills: Array = road["hills"]
 	var phases := PackedFloat32Array()
 	for h: Array in hills:
 		phases.append(rng.randf_range(0.0, TAU))
-	var bi: int = 0
 	for i: int in _count:
 		var s: float = float(i) * DS - MARGIN_BACK
 		var g: float = 0.0
 		for j: int in hills.size():
 			var k: float = TAU / float(hills[j][1])
 			g += float(hills[j][0]) * k * cos(s * k + phases[j])
-		g *= smoothstep(40.0, 260.0, s) * (1.0 - 0.85 * (1.0 - smoothstep(0.0, 160.0, absf(s - length))))
-		while bi < bumps.size() and s > bumps[bi].x + bumps[bi].z * 0.5:
-			bi += 1
-		if bi < bumps.size():
-			var u: float = (s - bumps[bi].x) / bumps[bi].z
-			if absf(u) < 0.5:
-				g -= bumps[bi].y * PI / bumps[bi].z * sin(TAU * u)
-		_grade[i] = clampf(g, -0.24, 0.24)
+		_grade[i] = g * smoothstep(40.0, 260.0, s) * (1.0 - 0.85 * (1.0 - smoothstep(0.0, 160.0, absf(s - length))))
 		_bank[i] = clampf(_curv[i] * 9.0, -0.10, 0.10)
+	# A hollow between two crests that lie far enough apart, then the crests. The signature crest is the middle one.
+	for j: int in crests.size():
+		if j > 0 and crests[j] - crests[j - 1] > 390.0:
+			_add_crest((crests[j] + crests[j - 1]) * 0.5, 46.0, -0.036, 0.30)
+		if j == crests.size() / 2:
+			_add_crest(crests[j], float(road["crest_top"][0]), 0.06, 0.74)
+		else:
+			_add_crest(crests[j], tops[j].x, tops[j].y, 0.54)
 
 	# Integrate so that s = 0 is at the origin heading along -Z.
 	var zero: int = int(MARGIN_BACK / DS)
@@ -367,6 +370,62 @@ func _build_centre_line() -> void:
 		_pos[i + 1] = _pos[i] + (_tan[i] + _tan[i + 1]) * (0.5 * DS)
 	for i: int in range(zero, 0, -1):
 		_pos[i - 1] = _pos[i] - (_tan[i] + _tan[i - 1]) * (0.5 * DS)
+
+
+## One crest around s = mid: climbs at `slope`, rounds over within `top` metres and falls as steeply (a negative
+## slope makes a hollow). It is made gentler until a bike flies no longer than `air` seconds over it at 295 km/h,
+## and stays under 0.76 s and 1.1 m even at 360 km/h.
+func _add_crest(mid: float, top: float, slope: float, air: float) -> void:
+	var reach: float = top * 0.5 + CREST_FLANK
+	var i0: int = maxi(int((mid - reach + MARGIN_BACK) / DS), 0)
+	var i1: int = mini(int((mid + reach + MARGIN_BACK) / DS) + 1, _count - 1)
+	var base: PackedFloat32Array = _grade.slice(i0, i1 + 1)
+	var lo: float = 0.0
+	var hi: float = 2.0     # so the first try is the full slope
+	for n: int in 7:
+		var k: float = (lo + hi) * 0.5 if n < 6 else lo
+		for i: int in range(i0, i1 + 1):
+			var d: float = float(i) * DS - MARGIN_BACK - mid
+			var e: float = absf(d) - top * 0.5
+			var g: float = sin(PI * d / top) if e < 0.0 else signf(d) * (0.5 + 0.5 * cos(PI * minf(e / CREST_FLANK, 1.0)))
+			_grade[i] = clampf(base[i - i0] - g * slope * k, -MAX_GRADE, MAX_GRADE)
+		if n == 6:
+			return
+		var usual: Vector2 = longest_flight(mid - reach - 420.0, mid + reach, 82.0)
+		var worst: Vector2 = longest_flight(mid - reach - 420.0, mid + reach, 100.0)
+		if usual.x <= air and worst.x <= 0.76 and worst.y <= 1.1:
+			lo = k
+			if n == 0:
+				return
+		else:
+			hi = k
+
+
+## Longest time (x, seconds) and greatest height (y, metres) a bike at v m/s is off the road between two points.
+## Same rules as BikeBase._check_launch() and _fly().
+func longest_flight(from_s: float, to_s: float, v: float) -> Vector2:
+	const DT := 1.0 / 60.0
+	var best := Vector2.ZERO
+	var vy: float = _lerp_array(_grade, from_s) * v
+	var gap: float = 0.0     # below 0 = tyres down, reaching after the road
+	var air: float = -1.0
+	var s: float = from_s
+	while s < to_s or air >= 0.0:
+		s += v * DT
+		var climb: float = _lerp_array(_grade, s) * v
+		vy -= BikeBase.AIR_GRAVITY * DT
+		gap += (vy - climb) * DT
+		if air >= 0.0:
+			air += DT
+			best = Vector2(maxf(best.x, air), maxf(best.y, gap))
+		elif gap > BikeBase.DROOP:
+			gap = 0.0
+			air = 0.0
+		if gap <= 0.0 and air != 0.0:
+			gap = 0.0
+			vy = climb
+			air = -1.0
+	return best
 
 
 func _place_crossings() -> void:
