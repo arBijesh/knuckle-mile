@@ -19,14 +19,22 @@ layout(push_constant, std430) uniform P {
 
 float lin(float d) { return p.near / max(d, 1e-6); } // Godot uses reversed Z.
 
+// The part of the movement that comes from the camera alone.
+vec2 still_at(vec2 uv, float d) {
+	vec4 h = p.reproj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0 - 2.0 * d, 1.0);
+	vec2 q = h.xy / h.w;
+	return uv - vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5);
+}
+
 vec2 velocity_at(vec2 uv, float d) {
 	vec2 v = textureLod(vel_tex, uv, 0.0).xy;
-	if (v.x <= -0.999 && v.y <= -0.999) { // static pixel when no temporal upscaler filled it in
-		vec4 h = p.reproj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0 - 2.0 * d, 1.0);
-		vec2 q = h.xy / h.w;
-		v = uv - vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5);
-	}
-	return v;
+	return v.x <= -0.999 && v.y <= -0.999 ? still_at(uv, d) : v; // static pixel when no temporal upscaler filled it in
+}
+
+// 1 on bikes and cars that move by themselves, 0 on the road and everything that stands on it.
+float moves(vec2 uv, float d, vec2 v) {
+	float own = length((v - still_at(uv, d)) * p.scale * p.size);
+	return smoothstep(1.0, 4.0, own);
 }
 
 void main() {
@@ -45,7 +53,9 @@ void main() {
 		vec2 h_uv = uv + w * far * p.haze / p.size.y;
 		if (lin(textureLod(depth_tex, h_uv, 0.0).r) > 40.0) uv = h_uv;
 	}
-	vec2 v = velocity_at(uv, d) * p.scale;
+	vec2 v = velocity_at(uv, d);
+	float body = z < 25.0 ? moves(uv, d, v) : 0.0;
+	v *= p.scale;
 	float aspect = p.size.x / p.size.y;
 	float len = length(v * vec2(aspect, 1.0));
 	v *= min(1.0, p.max_len / max(len, 1e-6));
@@ -67,7 +77,9 @@ void main() {
 			vec2 qv = velocity_at(q, qd) * p.scale;
 			w = clamp(length(qv * vec2(aspect, 1.0)) / max(length(v * vec2(aspect, 1.0)), 1e-6), 0.0, 1.0);
 			w *= w;
-		}
+			// a spinning tyre keeps its outline: its tread must not wash over the road beside it
+			if (qz < 25.0) w *= 1.0 - 0.9 * moves(q, qd, velocity_at(q, qd));
+		} else if (qz > z * 1.06 + 0.12) w = 1.0 - body;
 		sum += min(textureLod(src, q, 0.0), vec4(24.0)) * w;
 		wsum += w;
 	}

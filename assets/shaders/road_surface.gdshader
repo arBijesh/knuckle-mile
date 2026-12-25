@@ -17,7 +17,22 @@ uniform vec3 grv_mean = vec3(0.2);
 uniform float town = 0.0; // 1 = kerb and paving slabs instead of gravel
 uniform float start_s = 30.0;
 uniform float finish_s = 5000.0;
+uniform vec4 tails[12]; // lamps of bikes and cars: metres right, metres along, height, strength (+ red, - white)
+uniform int tail_count = 0;
+uniform float gleam = 1.0; // strength of lamp reflections on wet tarmac
 uniform float wear_offset = 0.0; // shifts cracks, patches and stains so venues never share a pattern
+
+// Mirror light of a small lamp at L on a wet, slightly rough surface. All in road axes: right, up, forward.
+float glint(vec3 L, vec3 V, vec3 m, float a, float size) {
+	float d2 = dot(L, L), d = sqrt(d2);
+	vec3 l = L / d;
+	vec3 h = normalize(V + l);
+	float a2 = min(a + size / d, 1.0);
+	a2 *= a2;
+	float nh = clamp(dot(m, h), 0.0, 1.0), t = nh * nh * (a2 - 1.0) + 1.0;
+	float f = 0.02 + 0.98 * pow(1.0 - clamp(dot(V, h), 0.0, 1.0), 5.0);
+	return a2 / (t * t) * f / (V.y + 0.06) / (d2 + 2.0);
+}
 
 float band(float v, float c, float w, float aa) { return 1.0 - smoothstep(w - aa, w + aa, abs(v - c)); }
 
@@ -136,9 +151,10 @@ void fragment() {
 	float paint = clamp(max(white, yellow) + line + fin, 0.0, 1.0);
 
 	// pavement breaks up into gravel; blown grit along the edge
-	float brk = half_w + 0.28;
+	// a slow wander plus small broken bites; lengths that share no common repeat, or the edge reads as saw teeth
+	float brk = half_w + 0.24;
 	if (ax > half_w - 0.8 && town < 0.5)
-		brk += (textureLod(noise_tex, vec2(sign(x) * 0.2, s * 0.045), 0.0).r - 0.5) * 0.9 + (textureGrad(noise_tex, vec2(sign(x) * 0.5, s * 0.5), vec2(0.0, px.y * 0.5), vec2(0.0, py.y * 0.5)).b - 0.5) * 0.30;
+		brk += (textureLod(noise_tex, vec2(sign(x) * 0.2, s * 0.0131), 0.0).r - 0.5) * 0.62 + (nC.r - 0.5) * 0.16 + (nD.g - 0.5) * 0.12;
 	vec2 gu = p.yx * 0.55, gdx = dx.yx * 1.8333, gdy = dy.yx * 1.8333;
 	vec4 g = vec4(grv_mean, 0.5); vec3 gn = vec3(0.0, 0.0, 1.0);
 	if (ax > half_w - 0.4 && town < 0.5) {
@@ -178,9 +194,9 @@ void fragment() {
 	if (wet > 0.0) {
 	float level = nA.g * 0.45 + nB.b * 0.40 + path * 0.07 + town * band(ax, half_w - 0.2, 0.2, 0.3) * 0.14 - paint * 0.01 + (0.5 - h) * 0.05;
 	level += (nC.g - 0.5) * 0.07 + (nD.b - 0.5) * 0.035;
-	puddle = smoothstep(0.555, 0.625, level + wet * 0.08) * smoothstep(0.12, 0.45, wet) * (1.0 - to_g * (1.0 - town * 0.4));
+	puddle = smoothstep(0.555, 0.625, level + wet * mix(0.12, 0.08, town)) * smoothstep(0.12, 0.45, wet) * (1.0 - to_g * (1.0 - town * 0.4));
 	damp = wet * mix(0.65, 1.0, smoothstep(0.35, 0.55, level + wet * 0.1));
-	col *= mix(1.0, 0.50, max(damp, puddle));
+	col *= mix(1.0, mix(0.50, 0.40, town), max(damp, puddle));
 	rough = mix(rough, rough * 0.42, damp);
 	rough = mix(rough, 0.035, puddle);
 	n = mix(n, vec3(0.0, 0.0, 1.0), max(puddle, damp * 0.35));
@@ -194,4 +210,22 @@ void fragment() {
 	AO = mix(1.0, smoothstep(0.0, 0.5, h), 0.35);
 	AO_LIGHT_AFFECT = 0.4;
 	EMISSION = ALBEDO * lamp_col * lamp_pool(UV) * lamp_energy;
+	if (wet > 0.0 && lamp_every > 0.0 && gleam > 0.0) {
+		// street lamps ahead, tail lamps and headlamps drawn out into long streaks, broken up by the stones
+		vec3 T = normalize(TANGENT), U = normalize(NORMAL), F = cross(U, T);
+		vec3 V = vec3(dot(VIEW, T), max(dot(VIEW, U), 0.01), dot(VIEW, F));
+		float a = mix(0.14, 0.045, puddle) + (1.0 - damp) * 0.12 + to_g * 0.10;
+		vec3 m = normalize(vec3(n.x * 0.10 + (nC.r - 0.5) * 0.05, 1.0, n.y * 0.10));
+		float k0 = floor(UV.y / lamp_every) + 1.0, street = 0.0;
+		for (float i = 0.0; i < 6.0; i += 1.0) {
+			float k = k0 + i, side = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
+			street += glint(vec3(side * (lamp_x - 2.0) - x, 8.1, k * lamp_every - UV.y), V, m, a, 0.30);
+		}
+		vec3 lit = lamp_col * lamp_energy * street * 2.8;
+		for (int i = 0; i < tail_count; i++) {
+			vec3 L = vec3(tails[i].x - x, tails[i].z, tails[i].y - UV.y);
+			if (L.z > 0.1) lit += (tails[i].w > 0.0 ? vec3(1.0, 0.035, 0.015) * tails[i].w * 0.32 : vec3(1.0, 0.92, 0.80) * -tails[i].w * 5.0) * glint(L, V, m, a, 0.10);
+		}
+		EMISSION += lit * gleam * mix(0.35, 1.0, max(damp, puddle)) * (1.0 - to_g * 0.5);
+	}
 }
