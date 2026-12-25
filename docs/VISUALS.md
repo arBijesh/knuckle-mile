@@ -37,3 +37,12 @@ not use their images as textures or trace them. The reference for every decision
 6. Camera: real lens feel, restrained motion blur, fine grain, no heavy bloom, tint or vignette.
 Reject any screenshot that shows primitives, untextured shapes, hovering objects, tiling, plastic skin or
 empty horizons. Stand-ins must never appear in a finished screen; use a photo-lit real asset or nothing.
+
+## Ironside's shops
+- `scripts/road/shopfront.gd` builds the rows of three shops (five layouts) and what stands outside; `scenery.gd` picks
+  trade, open/shuttered/dark, paint and place with random streams of their own, so other props never move.
+- `road_shop` draws the solid parts, `road_shop_glass` the panes: a picture of a whole room is projected into the room's
+  box (depth for one texture read), a window display stands half a metre behind the glass, the street is mirrored on top.
+- Rooms, displays, flats and name boards come from `tools/modeling/shop_rooms.py` (Blender), then `pack_rooms.gd`.
+  INSTANCE_CUSTOM.a holds one digit per shop: 0-7 open trade, 8 shuttered, 9 dark.
+- Metres are model metres: x to the right, y up, z = 0 is the front wall.
