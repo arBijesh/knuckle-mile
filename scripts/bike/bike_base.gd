@@ -572,7 +572,7 @@ func _ride(dt: float, thr: float, brk: float, str_in: float, p: RideParams) -> v
 	# Engine braking comes from the revs and the gear, and lets go when he pulls the clutch near idle. The rear tyre
 	# holds only so much: under full braking it replaces brake instead of adding to it.
 	if _shift <= 0.0:
-		drag += (1.0 - thr) * lerpf(p.hold_low, p.hold_high, revs) / gear_v * clampf((revs - p.idle) * 12.0, 0.0, 1.0) * (1.0 - 0.85 * brk)
+		drag += (1.0 - thr) * lerpf(p.hold_low, p.hold_high, revs) / gear_v * clampf((revs - p.idle) * 12.0, 0.0, 1.0) * (1.0 - 0.85 * brk * brk * brk)
 	var a := (pull - drag) * p.spin_up[gear - 1]
 	a -= stopping
 	a -= 4.5 * float(track.grade(s)) * clampf(speed / 4.0, 0.0, 1.0)

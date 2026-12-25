@@ -25,8 +25,8 @@ Live riding is BikeBase.integrate() in scripts/bike/bike_base.gd, for the player
     down below 78% on the brakes or at full throttle, 55% rolling. Down is always under up, so a steady speed never hunts;
   - rpm01 is the true engine speed, 0 at idle and 1 at the limiter; BikeBase.rpm() gives turns a minute. Up: 0.12 s without
     drive while the revs fall to the next gear. Down: 0.08 s, revs matched. The clutch slips off the line;
-  - engine braking by revs and gear: at 100 km/h about 2.6 to 3 m/s^2 in 2nd and 1.6 in 6th, air included. Under full
-    braking it replaces brake at the rear tyre. Throttle and brakes answer after 0.03 to 0.10 s;
+  - engine braking by revs and gear: at 100 km/h about 2.6 to 3 m/s^2 in 2nd and 1.6 in 6th, air included. Close to
+    full braking it replaces brake at the rear tyre. Throttle and brakes answer after 0.03 to 0.10 s;
   - bikes without own figures (tests, the law) take those of the nearest engine of their kind, geared and tuned to their top speed;
   - off the road the drag comes in softly over VERGE_SOFT (1.5 m); the end of the verge is a spring that gives up to 0.3 m.
     crash.gd still throws sparks there.
