@@ -84,6 +84,7 @@ func _passes() -> void:
 		p.s = 700.0
 		p.x = 0.0
 		v.dir = c[1]
+		v.speed = 16.0
 		v.s = p.s + 25.0
 		for i in 120:
 			race._clock += DT
