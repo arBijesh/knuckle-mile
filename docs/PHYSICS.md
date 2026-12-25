@@ -1,6 +1,20 @@
 # Physics contract (believable, but always controllable)
 Bikes stay road-relative (s, x, h) for riding: stable, cheap, fair AI. Physics modules feed that model;
 true rigid bodies take over only for crashes, debris and knocked-over props.
+Live riding is BikeBase.integrate() in scripts/bike/bike_base.gd, for the player, rivals and police alike:
+  Shop stats set speed, drive, braking and which bends hold. RideParams (ride_params.gd) adds the kind of bike:
+  wheelbase, height of the weight, roll, springs, deepest lean. From that come
+  - weight transfer: load_front, fork dive, front wheel lift and stoppie, light over crests, heavy in dips;
+  - one grip per tyre, shared by turning and braking or pulling: slip_front, slip_rear, a tail that steps out
+    (looks only, it never steers), about 37% less braking at the very limit of a bend;
+  - roll with weight: sideways pull and lean build up and fade (RideParams.settle), heavy bikes slower;
+  - engine braking by revs and gear; throttle and brakes answer after 0.03 to 0.06 s.
+  Not changed by it: steering help, jumps, top speeds, gear ratios, the speed a bend can be held at.
+  Check with scenes/test_ride.tscn (numbers for every bike and a lone lap of every venue).
+  Steering help (player_bike.gd): "low" is the default; "off" is truly off, the bike keeps the way it points until
+  the player steers back, and never leans into a bend by itself.
+RideModel below is an earlier stand-alone version with its own speeds. Only its test (test_ride_physics.tscn) uses
+it; that test also flies the live bike over crests and checks real gravity, 9.81.
 P1 riding, scripts/physics/ride_*.gd (pure functions/RefCounted, no scene access):
   class RideModel: step(state: Dictionary, input: Dictionary, road: Dictionary, stats: Dictionary, dt) -> Dictionary
   Longitudinal: engine torque curve by gear, drag, rolling resistance, grade, wheelie/stoppie limits.

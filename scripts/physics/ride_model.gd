@@ -18,9 +18,8 @@ extends RefCounted
 
 const G := RideParams.G
 const HZ := 120.0              ## longer steps are split into ticks of this length
-const AIR_GRAVITY := 22.0
-const LAUNCH_A := 9.0          ## downward road acceleration at which the tyres leave the ground
-const MAX_AIR := 1.0           ## pulled down harder after this long
+const AIR_GRAVITY := RideParams.G  ## as in the live riding, BikeBase.AIR_GRAVITY
+const LAUNCH_A := 9.9          ## downward road acceleration at which the tyres leave the ground
 const AIR_STEER := 0.30
 const MAX_SINK := 11.0         ## fastest drop toward the road, so the longest jumps still land softly enough
 const MAX_CLIMB := 3.0         ## m/s; when climbing faster the rider soaks up the hill until nearer the top
@@ -381,7 +380,7 @@ func _launch(st: Dictionary, v: float, grade: float, bend: float) -> void:
 	var fall := -bend * v * v
 	if v < 14.0 or fall < LAUNCH_A or grade * v > MAX_CLIMB or float(st["ground_t"]) < SETTLE_TIME:
 		return
-	var up := clampf(3.6 + (fall - LAUNCH_A) * 0.06, 3.6, 5.5)
+	var up := 0.1                  # no kick: the road falls away and the bike flies on
 	st["vh"] = up
 	st["vy"] = grade * v + up
 	st["h"] = 0.01
@@ -396,7 +395,7 @@ func _fly(st: Dictionary, thr: float, bar: float, road: Dictionary, dt: float) -
 	var k: float = _clean(road.get("curvature", 0.0), -0.2, 0.2)
 	var grade: float = _clean(road.get("grade", 0.0), -0.6, 0.6)
 	st["air_time"] = float(st["air_time"]) + dt
-	st["vy"] = float(st["vy"]) - AIR_GRAVITY * (1.0 if float(st["air_time"]) < MAX_AIR else 3.0) * dt
+	st["vy"] = float(st["vy"]) - AIR_GRAVITY * dt
 	var vh: float = clampf(float(st["vy"]) - grade * v, -MAX_SINK, 20.0)
 	st["vy"] = vh + grade * v
 	var h: float = float(st["h"]) + vh * dt
