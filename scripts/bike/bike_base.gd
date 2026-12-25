@@ -24,7 +24,6 @@ const GEAR_TOP: Array[float] = [0.24, 0.38, 0.53, 0.69, 0.85, 1.04]
 const GEAR_PULL: Array[float] = [1.12, 1.02, 0.86, 0.71, 0.58, 0.47]
 const DRIFT := 0.30            ## drift speed = curvature * speed^2 * DRIFT
 const MAX_LEAN := PI / 4.0
-const LEAN_TAU := 0.15
 const OFF_ROAD_CAP := 0.45     ## of top speed
 const SLIDE_MAX := 25.0
 const RUN_SPEED := 5.6
@@ -136,6 +135,17 @@ var _mount_from := Vector3.ZERO  # lateral, forward, heading in the frame of the
 var _still := 0.0
 var _fork_v := 0.0
 var _shock_v := 0.0
+var _rp: RideParams            # chassis numbers for these stats, see chassis()
+var _rp_stats: Dictionary
+var _drive := 0.0              # throttle as the engine has answered it
+var _bite := 0.0               # brake as the pads have answered it
+var _lat_a := 0.0              # sideways pull of the tyres, builds up as the bike rolls over
+var _lat_j := 0.0
+var _bar := 0.0                # how far the bars were turned a moment ago
+var _lean_v := 0.0
+var _yaw := 0.0                # the rear tyre stepping out, radians
+var _heavy := 1.0              # weight on the road: below 1 over crests, above 1 in dips
+var _climb := 0.0
 var _ended_off := false        # BUSTED or FINISHED while off the bike
 var _ended_body: State = State.ON_FOOT
 
@@ -214,7 +224,7 @@ func place() -> void:
 
 ## Yaw of the bike relative to the road, from its lateral motion.
 func heading() -> float:
-	return -atan2(lateral_v, maxf(speed, 7.0)) * 0.85
+	return -atan2(lateral_v, maxf(speed, 7.0)) * 0.85 - _yaw * clampf(speed / 10.0, 0.0, 1.0)
 
 
 ## Road frame that also works before the start and past the end of the track.
@@ -352,30 +362,55 @@ func finish() -> void:
 
 ## ---- riding -------------------------------------------------------------------------------
 
-## The only place riding physics happens, on the ground and in the air. A RideModel can replace
-## the body of this function. It must update: s, x, h, speed, lateral_v, vh, lean, gear, rpm01,
-## slip, off_road, wobble, accel_g, fork, shock, pitch, slip_front, slip_rear, load_front, the
-## RIDING/AIRBORNE state, and emit gear_changed and landed.
+## The only place riding physics happens, on the ground and in the air. How fast, how far and which
+## bends hold is set by the shop stats; RideParams gives each kind of bike its weight, roll and springs.
 func integrate(dt: float, thr: float, brk: float, str_in: float) -> void:
+	var p := chassis()
+	if speed < 0.5:                # standing, or just back on the bike: nothing left over from before
+		_lat_a = 0.0
+		_lat_j = 0.0
+		_lean_v = 0.0
+		_yaw = 0.0
+		_heavy = 1.0
+	# The engine and the brakes answer a moment after the hand.
+	_drive = lerpf(_drive, thr, 1.0 - exp(-dt / (0.05 if thr > _drive else 0.04)))
+	_bite = lerpf(_bite, brk, 1.0 - exp(-dt / (0.06 if brk > _bite else 0.03)))
 	if h > 0.0:
 		_fly(dt, thr, str_in)
 	else:
-		_ride(dt, thr, brk, str_in)
-	_suspend(dt, thr, brk, str_in)
+		_ride(dt, _drive, _bite, str_in, p)
+	_suspend(dt, thr, brk, p)
 
 
-## Fork and shock as two spring-dampers fed by weight transfer, road texture and landings.
-func _suspend(dt: float, thr: float, brk: float, str_in: float) -> void:
+## Weights, lengths and springs of this kind of bike.
+func chassis() -> RideParams:
+	if _rp == null or not is_same(stats, _rp_stats):
+		_rp = RideParams.make(stats)
+		_rp_stats = stats
+	return _rp
+
+
+## Fork and shock as two spring-dampers fed by the weight on each tyre, road texture and landings.
+func _suspend(dt: float, thr: float, brk: float, p: RideParams) -> void:
 	var v01 := clampf(speed / _stat("top_speed"), 0.0, 1.1)
 	var flying := h > 0.0
-	load_front = 0.0 if flying else clampf(0.5 - accel_g * 0.03, 0.08, 0.95)
+	# Braking throws weight onto the front tyre, power onto the rear; crests lift both, dips press both.
+	var shift := accel_g * p.cg_h / (RideParams.G * p.wheelbase)
+	load_front = 0.0 if flying else clampf(p.front_static - shift, 0.03, 0.97)
+	var press := _heavy / maxf(cos(lean), 0.7)
 	var bump := (sin(s * 1.7) + sin(s * 0.53 + 1.0)) * 0.0016 * v01
 	bump += sin(s * 2.9) * 0.013 * off_road * clampf(speed / 10.0, 0.0, 1.0)
 	var reach := minf(_gap * 0.6, 0.05)
-	var fork_to := -0.05 if flying else -reach + (load_front - 0.5) * 0.14 + absf(lean) * 0.012 + bump
-	var shock_to := -0.05 if flying else -reach + (0.5 - load_front) * 0.10 + absf(lean) * 0.012 + sin((s - 1.41) * 1.7) * 0.0016 * v01
-	_fork_v += ((fork_to - fork) * 300.0 - _fork_v * 21.0) * dt
-	_shock_v += ((shock_to - shock) * 260.0 - _shock_v * 20.0) * dt
+	var fork_to := -0.05
+	var shock_to := -0.05
+	if not flying:
+		fork_to = -reach + p.travel_f * 0.36 * (load_front * press / p.front_static - 1.0) + bump
+		shock_to = -reach + p.travel_r * 0.36 * ((1.0 - load_front) * press / (1.0 - p.front_static) - 1.0)
+		shock_to += sin((s - p.wheelbase) * 1.7) * 0.0016 * v01
+	var firm := p.spring * p.spring
+	var damping := 2.0 * p.damp * p.spring
+	_fork_v += ((fork_to - fork) * firm - _fork_v * damping) * dt
+	_shock_v += ((shock_to - shock) * firm - _shock_v * damping) * dt
 	fork = clampf(fork + _fork_v * dt, -0.05, 0.10)
 	shock = clampf(shock + _shock_v * dt, -0.05, 0.09)
 	var want := 0.0
@@ -384,16 +419,17 @@ func _suspend(dt: float, thr: float, brk: float, str_in: float) -> void:
 		var path := atan(_vy / maxf(speed, 5.0)) - atan(float(track.grade(s)))
 		var near := 1.0 - smoothstep(0.15, 0.55, h / maxf(-vh, 0.01)) if vh < 0.0 else 0.0
 		want = lerpf(clampf(path + 0.02, -0.10, 0.25), 0.05, near) + thr * 0.02 - brk * 0.03
-	elif gear == 1 and thr > 0.9 and speed > 3.0:
-		want = clampf((accel_g - 6.0) * 0.035, 0.0, 0.16)          # strong bikes lift the front
-	elif brk > 0.9 and speed > 12.0 and off_road < 0.1:
-		want = -clampf((-accel_g - 11.0) * 0.010, 0.0, 0.04)
+	elif accel_g > 0.0 and speed > 3.0:
+		want = clampf((accel_g / p.wheelie_a - 0.62) * 0.45, 0.0, 0.18)       # no weight left in front
+	elif speed > 8.0 and off_road < 0.1:
+		want = -clampf((-accel_g / p.stoppie_a - 1.0) * 0.20, 0.0, 0.05)      # or none behind
 	pitch = lerpf(pitch, want, 1.0 - exp(-7.0 * dt))
-	slip_front = maxf(slip * 0.6, brk * absf(str_in) * v01 * 0.7) if not flying else 0.0
-	slip_rear = slip if not flying else 0.0
+	if flying:
+		slip_front = 0.0
+		slip_rear = 0.0
 
 
-func _ride(dt: float, thr: float, brk: float, str_in: float) -> void:
+func _ride(dt: float, thr: float, brk: float, str_in: float, p: RideParams) -> void:
 	var top := _stat("top_speed")
 	var handling := _stat("handling")
 	var v01 := clampf(speed / top, 0.0, 1.2)
@@ -405,6 +441,14 @@ func _ride(dt: float, thr: float, brk: float, str_in: float) -> void:
 	off_road = clampf(beyond / 1.5, 0.0, 1.0)
 	var grip := lerpf(1.0, 0.55, off_road)
 
+	# Each tyre has one grip to share between turning and stopping or pulling.
+	var lat_max := minf(speed * 0.55, lerpf(13.0, 10.0, v01)) * handling * grip
+	var push_wide := k * speed * speed * DRIFT
+	var rolling := clampf((speed - 3.0) / 7.0, 0.0, 1.0)
+	var side := maxf(absf(push_wide) / maxf(lat_max, 1.0) * rolling, absf(_lat_a) / (p.lat_lean * 1.85 * handling * grip))
+	var spare := sqrt(1.0 - 0.6 * minf(side * side, 1.0))
+	var stopping := brk * _stat("brake") * grip * spare * clampf(_heavy, 0.6, 1.0) * clampf(speed / 1.5, 0.0, 1.0)
+
 	# Longitudinal.
 	_update_gearbox(dt, thr)
 	var pull := _stat("accel") * GEAR_PULL[gear - 1] * thr
@@ -413,23 +457,25 @@ func _ride(dt: float, thr: float, brk: float, str_in: float) -> void:
 	pull *= lerpf(1.0, 0.8, off_road)
 	var drag := _stat("accel") * GEAR_PULL[5] * v01 * v01 * (1.0 - 0.20 * slipstream)
 	var a := pull * (1.0 + 0.10 * slipstream) - drag
-	a -= (1.0 - thr) * 1.6 * clampf(speed / 6.0, 0.0, 1.0)
-	a -= brk * _stat("brake") * grip * clampf(speed / 1.5, 0.0, 1.0)
+	# Engine braking: strong at high revs and in low gears.
+	var revs := speed / (top * GEAR_TOP[gear - 1])
+	a -= (1.0 - thr) * lerpf(0.5, 2.3, clampf(revs, 0.0, 1.0)) * lerpf(1.25, 0.9, (gear - 1) / 5.0) * clampf(speed / 6.0, 0.0, 1.0)
+	a -= stopping
 	a -= 4.5 * float(track.grade(s)) * clampf(speed / 4.0, 0.0, 1.0)
 	a -= off_road * clampf(speed / 4.0, 0.0, 1.0)
 	var cap := top * OFF_ROAD_CAP
 	if off_road > 0.0 and speed > cap * 0.94:
 		a -= off_road * (4.0 + (speed - cap * 0.94) * 1.1)
-	a -= slip * 2.5
+	a -= slip * 2.5 * minf(side, 1.0)
 	a -= absf(str_in) * 0.5 * v01
 	speed = maxf(0.0, speed + a * dt)
 	accel_g = lerpf(accel_g, a, 1.0 - exp(-7.0 * dt))
 	slipstream = move_toward(slipstream, 0.0, dt * 1.5)
 
 	# Lateral: the bars ask for a sideways speed, the bend pushes wide.
-	var lat_max := minf(speed * 0.55, lerpf(13.0, 10.0, v01)) * handling
-	lat_max *= grip * lerpf(1.0, 1.12, brk)
-	var bend := k * speed * speed * DRIFT
+	# A little brake loads the front tyre and helps it turn; all of it uses the grip up.
+	lat_max *= 1.0 + 0.30 * brk * (1.0 - brk)
+	var bend := push_wide
 	if bend_carry > DRIFT:
 		# More steering for the player, but full lock still holds every bend the rivals can hold.
 		bend = signf(k) * clampf(absf(k) * speed * speed * bend_carry, absf(bend), maxf(absf(bend), lat_max * 0.78))
@@ -438,13 +484,34 @@ func _ride(dt: float, thr: float, brk: float, str_in: float) -> void:
 	_shove = lerpf(_shove, 0.0, 1.0 - exp(-3.2 * dt))
 	var target := str_in * lat_max - bend + shimmy + _shove
 	var response := lerpf(7.5, 4.0, clampf(v01, 0.0, 1.0)) * handling * grip
-	if absf(target) < absf(lateral_v) and absf(str_in) < 0.1:
-		response *= straighten
-	lateral_v = lerpf(lateral_v, target, 1.0 - exp(-response * dt))
+	# The tyres pull sideways only as fast as the bike rolls over, and it rolls slower at speed.
+	var rate := 2.0 / (p.roll_tau * lerpf(0.80, 1.15, clampf(v01, 0.0, 1.0)))
+	var pull_max := p.lat_lean * 1.6 * handling * grip
+	var catch := minf(rate * 3.5, 45.0)          # the tyres push before the lean has finished
+	if _lat_a * lateral_v < 0.0 or (target - lateral_v) * _lat_a < 0.0:
+		catch *= 1.4                 # and let go quicker still
+	_bar = lerpf(_bar, absf(str_in), 1.0 - exp(-dt * catch * 0.5))
+	if absf(target) < absf(lateral_v) and _bar < 0.1:
+		response *= lerpf(1.0, straighten, clampf(speed / 8.0, 0.0, 1.0))     # nobody drifts sideways at a standstill
+	response = 1.0 / maxf(1.0 / response - 2.0 / catch, 0.05)      # so a change of line takes no longer in all
+	var ask := clampf((target - lateral_v - _lat_a / catch) * response, -pull_max, pull_max)
+	var pulled := RideParams.settle(_lat_a, _lat_j, ask, catch, dt)
+	_lat_a = pulled.x
+	_lat_j = pulled.y
+	var direct := 1.0 - clampf((speed - 2.0) / 8.0, 0.0, 1.0)      # at walking pace the bars steer
+	lateral_v += lerpf(_lat_a, ask, direct) * dt
+
+	# What is asked beyond the grip slides: the front runs wide, the rear steps out.
 	var over := (absf(bend) - lat_max) / maxf(lat_max, 1.0)
 	var skid := clampf(over * 1.6, 0.0, 1.0) * clampf(speed / 10.0, 0.0, 1.0)
-	skid = maxf(skid, brk * absf(str_in) * v01 * 0.7)
-	slip = lerpf(slip, skid, 1.0 - exp(-8.0 * dt))
+	var front_use := sqrt(pow(brk * minf(_stat("brake") * 0.92 / p.stoppie_a, 0.95), 2.0) + side * side)
+	var rear_use := sqrt(pow(pull * (1.0 - side * 0.3) / (p.wheelie_a * 1.25), 2.0) + side * side)
+	rear_use = maxf(rear_use, front_use * (1.0 + 0.15 * brk))     # hard braking leaves the rear light
+	var ease_in := 1.0 - exp(-8.0 * dt)
+	slip_front = lerpf(slip_front, maxf(skid * 0.6, clampf((front_use - 1.0) * 1.6, 0.0, 1.0) * rolling), ease_in)
+	slip_rear = lerpf(slip_rear, maxf(skid, clampf((rear_use - 1.0) * 1.6, 0.0, 1.0) * rolling), ease_in)
+	slip = maxf(slip_front, slip_rear)
+	_yaw = lerpf(_yaw, clampf(slip_rear * 0.30, 0.0, 0.16) * signf(lean) * clampf(absf(lean) * 4.0, 0.0, 1.0) * rolling, 1.0 - exp(-6.0 * dt))
 
 	# Wobble settles unless the ground keeps feeding it.
 	wobble = maxf(0.0, wobble - dt * (0.55 + 0.25 * handling))
@@ -460,11 +527,26 @@ func _ride(dt: float, thr: float, brk: float, str_in: float) -> void:
 			wobble = minf(1.2, wobble + 0.35)
 			speed *= 0.94
 		lateral_v = -lateral_v * 0.25
+		_lat_a = 0.0
+		_lat_j = 0.0
 
 	var want := atan(k * speed * speed / 18.0) * bend_lean
 	want += str_in * 0.52 * clampf(speed / 12.0, 0.0, 1.0) + shimmy * 0.05
-	want = clampf(want, -MAX_LEAN, MAX_LEAN)
-	lean = lerpf(lean, want, 1.0 - exp(-dt / LEAN_TAU))
+	want += clampf(_lat_a / p.lat_lean, -1.0, 1.0) * 0.10          # further over while it changes line
+	want = clampf(want, -p.max_lean, p.max_lean)
+	# A bike has weight to roll: it starts slowly, tips in, and comes upright quicker than it went down.
+	var fastest := p.roll_rate
+	if (want - lean) * lean < 0.0:
+		rate *= 1.3
+		fastest *= 1.7
+	var rolled := RideParams.settle(lean, _lean_v, want, rate, dt)
+	_lean_v = clampf(rolled.y, -fastest, fastest)
+	lean = clampf(rolled.x, lean - fastest * dt, lean + fastest * dt)
+
+	# How hard the road presses back over crests and through dips.
+	var climb := float(track.grade(s)) * speed
+	_heavy = lerpf(_heavy, clampf(1.0 + (climb - _climb) / dt / AIR_GRAVITY, 0.2, 1.6), 1.0 - exp(-12.0 * dt))
+	_climb = climb
 
 	_check_launch(dt)
 
@@ -523,6 +605,12 @@ func _fly(dt: float, thr: float, str_in: float) -> void:
 	lateral_v = lerpf(lateral_v, str_in * 10.0 * _stat("handling"), 1.0 - exp(-4.0 * 0.3 * dt))
 	x = _keep_in(x + lateral_v * dt, s)
 	lean = lerpf(lean, str_in * 0.25, 1.0 - exp(-3.0 * dt))
+	_lat_a = 0.0
+	_lat_j = 0.0
+	_lean_v = 0.0
+	_yaw = lerpf(_yaw, 0.0, 1.0 - exp(-6.0 * dt))
+	_heavy = 1.0
+	_climb = climb
 	rpm01 = lerpf(rpm01, 0.15 + 0.85 * thr, 1.0 - exp(-5.0 * dt))
 	accel_g = lerpf(accel_g, 0.0, 1.0 - exp(-5.0 * dt))
 	slip = 0.0

@@ -127,6 +127,15 @@ func torque_at(revs: float) -> float:
 	return lerpf(torque[i], torque[i + 1], f - i)
 
 
+## Moves a value to a target like something with weight on a firm spring: slow start, no overshoot.
+## Exact for any step length. Returns the new value and its speed.
+static func settle(at: float, going: float, to: float, rate: float, dt: float) -> Vector2:
+	var gap := at - to
+	var push := (going + rate * gap) * dt
+	var left := exp(-rate * dt)
+	return Vector2(to + (gap + push) * left, (going - rate * push) * left)
+
+
 static func _num(d: Dictionary, key: String, fallback: float) -> float:
 	var v := float(d.get(key, fallback))
 	return v if is_finite(v) else fallback

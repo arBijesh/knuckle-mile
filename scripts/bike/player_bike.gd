@@ -15,9 +15,10 @@ func _init() -> void:
 	apply_steering_help("low")
 
 
-## "high" follows the road almost by itself, "low" needs steering through every bend, "off" gives no help.
+## "high" follows the road almost by itself, "low" needs steering through every bend, "off" gives no help:
+## the bike runs on the way it points until you steer back, and only leans when you steer.
 func apply_steering_help(level: String) -> void:
-	var v: Array = {"off": [0.95, 0.30, 0.25], "low": [0.72, 0.45, 0.40], "high": [DRIFT, 1.0, 1.0]}.get(level, [0.72, 0.45, 0.40])
+	var v: Array = {"off": [0.95, 0.0, 0.0], "low": [0.72, 0.45, 0.40], "high": [DRIFT, 1.0, 1.0]}.get(level, [0.72, 0.45, 0.40])
 	bend_carry = v[0]
 	straighten = v[1]
 	bend_lean = v[2]

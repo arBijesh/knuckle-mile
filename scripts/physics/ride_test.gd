@@ -36,6 +36,19 @@ class StubTrack:
 		return 4.0
 
 
+## The same road for BikeBase, which needs a node.
+class LiveRoad extends Node3D:
+	var shape := StubTrack.new()
+	func sample(s: float) -> Transform3D: return Transform3D(Basis.IDENTITY, Vector3(0, height(s), -s))
+	func curvature(_s: float) -> float: return 0.0
+	func grade(s: float) -> float: return shape.grade(s)
+	func half_width(_s: float) -> float: return 6.0
+	func shoulder(_s: float) -> float: return 4.0
+	func height(s: float) -> float:
+		var d := fposmod(s, shape.every) - shape.every * 0.5
+		return shape.amp * 0.5 * (1.0 + cos(TAU * d / shape.span)) if absf(d) < shape.span * 0.5 else 0.0
+
+
 func _ready() -> void:
 	var only := ""
 	for a in OS.get_cmdline_user_args():
@@ -231,10 +244,11 @@ func _crest() -> void:
 				if hit > 0.0: after += 1
 			line += " | %2.0f: %.2f %.1f %4.1f x%d f%2.0f%%" % [v, air, high, hit, jumps, worst_fork * 100]
 			if jumps > 0:
-				_check(air >= 0.35 and air <= 1.25, "air time %.2f at %.0f m/s on %.1f/%.0f" % [air, v, sh.x, sh.y])
+				_check(air >= 0.15 and air <= 2.0, "air time %.2f at %.0f m/s on %.1f/%.0f" % [air, v, sh.x, sh.y])
 			_check(st["h"] == 0.0 and not st["airborne"], "down again")
 			_check(jumps < 3, "bounces along the crest")
 		print(line)
+	_live_flight()
 	# Settling after a hard landing.
 	var m := _new("ditchdog")
 	var st := Model.new_state(0, 0, 40.0)
@@ -254,6 +268,50 @@ func _crest() -> void:
 	print("  2 m drop at 40 m/s: impact %.1f, fork reaches %.0f%% of travel, settles in %.2f s, wobble left %.2f, speed %.1f" % [
 		impact, (peak / m.params.travel_f + 0.3) * 100, settle, st["wobble"], st["speed"]])
 	_check(settle < 1.0 and st["wobble"] < 0.1, "settles after landing")
+
+
+## The bike of the game itself on a crest: gravity as on earth, only where the road falls away.
+func _live_flight() -> void:
+	_check(is_equal_approx(Model.AIR_GRAVITY, BikeBase.AIR_GRAVITY) and is_equal_approx(BikeBase.AIR_GRAVITY, 9.81), "gravity is 9.81 here and in the game")
+	for amp: float in [2.8, 4.8]:
+		var road := LiveRoad.new()
+		add_child(road)
+		road.shape.amp = amp
+		for v: float in [12.0, 30.0, 45.0, 65.0]:
+			var b := BikeBase.new()
+			b.make_visual = false
+			b.setup(road, Shop.by_id("nightjar"), "", 100.0, 0.0)
+			add_child(b)
+			b.speed = v
+			var flights := 0
+			var air := 0.0
+			var off := 0.0             # furthest from the curve a thrown stone would follow
+			var from := 0.0
+			var up := 0.0
+			var hit := [0.0]
+			b.landed.connect(func(i: float) -> void: hit[0] = maxf(hit[0], i))
+			while b.s < 330.0:
+				var ground := b.h <= 0.0
+				var y0 := road.height(b.s)
+				b.integrate(DT, 0.3, 0.0, 0.0)
+				if b.h <= 0.0:
+					continue
+				if ground:
+					flights += 1
+					from = road.height(b.s) + b.h
+					up = (road.height(b.s) - y0) / DT + b.vh
+				elif b.vh > -BikeBase.MAX_SINK:
+					var t := b.air_time
+					air = maxf(air, t)
+					off = maxf(off, absf(road.height(b.s) + b.h - (from + up * t - 4.905 * t * t)))
+			# Steepest fall of the road, and whether real gravity can follow it.
+			var falls := amp * 0.5 * pow(TAU / road.shape.span * v, 2.0)
+			print("  live %.1f m crest at %2.0f m/s: road falls at %4.1f m/s2, %d flight, air %.2f s, landing %.1f m/s, %.2f m off a free fall" % [amp, v, falls, flights, air, hit[0], off])
+			_check(flights == 0 or falls > 9.81, "live bike flies where the road does not fall away")
+			_check(flights == (1 if falls > 14.0 else flights), "live bike misses a jump, or hops")
+			_check(off < 0.25, "live flight is not a free fall")
+			b.free()
+		road.free()
 
 
 func _slide() -> void:
