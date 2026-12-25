@@ -230,7 +230,7 @@ func place() -> void:
 
 ## Yaw of the bike relative to the road, from its lateral motion.
 func heading() -> float:
-	return -atan2(lateral_v - _shove * 0.8, maxf(speed, 3.5)) - _yaw * clampf(speed / 10.0, 0.0, 1.0)
+	return -atan2(lateral_v - _shove * 0.8, maxf(speed, 5.0)) - _yaw * clampf(speed / 10.0, 0.0, 1.0)
 
 
 ## Road frame that also works before the start and past the end of the track.
@@ -530,14 +530,14 @@ func _ride(dt: float, thr: float, brk: float, str_in: float, p: RideParams) -> v
 	var give := minf(side_max, speed * speed / TURN_ACROSS)
 	var most := maxf(give, minf(maxf(absf(needs), absf(tips_in)) + give * 0.95, lat_max * 3.6))      # bends hold more than a real road would
 	ask = clampf(ask, -most if tips_in < 0.0 else -give, most if tips_in > 0.0 else give)
-	if _lat_a == 0.0 and state_time <= dt * 1.5:
+	if _lat_a == 0.0 and state_time <= dt * 1.5 and speed > 5.0:
 		# Down from a jump: the tyres grip with the lean he has, and for the bend if he already steers into it.
 		_lat_a = lerpf(RideParams.G * tan(clampf(lean, -0.5, 0.5)), needs, clampf(str_in * signf(needs) * 1.2, 0.0, 0.9))
 	var tip := lean - p.lean_for(_lat_a)          # what a kick or a landing has added
 	var was := _lat_a
 	var pulled := RideParams.settle(_lat_a, _lat_j, ask, quick * (1.25 if absf(ask) < absf(_lat_a) else 1.0), dt)
 	var turned := absf(p.lean_for(pulled.x) - p.lean_for(was)) / dt
-	var share := minf(1.0, p.roll_rate * RideParams.ROLL_RATE_USE * skilled / maxf(turned, 0.01))
+	var share := minf(1.0, p.roll_rate * RideParams.ROLL_RATE_USE * skilled * clampf(speed / 9.0, 0.35, 1.0) / maxf(turned, 0.01))
 	_lat_a = lerpf(was, pulled.x, share)
 	_lat_j = pulled.y * share
 	lateral_v += (_lat_a - needs + tip * 3.0 * rolling) * dt

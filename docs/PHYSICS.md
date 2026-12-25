@@ -7,12 +7,20 @@ Live riding is BikeBase.integrate() in scripts/bike/bike_base.gd, for the player
   - weight transfer: load_front, fork dive, front wheel lift and stoppie, light over crests, heavy in dips;
   - one grip per tyre, shared by turning and braking or pulling: slip_front, slip_rear, a tail that steps out
     (looks only, it never steers), about 37% less braking at the very limit of a bend;
-  - roll with weight: sideways pull and lean build up and fade (RideParams.settle), heavy bikes slower;
-  - engine braking by revs and gear; throttle and brakes answer after 0.03 to 0.06 s.
-  Not changed by it: steering help, jumps, top speeds, gear ratios, the speed a bend can be held at.
+  - the lean moves the bike: _lat_a is the pull of the tyres in the world, and lean = RideParams.lean_for(_lat_a), so
+    tan(lean) = v*v / (r*g) up to about 45 degrees. Deeper it stays behind (RideParams.DEEPEST), because the tightest
+    bends are still ridden at 2 to 4 g. A swerve on a straight has 1.0 to 1.3 g (SIDE_USE), less on wet, dirt and braking.
+    Whatever is added to `lean` from outside (a kick) shows on top and fades. Rivals roll 1.4 times quicker than the player;
+  - rear_brake (player): about 4 m/s^2, turns in a little tighter, slides the tail when leaned over; never throws him off;
+  - _lift: power wheelies (strong bikes, low gears, upright, on the throttle) and a light rear wheel at full braking;
+  - slipstream: up to 14% less wind behind riders and vehicles (Rival.wake_of), builds up in about 0.7 s;
+  - a hit moves a bike about 1 m; the shaking (wobble) takes steering, grip and speed. The player's third quick kick
+    in a row knocks a rival off (Combat.SHAKEN);
+  - engine braking by revs and gear; throttle and brakes answer after 0.03 to 0.10 s.
+  Not changed by it: jumps, top speeds, gear ratios.
   Check with scenes/test_ride.tscn (numbers for every bike and a lone lap of every venue).
   Steering help (player_bike.gd): "low" is the default; "off" is truly off, the bike keeps the way it points until
-  the player steers back, and never leans into a bend by itself.
+  the player steers back, and never leans into a bend by itself. With "low" a bike already leaned into a bend stays over for a moment.
 RideModel below is an earlier stand-alone version with its own speeds. Only its test (test_ride_physics.tscn) uses
 it; that test also flies the live bike over crests and checks real gravity, 9.81.
 P1 riding, scripts/physics/ride_*.gd (pure functions/RefCounted, no scene access):

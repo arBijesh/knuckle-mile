@@ -329,7 +329,10 @@ func _autotest(args: PackedStringArray) -> void:
 ## Steers toward the right-hand lane with key presses and throws a punch now and then.
 func _ride_by_hand() -> void:
 	var p := race.player
-	var want := 3.0 - p.x - p.lateral_v * 0.6 + race.track.curvature(p.s + p.speed * 0.6) * 260.0
+	# Like a person he sees how far the bike leans and where that will take it.
+	var v2 := p.speed * p.speed
+	var going := p.lateral_v + (tan(p.lean) * 9.81 - race.track.curvature(p.s) * v2) * 0.25
+	var want := 3.0 - p.x - going * 0.7 + race.track.curvature(p.s + p.speed * 0.5) * v2 * 0.22
 	for a: String in ["left", "right"]:
 		var on := want < -0.5 if a == "left" else want > 0.5
 		if on:
