@@ -84,6 +84,7 @@ Autoloads: Save (cash, owned, current_bike, tier, results, grudges, settings), S
 ## Input actions
 throttle W/Up/RT, brake S/Down/LT, left A/Left, right D/Right, punch J/X-button, kick K/A-button,
 weapon L/B-button, look_back C/LB, pause Esc/Start.
+Any controller works. `InputSetup.shake()` vibrates the one in use; the player can turn it off in Options.
 
 ## Budget
 60 fps at 1080p on an Apple M5: < 2000 draw calls, MultiMesh for repeated props, one shadowed sun.

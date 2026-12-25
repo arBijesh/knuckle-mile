@@ -26,6 +26,8 @@ var _active: int = 0
 var _fade: float = CROSSFADE
 var _stopping: bool = true
 var _queue: Array[String] = []
+var _wanted: String = ""     # the track to start as soon as it is in memory
+var _reading: String = ""    # the track a background thread is reading now
 
 
 func _ready() -> void:
@@ -40,7 +42,7 @@ func _ready() -> void:
 
 
 func play_menu() -> void:
-	if mode == "menu" and not _stopping:
+	if mode == "menu" and (_wanted != "" or not _stopping):
 		return
 	mode = "menu"
 	_queue = _matching(MENU_WORDS)
@@ -50,7 +52,7 @@ func play_menu() -> void:
 
 
 func play_race(venue_id: String) -> void:
-	if mode == venue_id and not _stopping:
+	if mode == venue_id and (_wanted != "" or not _stopping):
 		return
 	mode = venue_id
 	_queue = playlist_for(venue_id)
@@ -60,6 +62,7 @@ func play_race(venue_id: String) -> void:
 func stop(fade: float = 1.5) -> void:
 	_fade = maxf(fade, 0.02)
 	_stopping = true
+	_wanted = ""
 	mode = ""
 	current = ""
 
@@ -98,14 +101,48 @@ func _race_tracks() -> Array[String]:
 	return out
 
 
+## Tracks are several megabytes, so a background thread reads them; what plays now goes on meanwhile.
 func _next() -> void:
-	var s: AudioStream = null
-	while s == null and not _queue.is_empty():
-		var path: String = _queue.pop_front()
-		s = SfxScript.load_stream(path)
-		if s != null:
-			_queue.append(path)
-			current = path
+	if not _queue.is_empty():
+		_wanted = _queue.pop_front()
+		current = _wanted
+		_read()
+		return
+	_wanted = ""
+	_start(null)
+
+
+func _read() -> void:
+	if _reading != "" or _wanted == "":
+		return
+	if ResourceLoader.exists(_wanted) and ResourceLoader.load_threaded_request(_wanted, "AudioStream") == OK:
+		_reading = _wanted
+	else:
+		_arrived(_wanted, SfxScript.load_stream(_wanted))
+
+
+func _poll() -> void:
+	if _reading == "" or ResourceLoader.load_threaded_get_status(_reading) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	var path: String = _reading
+	_reading = ""
+	var s: AudioStream = ResourceLoader.load_threaded_get(path) as AudioStream
+	if path == _wanted:
+		_arrived(path, s)
+	else:                        # another track was asked for in the meantime
+		_read()
+
+
+func _arrived(path: String, s: AudioStream) -> void:
+	_wanted = ""
+	if s == null:
+		_next()
+		return
+	_queue.append(path)
+	_start(s)
+
+
+func _start(s: AudioStream) -> void:
 	_fade = CROSSFADE
 	if s == null:
 		push_warning("Music: no recordings in %s for '%s'; staying silent" % [DIR, mode])
@@ -121,14 +158,23 @@ func _next() -> void:
 	_stopping = false
 
 
+## Lets go of every recording, before the game closes.
+func silence() -> void:
+	stop(0.02)
+	for p: AudioStreamPlayer in _players:
+		p.stop()
+		p.stream = null
+
+
 func _process(dt: float) -> void:
+	_poll()
 	for i: int in 2:
 		var goal: float = 1.0 if i == _active and not _stopping else 0.0
 		_levels[i] = move_toward(_levels[i], goal, dt / _fade)
 		_players[i].volume_db = TRIM_DB + linear_to_db(maxf(sin(_levels[i] * PI * 0.5), 0.0001))
 		if goal == 0.0 and _levels[i] == 0.0 and _players[i].playing:
 			_players[i].stop()
-	if _stopping or current == "":
+	if _stopping or current == "" or _wanted != "":
 		return
 	var p: AudioStreamPlayer = _players[_active]
 	var length: float = p.stream.get_length()

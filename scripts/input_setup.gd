@@ -16,6 +16,34 @@ const AXES := {
 	"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
 }
 
+## The controller in use, or -1 while the keyboard is. Only a controller that is being used shakes.
+static var pad := -1
+static var vibration := true         ## option
+
+
+## Which device an event came from; menu noise from a resting stick does not count.
+static func note_device(e: InputEvent) -> void:
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
+		pad = e.device
+	elif e is InputEventKey or e is InputEventMouseButton:
+		pad = -1
+
+
+## weak is the light buzzing motor, strong the heavy one, 0..1. A softer shake never cuts a harder one short.
+static func shake(weak: float, strong: float, seconds: float) -> void:
+	if not vibration or pad < 0:
+		return
+	var now := Input.get_joy_vibration_strength(pad)
+	if Input.get_joy_vibration_remaining_duration(pad) > 0.02 and now.x + now.y > weak + strong:
+		return
+	Input.start_joy_vibration(pad, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), seconds)
+
+
+static func still() -> void:
+	if pad >= 0:
+		Input.stop_joy_vibration(pad)
+
+
 static func register() -> void:
 	for action in KEYS:
 		if InputMap.has_action(action):
@@ -28,9 +56,11 @@ static func register() -> void:
 		if PADS.has(action):
 			var button := InputEventJoypadButton.new()
 			button.button_index = PADS[action]
+			button.device = -1             # any controller, not only the first
 			InputMap.action_add_event(action, button)
 		if AXES.has(action):
 			var motion := InputEventJoypadMotion.new()
 			motion.axis = AXES[action][0]
 			motion.axis_value = AXES[action][1]
+			motion.device = -1
 			InputMap.action_add_event(action, motion)

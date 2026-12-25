@@ -9,6 +9,7 @@ const DEFAULT := "vsync"
 const DYNRES_NAME := "DynamicResolution"
 
 static var current := DEFAULT
+static var smooth := false      ## frames and physics steps do not line up: SmoothMotion fills in
 
 
 ## Applies a mode and returns the one used (an unknown name falls back to V-Sync).
@@ -34,9 +35,24 @@ static func apply(mode: String) -> String:
 				vsync = DisplayServer.VSYNC_DISABLED
 				cap = want
 	Engine.max_fps = cap
+	_set_smooth(vsync == DisplayServer.VSYNC_DISABLED or not lines_up(refresh_rate(), cap))
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_vsync_mode(vsync)
 	return mode
+
+
+## True when every frame shows the same number of physics steps. 59.94 Hz counts as 60: the engine evens
+## that out by itself. cap: a frame limit under the display's rate, 0 for none.
+static func lines_up(hz: float, cap := 0) -> bool:
+	var steps := Engine.physics_ticks_per_second / hz
+	var even := absf(steps - roundf(steps)) < 0.03 and steps > 0.9
+	return even and (cap == 0 or absf(hz / cap - roundf(hz / cap)) < 0.03)
+
+
+static func _set_smooth(on: bool) -> void:
+	smooth = on
+	# The engine's own evening-out shifts steps between frames, which would work against the drawing.
+	Engine.physics_jitter_fix = 0.0 if on else 0.5
 
 
 ## Refresh rate of the screen the window is on; 60 when macOS does not report one.

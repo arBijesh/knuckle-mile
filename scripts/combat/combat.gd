@@ -36,6 +36,13 @@ const PLAYER_ACTIVE := 0.10
 const PLAYER_KICK_PUSH := 1.4
 const HEAVY_STOP := 0.11
 const ALONGSIDE_BLEND := 0.25
+## A kick throws the whole bike over and back. Only the lean: how far he is pushed stays with MOVES.
+const ROCK := 10.5              ## rad/s at the moment of the kick
+const ROCK_PLAYER := 0.6        ## share for the player, who has to look at the road
+const ROCK_SWING := 0.75        ## seconds for one swing over and back
+const ROCK_FADE := 0.32
+const ROCK_WOBBLE := 0.25
+const ROCK_MAX := 0.95
 
 class Swing:
 	var kind: String
@@ -64,6 +71,7 @@ var rival_damage: float = 1.0   ## 0.6 in the first race
 var pickups: Array[Pickup] = []
 var stats: Dictionary = {"swings": 0, "hits": 0, "steals": 0, "pickups": 0}
 var _swings: Dictionary = {}    # BikeBase -> Swing
+var _rocked: Dictionary = {}    # BikeBase -> [seconds, signed strength]
 var _since_hit: Dictionary = {} # BikeBase -> seconds
 
 
@@ -170,6 +178,7 @@ func tick(dt: float) -> void:
 			missed.emit(b, w.kind)
 		if w.t >= w.total():
 			_end_swing(b)
+	_tick_rock(dt)
 	_tick_health(dt)
 	_tick_alongside(dt)
 	_tick_pickups(dt)
@@ -243,7 +252,7 @@ func _resolve(a: BikeBase, w: Swing) -> void:
 	# A heavier bike hits harder and is moved less.
 	var mass: float = clampf(float(a.stats.get("mass", 180.0)) / float(v.stats.get("mass", 180.0)), 0.75, 1.35)
 	var dir: float = signf(v.x - a.x) if absf(v.x - a.x) > 0.05 else float(w.side)
-	var pos: Vector3 = (a.global_position + v.global_position) * 0.5 + Vector3.UP * 1.1
+	var pos: Vector3 = (a.global_position + v.global_position) * 0.5 + Vector3.UP * (0.8 if w.kind == "kick" else 1.1)
 	var normal: Vector3 = (v.global_position - a.global_position).normalized()
 	_since_hit[v] = 0.0
 	stats["hits"] += 1
@@ -251,9 +260,24 @@ func _resolve(a: BikeBase, w: Swing) -> void:
 	landed.emit(a, v, w.kind, pos)
 	var push: float = float(m["push"]) * (PLAYER_KICK_PUSH if a.is_player and w.kind == "kick" else 1.0)
 	v.hit(dmg, dir * push * mass, a, w.kind)
+	if w.kind == "kick" and v.state == BikeBase.State.RIDING:
+		v.wobble = minf(1.2, v.wobble + ROCK_WOBBLE)
+		_rocked[v] = [0.0, dir * ROCK * mass * (ROCK_PLAYER if v.is_player else 1.0)]
 	impact.emit("bump" if heavy else "hit", pos, normal, clampf(dmg / 16.0, 0.2, 1.0))
 	hit_stop.emit(HEAVY_STOP if heavy else LIGHT_STOP, pos)
 	shake.emit(0.8 if heavy else 0.45, pos)
+
+
+## The bike's own steering keeps pulling the lean back, so this only has to push.
+func _tick_rock(dt: float) -> void:
+	for b: Variant in _rocked.keys():
+		var r: Array = _rocked[b]
+		r[0] += dt
+		if not is_instance_valid(b) or b.state != BikeBase.State.RIDING or r[0] > ROCK_SWING * 1.5:
+			_rocked.erase(b)
+			continue
+		var push: float = r[1] * cos(TAU * r[0] / ROCK_SWING) * exp(-r[0] / ROCK_FADE)
+		b.lean = clampf(b.lean + push * dt, minf(-ROCK_MAX, b.lean), maxf(ROCK_MAX, b.lean))
 
 
 func _tick_health(dt: float) -> void:

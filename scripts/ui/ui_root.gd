@@ -23,6 +23,7 @@ var _toast: PanelContainer
 var _toast_label: Label
 var _toast_left := 0.0
 var _garage_from := "title"
+var _deaf_until := 0
 var _options_from := "title"
 
 
@@ -140,6 +141,7 @@ func show_results(ledger: Dictionary, standings: Array = []) -> void:
 	s.ledger = ledger
 	s.standings = standings
 	_open(s, "results")
+	_deaf_until = Time.get_ticks_msec() + 500
 
 
 func leave_results(to: String) -> void:
@@ -250,6 +252,11 @@ func _process(delta: float) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	InputSetup.note_device(e)
+	# A kick or punch thrown as the race ends must not press a button on the results.
+	if screen_name == "results" and Time.get_ticks_msec() < _deaf_until and e is InputEventJoypadButton and e.pressed:
+		get_viewport().set_input_as_handled()
+		return
 	var pad := using_gamepad
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
 		pad = true

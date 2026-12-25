@@ -7,13 +7,17 @@ extends Node3D
 ## count: particles at strength 1. inherit: share of the body's velocity. bounce: chips land at spawn height.
 const KINDS := {
 	&"sparks": {"amount": 1024, "count": 70, "life": 0.85, "speed": 9.0, "spread": 0.75, "inherit": 0.55, "life_var": 0.75,
-		"draw": "fx_spark", "process": {"size_start": 0.008, "size_end": 0.003, "drag": 0.9, "bounce": 0.45, "stretch": 0.026}, "light": 5.0},
+		"draw": "fx_spark", "process": {"size_start": 0.0038, "size_end": 0.0015, "drag": 0.9, "bounce": 0.45, "stretch": 0.014, "stretch_max": 0.30}, "light": 5.0},
 	&"smoke": {"amount": 420, "count": 5, "life": 1.9, "speed": 1.0, "spread": 0.9, "inherit": 0.18, "life_var": 0.4,
 		"color": Color(0.74, 0.74, 0.76), "draw": "fx_smoke", "mat": {"opacity": 0.42, "soft_m": 0.4},
 		"process": {"size_start": 0.16, "size_end": 1.35, "drag": 2.2, "gravity": Vector3(0, 0.55, 0), "spin": 0.7}},
 	&"dust": {"amount": 420, "count": 6, "life": 2.4, "speed": 1.8, "spread": 0.9, "inherit": 0.20, "life_var": 0.4,
 		"color": Color(0.52, 0.42, 0.31), "draw": "fx_smoke", "mat": {"opacity": 0.40, "soft_m": 0.5},
 		"process": {"size_start": 0.22, "size_end": 1.9, "drag": 2.6, "gravity": Vector3(0, 0.12, 0), "spin": 0.5}},
+	# A boot landing in dusty leathers: denser and paler than road dust, and it stays with the riders for a moment.
+	&"puff": {"amount": 256, "count": 9, "life": 0.95, "speed": 2.2, "spread": 0.8, "inherit": 0.5, "life_var": 0.3,
+		"color": Color(0.66, 0.57, 0.45), "draw": "fx_smoke", "mat": {"opacity": 0.75, "soft_m": 0.25},
+		"process": {"size_start": 0.14, "size_end": 0.85, "drag": 1.3, "gravity": Vector3(0, -0.6, 0), "spin": 0.9}},
 	&"spray": {"amount": 420, "count": 6, "life": 0.7, "speed": 3.0, "spread": 0.6, "inherit": 0.35, "life_var": 0.3,
 		"color": Color(0.70, 0.74, 0.78), "draw": "fx_smoke", "mat": {"opacity": 0.16, "soft_m": 0.3},
 		"process": {"size_start": 0.10, "size_end": 0.80, "drag": 2.0, "gravity": Vector3(0, -3.0, 0), "spin": 0.4}},
@@ -38,6 +42,7 @@ const COMBOS := {
 	&"landing": [[&"dust", 0.6], [&"smoke", 0.5]],
 	&"hit": [[&"dust", 0.12]],
 	&"blow": [[&"dust", 0.9], [&"gravel", 0.9], [&"debris", 0.25]],   # grit and dust knocked off the leathers
+	&"kick": [[&"puff", 1.4], [&"gravel", 1.0], [&"debris", 0.4]],
 	&"dirt": [[&"dust", 0.5], [&"gravel", 0.6]],
 	&"bump": [[&"sparks", 0.25], [&"debris", 0.2], [&"dust", 0.15]],
 	&"skid": [[&"smoke", 0.7]],
@@ -46,6 +51,7 @@ const SKID_MAX := 1024
 const DECAL_MAX := 20
 const FLASH_MAX := 3
 const HEAT_MAX := 8
+const STEPS := 12              ## portions of the first start
 const NO_COLOR := Color(0, 0, 0, 0)
 
 ## Set by Graphics.apply(): on wet roads dust turns into spray.
@@ -80,7 +86,7 @@ static func attach(parent: Node) -> Fx:
 	return _self
 
 
-## Kinds: sparks smoke dust spray gravel debris glass exhaust; combos: impact crash scrape bump skid landing hit dirt.
+## Kinds: sparks smoke dust spray gravel debris glass exhaust; combos: impact crash scrape bump skid landing hit blow kick dirt.
 ## strength 0..1. velocity is the moving body's world velocity (sparks and debris carry on along it).
 ## color overrides the puff or chip colour (for example the venue's dust); alpha 0 keeps the default.
 static func spawn(kind: StringName, pos: Vector3, normal: Vector3 = Vector3.UP, strength: float = 1.0,
@@ -90,7 +96,7 @@ static func spawn(kind: StringName, pos: Vector3, normal: Vector3 = Vector3.UP, 
 	if COMBOS.has(kind):
 		for part: Array in COMBOS[kind]:
 			# A blow happens between two moving riders: its dust starts at their full speed.
-			var carried: Vector3 = velocity / float(KINDS[part[0]]["inherit"]) if kind == &"blow" else velocity
+			var carried: Vector3 = velocity / float(KINDS[part[0]]["inherit"]) if kind in [&"blow", &"kick"] else velocity
 			_self._emit(part[0], pos, normal, strength * float(part[1]), carried, color if part[0] == &"dust" else NO_COLOR)
 	elif KINDS.has(kind):
 		_self._emit(kind, pos, normal, strength, velocity, color)
@@ -162,10 +168,16 @@ static func set_heat(node: MeshInstance3D, strength: float) -> void:
 
 
 ## Draws every effect once in front of the camera so its shaders are compiled. Run under the loading screen.
-static func prewarm(camera: Camera3D) -> void:
+## With a progress callable (step, steps) the scene is shown in portions, one a frame, so the window keeps
+## answering while macOS prepares the shaders for the first time. Step 1 is the caller's own.
+static func prewarm(camera: Camera3D, progress := Callable()) -> void:
 	if not _usable() or camera == null:
 		return
 	var tree: SceneTree = _self.get_tree()
+	if progress.is_valid():
+		await _show_in_portions(progress)
+		if not _usable() or not is_instance_valid(camera):
+			return
 	var p: Vector3 = camera.global_position - camera.global_basis.z * 6.0
 	for i: int in 3:
 		for kind: StringName in KINDS:
@@ -188,6 +200,39 @@ static func prewarm(camera: Camera3D) -> void:
 			l.queue_free()
 	if is_instance_valid(_self):
 		_self.clear()
+
+
+static func _show_in_portions(progress: Callable) -> void:
+	var tree: SceneTree = _self.get_tree()
+	var parts: Array[Node3D] = []
+	for c: Node in _self.get_parent().get_children():
+		if c is RoadTrack:                        # by far the most materials, so piece by piece
+			for d: Node in c.get_children():
+				if d is Scenery:
+					parts.append_array(_shown(d.get_children()))
+				else:
+					parts.append_array(_shown([d]))
+		elif c != _self:
+			parts.append_array(_shown([c]))
+	for n: Node3D in parts:
+		n.visible = false
+	var each: int = ceili(parts.size() / float(STEPS - 2))
+	for step: int in range(2, STEPS + 1):
+		progress.call(step, STEPS)
+		await tree.process_frame                  # the new text is on screen before the work starts
+		for n: Variant in parts.slice((step - 2) * each, (step - 1) * each):
+			if is_instance_valid(n):
+				n.visible = true
+		await tree.process_frame
+
+
+static func _shown(nodes: Array) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for n: Node in nodes:
+		if n is VisualInstance3D or n is BikeBase or n is Traffic or n.get_class() == "Node3D":
+			if (n as Node3D).visible and not n is Light3D:
+				out.append(n)
+	return out
 
 
 ## Thumbnail copies of every vehicle model and the traffic paint. Vehicles that are far away at the start would
