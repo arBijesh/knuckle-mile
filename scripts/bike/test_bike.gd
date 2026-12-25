@@ -303,6 +303,24 @@ func _sim_hits() -> void:
 		n += 1
 	print("HIT pipe: %d more hits to knock off, cause %s" % [n, b.crash_cause])
 	b.queue_free()
+	for c: Array in [[BikeBase.new(), 60.0, 10.0], [PlayerBike.new(), 160.0, 40.0], [Rival.new(), 60.0, 10.0], [Rival.new(), 160.0, 40.0]]:
+		var r: BikeBase = c[0]
+		r.make_visual = false
+		add_child(r)
+		r.setup(b.track, {}, "Test", 100.0)
+		r.speed = c[1] / 3.6
+		r.crash(Vector3(2.0, 1.0, 0.0), "obstacle")
+		var lost := 100.0 - r.health
+		var t := 0.0
+		var jump := 0.0
+		r.auto_remount = true
+		while r.state != BikeBase.State.RIDING and t < 15.0:
+			var was := r.health
+			r.step(DT)
+			jump = maxf(jump, absf(r.health - was))
+			t += DT
+		_verdict(absf(lost - c[2]) < 0.5 and r.health >= 60.0 and jump < 1.0, "fall at %.0f km/h costs %s %.1f health, %.0f when riding again" % [c[1], r.get_script().get_global_name(), lost, r.health])
+		r.queue_free()
 
 
 func _sim_offroad() -> void:

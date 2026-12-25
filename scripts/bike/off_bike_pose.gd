@@ -383,27 +383,32 @@ func tumble(bike: BikeBase) -> Body:
 	var b := Body.new()
 	var spun := _turn(0.0, 0.0, key[5] - left, bike.rider_twist)
 	var settle := smoothstep(0.5, 0.86, u)
-	# Rolls about his belly, curled up while it goes fast.
-	var curl := (1.0 - settle) * smoothstep(0.0, 0.2, u)
-	b.q = spun
-	b.c = spun * Quaternion(Vector3.RIGHT, -0.55 * curl)
-	b.h = spun * Quaternion(Vector3.RIGHT, -0.85 * curl)
+	# Thrown loose: he half twists as he goes over, back and head flop, arms and legs swing out on their own.
+	var loose := smoothstep(0.0, 0.2, u) * (1.0 - settle)
 	var a := bike.rider_tumble
+	var luck := bike._launch * 1.7                              # no two falls alike
+	var way := -1.0 if mirror else 1.0
+	spun = spun * Quaternion(Vector3.UP, way * 0.75 * loose * sin(a * 0.55 + 0.4)) * Quaternion(Vector3.BACK, way * 0.22 * loose * sin(a * 0.8 + luck))
+	b.q = spun
+	b.c = spun * Quaternion(Vector3.RIGHT, loose * (-0.22 + 0.34 * sin(a * 0.9 + luck))) * Quaternion(Vector3.UP, loose * 0.28 * sin(a * 0.7 + 1.0))
+	b.h = b.c * Quaternion(Vector3.RIGHT, loose * (-0.22 + 0.30 * sin(a * 0.9 + luck - 0.9))) * Quaternion(Vector3.BACK, loose * 0.25 * cos(a * 0.8 + luck))
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
-		var w := a * 0.9 + i * 2.1
-		b.hand[i] = b.c * Vector3(side * (0.34 + 0.08 * sin(w)), 0.36 + 0.12 * cos(w), -0.32 + 0.06 * sin(w * 0.8))
-		b.foot[i] = b.q * (Vector3(side * (0.15 + 0.04 * cos(w)), -0.44 - 0.06 * sin(w + 1.0), -0.34 + 0.06 * cos(w)) * size)
-		b.knee[i] = b.q * Vector3(side * 0.2, 0, -1)
-		b.fb[i] = b.q * Quaternion(Vector3.RIGHT, -0.5)
+		var w := a * 0.95 + i * 2.4 + luck
+		var out := Vector3(side * (0.75 + 0.2 * sin(w)), 0.30 + 0.45 * cos(w * 0.8), -0.25 + 0.55 * sin(w + 0.7)).normalized()
+		b.hand[i] = b.c * (shoulder * Vector3(side, 1, 1) + out * arm * (0.76 + 0.15 * sin(w * 0.7 + 1.0)))
+		out = Vector3(side * (0.24 + 0.14 * cos(w)), -1.0, -0.30 + 0.45 * sin(w + 2.0)).normalized()
+		b.foot[i] = b.q * (hip * Vector3(side, 1, 1) + out * leg * (0.78 + 0.16 * cos(w * 0.8 + 1.0)))
+		b.knee[i] = b.q * Vector3(side * 0.25, 0, -1)
+		b.fb[i] = b.q * Quaternion(Vector3.RIGHT, -0.8)
 	_elbows(b)
 	b.toward_limbs(flat, settle)
 	var belly := Vector3(0, 0.2, 0)
 	var mid := Vector3(0, lerpf(1.10, 0.40, smoothstep(0.0, 0.34, u)), 0).lerp(flat.p + flat.q * belly, settle)
 	var move := mid - b.q * belly - b.p
-	# When the feet come round underneath, they carry him over instead of folding up.
+	# When the feet come round underneath, they buckle, and carry him over only a little.
 	var sole := minf(b.foot[0].y, b.foot[1].y) + move.y
-	move.y += 0.8 * (_above(sole, 0.08) - sole)
+	move.y += 0.35 * (_above(sole, 0.08) - sole)
 	b.p += move
 	for i in 2:
 		b.hand[i] += move

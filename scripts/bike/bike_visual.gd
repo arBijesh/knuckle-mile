@@ -669,7 +669,7 @@ func _place_wheel(n: String, lift: float) -> void:
 	var up := _sprung.global_basis.y
 	var local_up := parent.global_basis.inverse() * up
 	if n == "WheelF" and parent == _node.get("Fork"):
-		rest = Transform3D(damage.twist.inverse(), Vector3.ZERO) * rest     # only the bars are out of line, not the wheel
+		rest = Transform3D(damage.wheel_off(), Vector3.ZERO) * rest
 	w.transform = Transform3D(rest.basis * Basis(Vector3.RIGHT, -_spin), rest.origin - local_up * lift)
 
 
@@ -1087,13 +1087,13 @@ func _solve(p: Pose) -> void:
 func _solve_arm(i: int, sh: Vector3, p: Pose) -> void:
 	var goal := _reach(sh, p.hand[i], _arm, 0.34)
 	var el := _elbow_at(sh, goal, _arm.x, _arm.y, _steady("arm%d" % i, "chest", goal - sh, p.elbow[i], p.free))
-	_place_limb("arm%d" % i, "chest", "upper_arm%d" % i, "forearm%d" % i, sh, el, goal, _arm.x, p.free)
+	_place_limb("arm%d" % i, "chest", "upper_arm%d" % i, "forearm%d" % i, sh, el, goal, _arm.x, p.free or bike.protected)
 
 
 func _solve_leg(i: int, hip: Vector3, p: Pose) -> void:
 	var goal := _reach(hip, p.foot[i], _leg, 0.16)
 	var kn := _elbow_at(hip, goal, _leg.x, _leg.y, _steady("leg%d" % i, "pelvis", goal - hip, p.knee[i], p.free))
-	_place_limb("leg%d" % i, "pelvis", "thigh%d" % i, "shin%d" % i, hip, kn, goal, _leg.x, p.free)
+	_place_limb("leg%d" % i, "pelvis", "thigh%d" % i, "shin%d" % i, hip, kn, goal, _leg.x, p.free or bike.protected)
 	var shin := (_joint["shin%d" % i] as Transform3D).basis
 	var ank: Vector3 = (_joint["shin%d" % i] as Transform3D).origin - shin.y * _leg.y
 	if p.free:

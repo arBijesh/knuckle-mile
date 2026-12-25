@@ -17,3 +17,4 @@ Bike and combat owners integrate these; physics agents do not edit their files.
 Status: CrashRig is NOT connected. In its own batch test (60 crashes, cutter and saltpan) single parts still jump up to
 0.49 m, joints open up to 0.77 m, and the bike can stop 0.2 m from the rider, too close to pick it up. The live fall is
 the laid-out slide in bike_base.gd with off_bike_pose.gd; bike_visual.gd limits every limb to 1300 deg/s off the bike.
+A fall costs the rider 10 health at 60 km/h and 40 at 160 km/h (BikeBase.fall_damage); he rides on with at least 60.
