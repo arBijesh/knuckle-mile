@@ -19,8 +19,16 @@ enum State { RIDING, AIRBORNE, CRASHED, ON_FOOT, REMOUNTING, BUSTED, FINISHED }
 const AIR_GRAVITY := 9.81      ## real gravity: the roads are full size, so anything stronger looks like a toy
 const DROOP := 0.10            ## metres the suspension and the rider's legs follow a falling road
 const MAX_SINK := 15.0         ## m/s toward the road, keeps landings on steep hills fair
-const GEAR_TOP: Array[float] = [0.24, 0.38, 0.53, 0.69, 0.85, 1.04]
-const GEAR_PULL: Array[float] = [1.12, 1.02, 0.86, 0.71, 0.58, 0.47]
+## Gearbox. Changing down always ends below where changing up begins, so a steady speed never makes it hunt.
+const UP_EASY := 0.82          ## of RideParams.up_at: where a rider who is not in a hurry changes up
+const DOWN_EASY := 0.55        ## .. and down again, rolling along
+const DOWN_HARD := 0.78        ## .. on the brakes or at full throttle
+const CUT_UP := 0.12           ## seconds without drive
+const CUT_DOWN := 0.08
+const VERGE_SOFT := 1.5        ## metres over which loose ground takes hold
+const EDGE_FROM := 0.04        ## the last metres before the end of the verge push back from here
+const EDGE_STIFF := 12.0       ## 1/s
+const EDGE_GIVE := 0.30        ## metres he can press into it
 const DRIFT := 0.30            ## drift speed = curvature * speed^2 * DRIFT
 const MAX_LEAN := PI / 4.0
 const OFF_ROAD_CAP := 0.45     ## of top speed
@@ -72,7 +80,7 @@ var rear_brake := 0.0          ## the rear brake alone, 0..1
 var bend_carry := DRIFT        ## how hard a bend carries the bike wide; the player's is set by "Steering help"
 var straighten := 1.0          ## how quickly the bike settles along the road when the bars are let go
 var gear := 1
-var rpm01 := 0.0
+var rpm01 := 0.0               ## true engine speed: 0 at idle, 1 at the limiter
 var attack_anim := ""
 var attack_side := 1
 var attack_t := 0.0
@@ -118,7 +126,10 @@ var make_visual := true
 var _vy := 0.0                 # vertical world velocity
 var _gap := 0.0                # how far the road has dropped away, before the tyres lift
 var _slope := 0.0              # rise of the road under the bike a moment ago
-var _shift := 0.0
+var _shift := 0.0              # seconds of the gear change left
+var _in_gear := 0.0            # seconds since the last one
+var _hurry := 0.0              # how hard he has been on the throttle lately
+var _revs := 0.12              # engine speed as a share of the limiter
 var _shove := 0.0              # sideways speed left over from hits, fades slowly
 var _wobble_phase := 0.0
 var _rider_vx := 0.0
@@ -197,6 +208,7 @@ func step(dt: float) -> void:
 	invuln = maxf(0.0, invuln - dt)
 	if is_dismounted():
 		down_time += dt
+		_turn_engine(chassis().idle, 0.3, dt)
 	match state:
 		State.RIDING:
 			integrate(dt, throttle, brake, steer)
@@ -219,7 +231,7 @@ func step(dt: float) -> void:
 			s += speed * dt
 			h = move_toward(h, 0.0, 6.0 * dt)
 			lean = lerpf(lean, 0.0, 1.0 - exp(-6.0 * dt))
-			rpm01 = move_toward(rpm01, 0.0, dt)
+			_turn_engine(chassis().idle, 0.3, dt)
 	if bike_spin != 0.0 and is_riding():
 		_straighten(dt)
 	place()
@@ -521,7 +533,7 @@ func _ride(dt: float, thr: float, brk: float, str_in: float, p: RideParams) -> v
 	var edge: float = track.half_width(s)
 	var beyond := absf(x) - edge
 	var was_off := off_road
-	off_road = clampf(beyond / 1.5, 0.0, 1.0)
+	off_road = clampf(beyond / VERGE_SOFT, 0.0, 1.0)
 	if _wet < 0.0:
 		var place_of: Variant = track.get("venue")
 		_wet = clampf(Graphics.wetness_for(place_of), 0.0, 1.0) if place_of is Dictionary and not place_of.is_empty() else 0.0
@@ -546,24 +558,30 @@ func _ride(dt: float, thr: float, brk: float, str_in: float, p: RideParams) -> v
 	stopping *= clampf(speed / 1.5, 0.0, 1.0)
 
 	# Longitudinal. No more drive than keeps the front wheel near the road, or than the ground holds.
-	_update_gearbox(dt, thr)
-	var pull := _stat("accel") * GEAR_PULL[gear - 1] * thr
+	var gear_v := _update_gearbox(dt, thr, brk, p)
+	var revs := speed / gear_v
+	var clutch := lerpf(p.idle, RideParams.LAUNCH_REVS, thr) if gear == 1 else p.idle      # slips until the wheel has caught up
+	_turn_engine(maxf(revs, clutch), 0.03 if _shift > 0.0 or _touch < 0.2 else 0.012, dt)
+	var pull := p.pull * p.torque_at(maxf(revs, clutch)) / gear_v * thr * clampf((1.01 - revs) * 100.0, 0.0, 1.0)
 	if _shift > 0.0:
-		pull *= 0.25
+		pull *= 0.2
 	var holds := p.wheelie_a * lerpf(1.0, 0.52, off_road) * (1.0 - 0.18 * _wet)
 	var spin := clampf(pull / holds - 1.0, 0.0, 1.0) * rolling * (1.0 if off_road + _wet > 0.05 else 0.3)
 	pull = minf(pull, holds) * lerpf(0.70, 1.0, clampf(speed / 5.0, 0.0, 1.0))      # the clutch slips off the line
-	var drag := _stat("accel") * GEAR_PULL[5] * v01 * v01 * (1.0 - RideParams.TOW * slipstream)
-	var a := pull - drag
-	# Engine braking: strong at high revs and in low gears.
-	var revs := speed / (top * GEAR_TOP[gear - 1])
-	a -= (1.0 - thr) * lerpf(0.5, 2.3, clampf(revs, 0.0, 1.0)) * lerpf(1.25, 0.9, (gear - 1) / 5.0) * clampf(speed / 6.0, 0.0, 1.0)
+	var drag := p.drag_at(speed) * (1.0 - RideParams.TOW * slipstream) + p.roll_res * RideParams.G * minf(speed, 1.0)
+	# Engine braking comes from the revs and the gear, and lets go when he pulls the clutch near idle. The rear tyre
+	# holds only so much: under full braking it replaces brake instead of adding to it.
+	if _shift <= 0.0:
+		drag += (1.0 - thr) * lerpf(p.hold_low, p.hold_high, revs) / gear_v * clampf((revs - p.idle) * 12.0, 0.0, 1.0) * (1.0 - 0.85 * brk)
+	var a := (pull - drag) * p.spin_up[gear - 1]
 	a -= stopping
 	a -= 4.5 * float(track.grade(s)) * clampf(speed / 4.0, 0.0, 1.0)
-	a -= off_road * clampf(speed / 4.0, 0.0, 1.0)
-	var cap := top * OFF_ROAD_CAP
-	if off_road > 0.0 and speed > cap * 0.94:
-		a -= off_road * (4.0 + (speed - cap * 0.94) * 1.1)
+	# The tyres sink in bit by bit: hardly felt on the edge of the tarmac, in full a metre and a half further out.
+	var sunk := smoothstep(0.0, 1.0, off_road)
+	a -= sunk * clampf(speed / 4.0, 0.0, 1.0)
+	var fast := speed - top * OFF_ROAD_CAP * 0.94
+	if sunk > 0.0 and fast > 0.0:
+		a -= sunk * (4.0 * minf(fast / 3.0, 1.0) + fast * 1.1)
 	a -= slip * 2.5 * minf(side, 1.0)
 	a -= wobble * 1.5 * rolling
 	a -= absf(str_in) * 0.5 * v01
@@ -651,13 +669,18 @@ func _ride(dt: float, thr: float, brk: float, str_in: float, p: RideParams) -> v
 
 	s += speed * dt / clampf(1.0 - x * k, 0.5, 1.6)
 	x += lateral_v * dt
+	# The end of the verge gives a little and pushes back, as a rail or a bank does, instead of stopping him dead.
 	var limit := edge + float(track.shoulder(s))
-	if absf(x) > limit:
-		x = signf(x) * limit
-		if absf(lateral_v) > 4.0:
-			wobble = minf(1.2, wobble + 0.35)
-			speed *= 0.94
-		lateral_v = -lateral_v * 0.25
+	var press := absf(x) - limit + EDGE_FROM
+	if press > 0.0:
+		var out := lateral_v * signf(x)
+		lateral_v -= signf(x) * (EDGE_STIFF * EDGE_STIFF * press + (1.5 if out > 0.0 else 0.9) * EDGE_STIFF * out) * dt
+		if out > 1.0:
+			wobble = minf(1.2, wobble + out * 1.6 * dt)
+			speed *= maxf(0.0, 1.0 - out * 0.3 * dt)
+		if absf(x) > limit + EDGE_GIVE:
+			x = signf(x) * (limit + EDGE_GIVE)
+			lateral_v = signf(x) * minf(lateral_v * signf(x), 0.0)
 
 	# How hard the road presses back over crests and through dips.
 	var climb := float(track.grade(s)) * speed
@@ -667,22 +690,37 @@ func _ride(dt: float, thr: float, brk: float, str_in: float, p: RideParams) -> v
 	_check_launch(dt)
 
 
-func _update_gearbox(dt: float, thr: float) -> void:
-	var top := _stat("top_speed")
+## Six gears. Flat out he changes up where the next one begins to pull more, sooner when he is just riding along;
+## down for the corner on the brakes, and for more pull at full throttle. Returns the speed at the limiter in this gear.
+func _update_gearbox(dt: float, thr: float, brk: float, p: RideParams) -> float:
 	_shift = maxf(0.0, _shift - dt)
+	_in_gear += dt
+	_hurry = lerpf(_hurry, minf(thr / 0.85, 1.0), 1.0 - exp(-dt / (0.25 if thr > _hurry else 0.7)))
 	var old := gear
-	if gear < 6 and speed > top * GEAR_TOP[gear - 1] * 0.97:
-		gear += 1
-	elif gear > 1 and speed < top * GEAR_TOP[gear - 2] * 0.80:
-		gear -= 1
+	if _shift <= 0.0:
+		if gear < 6 and (speed > p.gear_top[gear - 1] or (thr > 0.02 and brk < 0.05 and _in_gear > 0.25 \
+				and speed > p.up_at[gear - 1] * lerpf(UP_EASY, 1.0, _hurry))):
+			gear += 1
+		elif gear > 1 and (_in_gear > 0.25 or brk > 0.05 or speed < 4.0) \
+				and speed < p.up_at[gear - 2] * lerpf(DOWN_EASY, DOWN_HARD, maxf(_hurry, minf(brk * 1.5, 1.0))):
+			gear -= 1
 	if gear != old:
-		_shift = 0.12 if gear > old else 0.08
+		_shift = CUT_UP if gear > old else (CUT_DOWN if speed > 4.0 else 0.0)
+		_in_gear = 0.0
 		gear_changed.emit(gear)
-	var want := 0.12 + 0.86 * speed / (top * GEAR_TOP[gear - 1])
-	if gear == 1:
-		want = maxf(want, 0.12 + 0.42 * thr)
-	want -= (1.0 - thr) * 0.05
-	rpm01 = lerpf(rpm01, clampf(want, 0.08, 1.0), 1.0 - exp(-14.0 * dt))
+	return p.gear_top[gear - 1]
+
+
+## The crankshaft on its way to `to` (share of the limiter). tau: seconds; short with the clutch home.
+func _turn_engine(to: float, tau: float, dt: float) -> void:
+	var low := chassis().idle
+	_revs = clampf(lerpf(_revs, to, 1.0 - exp(-dt / tau)), low, 1.02)
+	rpm01 = clampf((_revs - low) / (1.0 - low), 0.0, 1.0)
+
+
+## Engine speed in turns a minute.
+func rpm() -> float:
+	return _revs * chassis().limiter
 
 
 ## The tyres stay down as long as the road falls away no faster than the bike does. Past that a gap
@@ -733,7 +771,9 @@ func _fly(dt: float, thr: float, str_in: float) -> void:
 	_yaw = lerpf(_yaw, 0.0, 1.0 - exp(-6.0 * dt))
 	_heavy = 1.0
 	_climb = climb
-	rpm01 = lerpf(rpm01, 0.15 + 0.85 * thr, 1.0 - exp(-5.0 * dt))
+	# Nothing holds the rear wheel back: the revs run up on the throttle and hang on without it.
+	var p := chassis()
+	_turn_engine(lerpf(clampf(speed / p.gear_top[gear - 1] * 0.95, p.idle, 1.0), 1.0, thr), 0.25, dt)
 	accel_g = lerpf(accel_g, 0.0, 1.0 - exp(-5.0 * dt))
 	slip = 0.0
 	if h > 0.0:

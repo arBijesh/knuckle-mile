@@ -2,7 +2,7 @@
 Bikes stay road-relative (s, x, h) for riding: stable, cheap, fair AI. Physics modules feed that model;
 true rigid bodies take over only for crashes, debris and knocked-over props.
 Live riding is BikeBase.integrate() in scripts/bike/bike_base.gd, for the player, rivals and police alike:
-  Shop stats set speed, drive, braking and which bends hold. RideParams (ride_params.gd) adds the kind of bike:
+  Shop stats set top speed, weight, braking and which bends hold. RideParams (ride_params.gd) adds the kind of bike:
   wheelbase, height of the weight, roll, springs, deepest lean. From that come
   - weight transfer: load_front, fork dive, front wheel lift and stoppie, light over crests, heavy in dips;
   - one grip per tyre, shared by turning and braking or pulling: slip_front, slip_rear, a tail that steps out
@@ -16,13 +16,27 @@ Live riding is BikeBase.integrate() in scripts/bike/bike_base.gd, for the player
   - slipstream: up to 14% less wind behind riders and vehicles (Rival.wake_of), builds up in about 0.7 s;
   - a hit moves a bike about 1 m; the shaking (wobble) takes steering, grip and speed. The player's third quick kick
     in a row knocks a rival off (Combat.SHAKEN);
-  - engine braking by revs and gear; throttle and brakes answer after 0.03 to 0.10 s.
+  - engine and gearbox: EngineData (scripts/data/engine_data.gd) has a torque curve, six gears, tyre, inertia, drag area and
+    engine drag for every bike, class-typical and not of any real machine. RideParams turns them once into tables;
+    drive = pull * torque_at(revs) / gear_top[gear], revs = speed / gear_top[gear] = share of the limiter. The torque
+    is tuned by at most 3% so that top gear just meets air and rolling drag at the shop's top speed (tune);
+    the first gears of the strong bikes are held by the front wheel (wheelie_a). The shop's "accel" is a rating only;
+  - change up at up_at (where the next gear pulls more, or 98.5% of the limiter), from 82% of that when riding along;
+    down below 78% on the brakes or at full throttle, 55% rolling. Down is always under up, so a steady speed never hunts;
+  - rpm01 is the true engine speed, 0 at idle and 1 at the limiter; BikeBase.rpm() gives turns a minute. Up: 0.12 s without
+    drive while the revs fall to the next gear. Down: 0.08 s, revs matched. The clutch slips off the line;
+  - engine braking by revs and gear: at 100 km/h about 2.6 to 3 m/s^2 in 2nd and 1.6 in 6th, air included. Under full
+    braking it replaces brake at the rear tyre. Throttle and brakes answer after 0.03 to 0.10 s;
+  - bikes without own figures (tests, the law) take those of the nearest engine of their kind, geared and tuned to their top speed;
+  - off the road the drag comes in softly over VERGE_SOFT (1.5 m); the end of the verge is a spring that gives up to 0.3 m.
+    crash.gd still throws sparks there.
   - suspension you can see: landings hand the whole fall speed to fork and shock (rear first), one dive, one rebound,
     still after about 0.5 s; seams and the road edge knock the wheels; BikeVisual._absorb() lets the rider follow later.
     Fork bottoms and swingarm are own parts of the km_* models, cut out by tools/modeling/split_sprung.py: run it again
     after rebuilding a bike. Check with scenes/test_suspension.tscn (numbers; dump= and draw_dump.py for a side view);
-  Not changed by it: jumps, top speeds, gear ratios.
-  Check with scenes/test_ride.tscn (numbers for every bike and a lone lap of every venue).
+  Not changed by it: jumps, top speeds.
+  Check with scenes/test_ride.tscn (numbers for every bike and a lone lap of every venue) and scenes/test_drive.tscn
+  (times, distances, revs at each change, engine braking, hunting, verge; fails outside real limits).
   Steering help (player_bike.gd): "low" is the default; "off" is truly off, the bike keeps the way it points until
   the player steers back, and never leans into a bend by itself. With "low" a bike already leaned into a bend stays over for a moment.
 Roads and jumps: gravity is real, so the road decides how a bike flies. Hills ("hills" in venues.gd) fall away slower

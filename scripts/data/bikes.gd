@@ -3,6 +3,7 @@ extends RefCounted
 ## The shop catalogue. All makers and models are invented for Knuckle Mile.
 ## Units: top_speed m/s, accel and brake m/s^2, mass kg, price dollars.
 ## handling and toughness are multipliers around 1.0 (higher is better).
+## accel is the shop's rating. How a bike really pulls comes from its engine and gears in EngineData.
 
 const STARTER := "ditchdog"
 const RESALE := 0.7
