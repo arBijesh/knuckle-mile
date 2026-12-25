@@ -9,6 +9,7 @@ uniform float gloss = 0.62;
 uniform float through = 0.5; // light passing through the leaf
 uniform float sway = 0.05;
 uniform float ndepth = 1.0;
+uniform float clock = 0.0; // wind time from Scenery. TIME here would make the engine draw every plant in an extra pass.
 varying vec3 vcol;
 varying flat vec4 inst;
 
@@ -17,7 +18,7 @@ void vertex() {
 	inst = INSTANCE_CUSTOM;
 	vcol = COLOR.rgb;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float t = TIME;
+	float t = clock;
 	float gust = textureLod(noise_tex, o.xz * 0.006 + vec2(t * 0.035, t * 0.02), 2.0).r;
 	float a = sin(t * 1.7 + o.x * 0.31 + o.z * 0.27) * 0.35 + (gust - 0.35) * 2.2;
 	float fl = sin(t * 7.0 + COLOR.g * 40.0) * 0.18;

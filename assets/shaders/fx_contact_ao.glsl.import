@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://y2h08y52r1ec"
+path="res://.godot/imported/fx_contact_ao.glsl-87ecc2c88254a250a0290e19bb1f3eff.res"
+
+[deps]
+
+source_file="res://assets/shaders/fx_contact_ao.glsl"
+dest_files=["res://.godot/imported/fx_contact_ao.glsl-87ecc2c88254a250a0290e19bb1f3eff.res"]
+
+[params]
+

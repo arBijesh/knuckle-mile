@@ -73,6 +73,8 @@ var _clump := FastNoiseLite.new()
 var _grass_nodes: Array[MultiMeshInstance3D] = []
 var _grass_layouts: Array = [] ## [ring][layout][lod] -> MultiMesh
 var _grass_at: int = -100000
+var _swaying: Array[ShaderMaterial] = [] ## plants that need the wind clock
+var _clock: float = 0.0
 
 
 ## Which side lamp number k stands on. The road, ground and wall shaders use the same rule.
@@ -240,6 +242,7 @@ func _scan_kind(spec: Dictionary, kind: String) -> Array:
 		leaf.set_shader_parameter("through", l[2])
 		leaf.set_shader_parameter("gloss", l[3])
 		leaf.set_shader_parameter("sway", l[4])
+		_swaying.append(leaf)
 	for i: int in int(spec["n"]):
 		var meshes: Array = []
 		for f: String in (spec["lods"] if spec.has("lods") else range(int(spec["cuts"])).map(func(l: int) -> String: return "%s_l%d" % [spec["files"][i], l])):
@@ -667,6 +670,7 @@ func _line_up(p: Dictionary) -> void:
 func _build_grass() -> void:
 	var g: Dictionary = _venue["grass"]
 	var mat: ShaderMaterial = RoadAssets.shader_material("road_grass")
+	_swaying.append(mat)
 	for key: String in g:
 		mat.set_shader_parameter(key, g[key])
 	var rows: int = int((_track.max_s() - _track.min_s()) / 4.0)
@@ -756,9 +760,12 @@ func _tuft(blades: int, width: float, segs: int, sd: int) -> ArrayMesh:
 	return st.commit()
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_clock = fposmod(_clock + dt, 3600.0)
+	for m: ShaderMaterial in _swaying:
+		m.set_shader_parameter(&"clock", _clock)
 	if _grass_nodes.is_empty():
-		set_process(false)
+		set_process(not _swaying.is_empty())
 		return
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:

@@ -10,17 +10,17 @@ const PRESETS: PackedStringArray = ["Medium", "High", "Ultra"]
 const QUALITY := {
 	"Medium": {
 		"lines": 648.0, "shadow": 2048, "shadow_q": 1, "splits": 2, "shadow_dist": 110.0,
-		"ssao": true, "ssao_q": 0, "ssil": false, "ssr": false, "ssr_steps": 0, "volumetric": false, "sdfgi": false,
+		"ssao": true, "ssao_q": 0, "own_ao": true, "ssil": false, "ssr": false, "ssr_steps": 0, "volumetric": false, "sdfgi": false,
 		"glow": true, "blur": true, "lod": 2.0, "contact": false, "radiance": 128, "aniso": 2,
 	},
 	"High": {
 		"lines": 720.0, "shadow": 4096, "shadow_q": 2, "splits": 4, "shadow_dist": 140.0,
-		"ssao": true, "ssao_q": 1, "ssil": false, "ssr": true, "ssr_steps": 40, "volumetric": false, "sdfgi": false,
+		"ssao": true, "ssao_q": 1, "own_ao": true, "ssil": false, "ssr": true, "ssr_steps": 40, "volumetric": false, "sdfgi": false,
 		"glow": true, "blur": true, "lod": 1.0, "contact": false, "radiance": 256, "aniso": 3,
 	},
 	"Ultra": {
 		"lines": 864.0, "shadow": 8192, "shadow_q": 4, "splits": 4, "shadow_dist": 260.0,
-		"ssao": true, "ssao_q": 2, "ssil": true, "ssr": true, "ssr_steps": 80, "volumetric": true, "sdfgi": true,
+		"ssao": true, "ssao_q": 2, "own_ao": false, "ssil": true, "ssr": true, "ssr_steps": 80, "volumetric": true, "sdfgi": true,
 		"glow": true, "blur": true, "lod": 0.7, "contact": true, "radiance": 512, "aniso": 4,
 	},
 }
@@ -95,6 +95,7 @@ static var current_venue: String = ""
 
 static var _env_ref: WeakRef
 static var _blur: MotionBlurEffect
+static var _ao: ContactAoEffect
 static var _haze: float = 0.0
 static var _hdri_info: Dictionary = {}
 static var _hdri_files: PackedStringArray = []
@@ -222,7 +223,7 @@ static func _apply_server(q: Dictionary) -> void:
 	RenderingServer.environment_set_ssao_quality(q["ssao_q"] as RenderingServer.EnvironmentSSAOQuality, true, 0.5, 2, 60.0, 160.0)
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_LOW, true, 0.5, 3, 50.0, 150.0)
 	RenderingServer.environment_set_ssr_half_size(true)
-	RenderingServer.environment_glow_set_use_bicubic_upscale(true)
+	RenderingServer.environment_glow_set_use_bicubic_upscale(q["sdfgi"]) # Ultra only: no visible gain at this low glow
 	RenderingServer.environment_set_volumetric_fog_volume_size(64, 64)
 	RenderingServer.gi_set_use_half_resolution(true)
 	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_MEDIUM, true)
@@ -278,6 +279,14 @@ static func _apply_sun(sun: DirectionalLight3D, light: Dictionary, q: Dictionary
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 
 
+static func _uses_ssr(light: Dictionary, q: Dictionary) -> bool:
+	return q["ssr"] and (float(light["wetness"]) > 0.3 or q["sdfgi"])
+
+
+static func _uses_own_ao(light: Dictionary, q: Dictionary) -> bool:
+	return q["ssao"] and q["own_ao"] and not _uses_ssr(light, q)
+
+
 static func _apply_environment(e: Environment, light: Dictionary, q: Dictionary) -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = float(light.get("ambient", 1.0))
@@ -288,7 +297,9 @@ static func _apply_environment(e: Environment, light: Dictionary, q: Dictionary)
 	e.adjustment_enabled = true
 	e.adjustment_saturation = light["saturation"]
 
-	e.ssao_enabled = q["ssao"]
+	# The engine's own contact shading draws the scene twice. Reflections need that second pass anyway; without
+	# them ContactAoEffect does the same job from the depth picture.
+	e.ssao_enabled = q["ssao"] and not _uses_own_ao(light, q)
 	e.ssao_radius = 0.55
 	e.ssao_intensity = 3.4
 	e.ssao_power = 1.5
@@ -296,8 +307,8 @@ static func _apply_environment(e: Environment, light: Dictionary, q: Dictionary)
 	e.ssil_enabled = q["ssil"]
 	e.ssil_radius = 3.0
 	e.ssil_intensity = 0.8
-	# Screen-space reflections only pay off on wet ground; dry venues skip the cost below Ultra.
-	e.ssr_enabled = q["ssr"] and (float(light["wetness"]) > 0.2 or q["sdfgi"])
+	# Screen-space reflections only pay off on wet ground; dry and merely damp roads skip the cost below Ultra.
+	e.ssr_enabled = _uses_ssr(light, q)
 	e.ssr_max_steps = maxi(int(q["ssr_steps"]), 1)
 	e.ssr_fade_in = 0.1
 	e.ssr_fade_out = 1.5
@@ -359,9 +370,12 @@ static func _apply_compositor(env: WorldEnvironment, light: Dictionary, q: Dicti
 		comp = Compositor.new()
 		env.compositor = comp
 	var list: Array[CompositorEffect] = comp.compositor_effects
-	if not list.has(_blur):
-		list.append(_blur)
-		comp.compositor_effects = list
+	if _ao == null:
+		_ao = ContactAoEffect.new()
+	if not list.has(_blur) or not list.has(_ao):
+		comp.compositor_effects = [_ao, _blur] as Array[CompositorEffect]
+	_ao.enabled = _uses_own_ao(light, q)
+	_ao.lit = maxf(float(light["sun_energy"]), 0.5)
 	_blur.set_meta(&"allowed", q["blur"])
 	_push_blur()
 
@@ -374,6 +388,7 @@ static func release(env: WorldEnvironment = null) -> void:
 		if _env_ref != null and _env_ref.get_ref() != env:
 			return # a newer race already owns the effect
 	_blur = null
+	_ao = null
 	_env_ref = null
 	_hdri_info.clear()
 
