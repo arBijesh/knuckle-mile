@@ -247,7 +247,7 @@ func _autotest(args: PackedStringArray) -> void:
 	# A test window is rarely in front, and test races must never touch the player's own save.
 	_testing = true
 	Save.path = "user://autotest_save.json"
-	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0", "bike": "", "clean": "0", "pages": "0"}
+	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0", "bike": "", "clean": "0", "pages": "0", "above": "0"}
 	for a in args:
 		if a.contains("="):
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
@@ -277,6 +277,8 @@ func _autotest(args: PackedStringArray) -> void:
 	elif opt["break"] == "bust":
 		race.player.bust()
 		race.police.busted.emit(race.player)
+	# break=police (free roam): after 6 s the player falls with an officer right behind him.
+	var officer_due: bool = opt["break"] == "police" and not race.police.officers.is_empty()
 	var frames: Array[float] = []
 	var slow: Array = []
 	var began := Time.get_ticks_msec()
@@ -289,6 +291,9 @@ func _autotest(args: PackedStringArray) -> void:
 		await get_tree().process_frame
 		if hands:
 			_ride_by_hand()
+		if officer_due and race.time > 6.0 and race.player.is_riding():
+			officer_due = false
+			_officer_behind()
 		var now := Time.get_ticks_usec()
 		frames.append((now - last) / 1000.0)
 		if frames[-1] > 25.0:
@@ -299,6 +304,8 @@ func _autotest(args: PackedStringArray) -> void:
 		if opt["shots"] != "" and race.time >= next_shot:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/%s_%05.2f.png" % [opt["shots"], opt["venue"], next_shot])
+			if opt["above"] == "1":
+				await _shot_above("%s/%s_%05.2f_above.png" % [opt["shots"], opt["venue"], next_shot])
 			next_shot += float(opt["every"])
 			last = Time.get_ticks_usec()
 	if hands:
@@ -344,13 +351,39 @@ func _shoot_pages(dir: String) -> void:
 	print("AUTOTEST pages: %s" % ", ".join(pages.keys()))
 
 
-## Steers toward the right-hand lane with key presses and throws a punch now and then.
+## The road round the player from 40 m up, forward at the top: who rides and drives on which side.
+func _shot_above(path: String) -> void:
+	var eye := Camera3D.new()
+	race.add_child(eye)
+	eye.fov = 62.0
+	var f := race.track.sample(race.player.s + 12.0)
+	eye.look_at_from_position(f * Vector3(0.0, 40.0, 0.0), f.origin, -f.basis.z)
+	eye.make_current()
+	for i in 4:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+	race.camera.make_current()
+	eye.queue_free()
+
+
+func _officer_behind() -> void:
+	var o: Police.Officer = race.police.officers[0]
+	o.duty = Police.Officer.Duty.CHASING
+	o.siren_time = Police.SIREN_LEAD
+	o.s = race.player.s - 25.0
+	o.x = race.player.x
+	o.speed = race.player.speed
+	race.player.crash(Vector3(1.0, 1.5, 0.0), "test")
+
+
+## Steers toward the lane that goes with the race with key presses and throws a punch now and then.
 func _ride_by_hand() -> void:
 	var p := race.player
 	# Like a person he sees how far the bike leans and where that will take it.
 	var v2 := p.speed * p.speed
 	var going := p.lateral_v + (tan(p.lean) * 9.81 - race.track.curvature(p.s) * v2) * 0.25
-	var want := 3.0 - p.x - going * 0.7 + race.track.curvature(p.s + p.speed * 0.5) * v2 * 0.22
+	var want := 3.0 * RoadTrack.KEEP - p.x - going * 0.7 + race.track.curvature(p.s + p.speed * 0.5) * v2 * 0.22
 	for a: String in ["left", "right"]:
 		var on := want < -0.5 if a == "left" else want > 0.5
 		if on:

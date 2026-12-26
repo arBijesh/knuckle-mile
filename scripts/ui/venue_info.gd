@@ -11,7 +11,7 @@ const INFO := {
 	"pinehollow": {"name": "Mugilmalai Ghat", "ta": "முகில்மலை", "road": "Rolling hills, jumps",
 		"text": "Up into the clouds and over the top. Land straight or land badly."},
 	"gullcoast": {"name": "Neithal Karai", "ta": "நெய்தல் கரை", "road": "Fast, sweeping curves",
-		"text": "Sea on one side, traffic on the other. The long bends reward whoever lifts last."},
+		"text": "The sea lies beyond the oncoming lanes. The long bends reward whoever lifts last."},
 	"ironside": {"name": "Allangadi", "ta": "அல்லங்காடி", "road": "Crossings, heavy traffic",
 		"text": "The night market never closes. Every crossing is a coin toss, and the law knows the short cuts."},
 }

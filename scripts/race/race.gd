@@ -121,8 +121,8 @@ func _line_up(seed_value: int, first: bool) -> void:
 		add_child(b)
 		var profile: Dictionary = {"name": "You", "pace": 0.94, "aggression": 0.5, "skill": 0.62, "likes": "punch"} if mine else Rival.ROSTER[i]
 		var stats: Dictionary = Save.bike() if mine else Rival.bike_for(i, tier)
-		# Two by two in the right-hand lanes, the player at the back.
-		b.setup(track, stats, profile["name"], RoadTrack.START_LINE_S - 4.0 - floorf(i / 2.0) * 6.0, 1.6 if i % 2 == 0 else 4.4)
+		# Two by two in the lanes that go with the race, the player at the back.
+		b.setup(track, stats, profile["name"], RoadTrack.START_LINE_S - 4.0 - floorf(i / 2.0) * 6.0, (1.6 if i % 2 == 0 else 4.4) * RoadTrack.KEEP)
 		if b is Rival:
 			var r := b as Rival
 			r.set("difficulty", Save.settings["difficulty"])
@@ -486,7 +486,7 @@ func _reset_road(lap: bool) -> void:
 	var at := ROAM_START if lap or player.s > track.length - ROAM_TURN - 200.0 else player.s
 	var bike_left := player.bike_health if lap and player.bike_health > 0.0 else 100.0
 	var health_left := player.health if lap else 100.0
-	_put(player, at, clampf(player.x, 1.0, 4.5) if lap else 2.5, v)
+	_put(player, at, (clampf(player.x * RoadTrack.KEEP, 1.0, 4.5) if lap else 2.5) * RoadTrack.KEEP, v)
 	player.bike_health = bike_left
 	player.health = health_left
 	player.invuln = 2.5
@@ -530,7 +530,7 @@ func _spread_riders() -> void:
 	for i in RIVALS:
 		var b := bikes[i]
 		var at := clampf(player.s + spots[i], -300.0, track.length + 300.0)
-		_put(b, at, 1.6 if i % 2 == 0 else 4.4, 25.0)
+		_put(b, at, (1.6 if i % 2 == 0 else 4.4) * RoadTrack.KEEP, 25.0)
 
 
 ## Riders wait up ahead and catch up from behind. One left far off comes back where nobody sees it.
@@ -548,4 +548,4 @@ func _keep_company(b: BikeBase) -> void:
 	for o in bikes:
 		if o != b and absf(o.s - to) < 60.0:
 			return
-	_put(b, to, 2.5, 25.0)
+	_put(b, to, 2.5 * RoadTrack.KEEP, 25.0)

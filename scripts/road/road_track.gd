@@ -21,6 +21,8 @@ const RUMBLE := 4.9             ## length of one group of white bars painted acr
 const START_LINE_S := 30.0      ## grid forms up on s = 0..26, just behind the line
 const KEEP := -1.0              ## side of the road (sign of x) that traffic going with the race keeps to: -1 left, 1 right
 const OBSTACLE_BUCKET := 25.0
+## The side everybody drives on, seen from the start line: -1.0 left, 1.0 right. Every lane, post and board reads it.
+const KEEP := -1.0
 const REAL_LAMPS := 6
 
 var length: float = 0.0

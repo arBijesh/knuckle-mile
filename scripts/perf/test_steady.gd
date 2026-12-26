@@ -566,7 +566,7 @@ func _extras() -> void:
 			var peak := 0.0
 			var side := 0.0
 			for i in 40:
-				v.x = 2.5
+				v.x = 2.5 * RoadTrack.KEEP
 				v.lateral_v = 0.0
 				v._shove = 0.0
 				v.wobble = 0.0

@@ -67,7 +67,7 @@ func _run(venue: String, tier: int, how: String) -> void:
 	race.phase = "racing"
 	p.speed = float(p.stats["top_speed"]) * 0.9
 	p.s = len_m - 40.0
-	p.x = 2.0
+	p.x = 2.0 * RoadTrack.KEEP
 	match how:
 		"air":
 			p.s = len_m - 12.0
@@ -75,7 +75,7 @@ func _run(venue: String, tier: int, how: String) -> void:
 			p.set("_vy", 2.0 + float(race.track.grade(p.s)) * p.speed)
 			p.call("_set_state", BikeBase.State.AIRBORNE)
 		"verge":
-			p.x = race.track.half_width(p.s) + 1.2
+			p.x = (race.track.half_width(p.s) + 1.2) * RoadTrack.KEEP
 		"busted", "busted_foot", "wrecked":
 			p.s = len_m - 25.0    # comes to rest on either side of the line
 	# The test jumped the bike here from the grid; view and rider must not ease over from there.

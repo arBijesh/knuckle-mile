@@ -198,7 +198,7 @@ func _arrests() -> void:
 			var world := Node3D.new()
 			add_child(world)
 			var v: float = rng.randf_range(22.0, 50.0)
-			var b: BikeBase = _bike(world, 1000.0 + n * 13.0, rng.randf_range(0.5, 4.5), v)
+			var b: BikeBase = _bike(world, 1000.0 + n * 13.0, rng.randf_range(0.5, 4.5) * RoadTrack.KEEP, v)
 			var list: Array[BikeBase] = [b]
 			var combat := Combat.new()
 			var crashes := CrashSystem.new()
@@ -213,7 +213,7 @@ func _arrests() -> void:
 			o.duty = Police.Officer.Duty.CHASING
 			o.siren_time = 9.0
 			o.s = b.s + rng.randf_range(from[0], from[1])
-			o.x = 3.0
+			o.x = 3.0 * RoadTrack.KEEP
 			o.speed = v
 			b.crash(Vector3(rng.randf_range(-2.0, 2.0), 1.5, 0.0), "test")
 			var t: float = 0.0
@@ -235,7 +235,7 @@ func _officer() -> void:
 	for v: float in [20.0, 40.0]:
 		var world := Node3D.new()
 		add_child(world)
-		var b: BikeBase = _bike(world, 1000.0, 2.0, v)
+		var b: BikeBase = _bike(world, 1000.0, 2.0 * RoadTrack.KEEP, v)
 		var list: Array[BikeBase] = [b]
 		var combat := Combat.new()
 		var crashes := CrashSystem.new()
@@ -249,7 +249,7 @@ func _officer() -> void:
 		o.duty = Police.Officer.Duty.CHASING
 		o.siren_time = 9.0
 		o.s = 985.0
-		o.x = 3.0
+		o.x = 3.0 * RoadTrack.KEEP
 		o.speed = v
 		b.crash(Vector3(1.0, 1.5, 0.0), "test")
 		var began: float = -1.0

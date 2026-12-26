@@ -1,6 +1,6 @@
 class_name Traffic
 extends Node3D
-## Two-way traffic, driving on the right: +x goes with the race, -x comes toward it.
+## Two-way traffic, driving on the left: -x goes with the race, +x comes toward it (RoadTrack.KEEP).
 ## Every vehicle on the road is simulated from the start, so rivals far from the camera meet the
 ## same traffic as the player. Only vehicles near the camera get a visual, taken from a pool.
 
@@ -335,15 +335,15 @@ func _lane_x(v: Vehicle) -> float:
 	var x: float = hw * (0.26 if v.lane == 0 else 0.73)
 	if v.blind:
 		x = hw - v.half_wid - 0.1   # pulled over to the edge where riders cannot see it in time
-	return x * v.dir
+	return x * v.dir * RoadTrack.KEEP
 
 
 ## Where a vehicle will be across the road after some seconds, as far as a rider can tell: it goes on moving over
 ## the way it does now, and everybody knows that cars keep to the edge near the top of a hill (blind) and come back after.
 func x_ahead(v: Vehicle, seconds: float) -> float:
 	var hw: float = track.half_width(v.s)
-	var home: float = hw * (0.26 if v.lane == 0 else 0.73) * v.dir
-	var edge: float = (hw - v.half_wid - 0.1) * v.dir
+	var home: float = hw * (0.26 if v.lane == 0 else 0.73) * v.dir * RoadTrack.KEEP
+	var edge: float = (hw - v.half_wid - 0.1) * v.dir * RoadTrack.KEEP
 	var from: float = 0.0              # when it starts to move over
 	var to_x: float = edge if v.blind else home
 	if v.speed > 3.0:
@@ -491,7 +491,7 @@ func _place_crossers(tier: int) -> void:
 		v.paint = _rng.randi() % PAINTS.size()
 		v.dirt = 0.4
 		v.across = 1 if _rng.randf() < 0.5 else -1
-		v.s = c + 1.7 * v.across     # keeps right on its own street
+		v.s = c - 1.7 * v.across * RoadTrack.KEEP     # on the proper side of its own street
 		v.x = -v.across * _wait_x(v)
 		vehicles.append(v)
 

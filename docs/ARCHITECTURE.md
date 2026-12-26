@@ -29,6 +29,11 @@ Road-relative kinematics. `s` = metres along road, `x` = metres right of centre 
 the road surface. World transform always comes from `RoadTrack.sample(s)`. +s is forward; a bike's
 visual forward is -Z. Units: metres, seconds, m/s, radians.
 
+Everybody drives on the left. `RoadTrack.KEEP` (-1.0 left, 1.0 right) is the one switch: the lanes that go with the race are
+at `x * KEEP > 0`. Never write a fixed x for a lane, a post or a board; multiply by it. With 1.0 the 6.3 races come out step
+by step. Bends, blows and falls do not use it. `scenes/test_sim.tscn` prints who keeps to which side (SIDES), and with
+fair=1 it fails when that is wrong. main.gd: above=1 adds pictures from above to a picture run.
+
 ## Files and owners (one writer per file)
 A road:    scripts/road/road_track.gd, scenery.gd (placing, batching, plants), road_hardware.gd (posts, edge walls, poles, lamps, stones,
            frames over the road), road_boards.gd (all boards beside and over the road), road_crossings.gd (side streets, signals),

@@ -46,7 +46,7 @@ func _ready() -> void:
 
 func _fall(kind: String, v: float, i: int) -> Dictionary:
 	var b := BikeBase.new()
-	b.setup(track, Bikes.by_id(["ditchdog", "plainsman", "mudlark", "hairpin"][i % 4]), "Hollis Crane", 200.0 + 3.7 * i, 2.0 + 0.3 * (i % 3))
+	b.setup(track, Bikes.by_id(["ditchdog", "plainsman", "mudlark", "hairpin"][i % 4]), "Hollis Crane", 200.0 + 3.7 * i, (2.0 + 0.3 * (i % 3)) * RoadTrack.KEEP)
 	add_child(b)
 	b.visual.set_process(false)
 	b.speed = v
