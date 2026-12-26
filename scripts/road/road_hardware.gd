@@ -327,6 +327,13 @@ func _overhead(kind: String, s: float, i: int) -> void:
 			_boards._overhead_panel(sh)
 		"timber_bridge":
 			_timber_bridge(sh, half)
+		"stone_arch", "channel_bridge": # built in india_props.gd; the legs stand where every structure has its obstacles
+			var level: Transform3D = frame.affine_inverse()
+			var ground := func(x: float) -> float: return (level * _track.ground_point(s, x)).y
+			if kind == "stone_arch":
+				IndiaProps.stone_arch(sh, half, ground)
+			else:
+				IndiaProps.channel_bridge(sh, half, ground)
 		"pipe_bridge":
 			var rust := Color(0.40, 0.33, 0.29)
 			for sg: float in [-1.0, 1.0]:
