@@ -233,7 +233,7 @@ void fragment() {
 	}
 	ALBEDO = clamp(col * mix(0.78, 1.16, nA.g), vec3(0.0), vec3(0.75));
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.25, 0.5, wet);
+	SPECULAR = mix(0.13, 0.5, wet); // more, and dry land turns white towards a low sun
 	AO = mix(1.0, smoothstep(0.05, 0.55, h), 0.45 * (1.0 - far));
 	AO_LIGHT_AFFECT = 0.35;
 	EMISSION = ALBEDO * lamp_col * lamp_pool(UV) * lamp_energy * step(abs(UV.x), 500.0);

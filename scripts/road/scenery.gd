@@ -26,17 +26,18 @@ const SCANS: Dictionary[String, Dictionary] = {
 	"rock": {"n": 2, "files": ["rockA", "rockB"], "cuts": 3, "ends": [20.0, 80.0], "shadow": 2, "solids": [["boulder1", 0.6], ["boulder2", 0.6]]},
 	"cliff": {"n": 2, "files": ["cliffA", "cliffB"], "cuts": 2, "ends": [38.0], "shadow": 1, "solids": [["cliff1", 0.5], ["mountain", 0.5]]},
 }
-## Prepared models from assets/models/road, one list per variant; "card:" is a baked picture for the distance.
+## Prepared models from assets/models/road, one list per variant.
 const MODELS: Dictionary[String, Dictionary] = {
 	"fern": {"sets": [["fern_a"], ["fern_b"], ["fern_c"], ["fern_d"]], "ends": [], "shadow": -1},
-	"grain_bin": {"sets": [["grain_bin"]], "ends": [], "shadow": 0},
-	"dead_trunk": {"sets": [["dead_trunk"]], "ends": [], "shadow": 0},
 	"barrier": {"sets": [["concrete_barrier"]], "ends": [], "shadow": 0},
 	"utility_box": {"sets": [["utility_box"]], "ends": [], "shadow": 0},
 }
-## Firs built by tools/modeling/plants.py. Each tree melts from the near mesh to a lighter one and then to a picture on
+## Hill pines built by tools/modeling/plants.py. Each tree melts from the near mesh to a lighter one and then to a picture on
 ## its own distance (metres at scale 1); "far" kinds are always pictures. Values: picks of the tree shapes 0 to 4.
 const FIRS: Dictionary[String, Array] = {"conifer": [0, 1, 2, 3], "conifer_far": [0, 1, 2, 3], "young_fir": [4]}
+## Things on one straight foot, and half its width in metres: they stand on the lowest ground under it.
+const SEATED: Dictionary[String, float] = {"palmyra": 0.3, "palmyra_far": 0.3, "coconut": 0.3, "coconut_far": 0.3, "conifer": 0.3, "conifer_far": 0.3,
+	"tree": 0.5, "boulder_stack": 0.8, "rock": 0.15, "bush": 0.0, "silver_bush": 0.0, "thicket": 0.0}
 const FIR_NEAR := Vector2(26.0, 36.0)
 const FIR_MID := Vector2(92.0, 116.0)
 const FIR_CELL := 96.0
@@ -146,8 +147,6 @@ func _variants(kind: String) -> Array:
 			out = IndiaPlants.variants(kind, (_venue.get("flora", {}) as Dictionary).get("tea" if kind.begins_with("tea") else kind.trim_suffix("_far"), [Color.WHITE, Color.WHITE]), _swaying)
 		elif IndiaProps.KINDS.has(kind):
 			out = IndiaProps.variants(kind, self, _prop_mat)
-		elif kind == "butte" or kind == "sea_stack":
-			out = _butte(kind)
 		else:
 			var sh := RoadShape.new()
 			if not (_hardware.shape(sh, kind) or _boards.shape(sh, kind) or _crossings.shape(sh, kind) or _town.shape(sh, kind)):
@@ -215,35 +214,6 @@ func _model_kind(spec: Dictionary) -> Array:
 				meshes.append(m)
 		if meshes.size() == (spec["ends"] as Array).size() + 1:
 			out.append({"lods": meshes, "ends": spec["ends"], "shadow": spec["shadow"], "tinted": true})
-	return out
-
-
-## Large land forms put together from scanned cliff faces, so the horizon carries real rock detail.
-func _butte(kind: String) -> Array:
-	var faces: Array = _variants("cliff")
-	if faces.size() < 2:
-		return []
-	var out: Array = []
-	var rg := RandomNumberGenerator.new()
-	rg.seed = 88
-	for v: int in 3:
-		var st: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()]
-		var around: int = [5, 7, 6][v]
-		for i: int in around:
-			var w: int = i % 2
-			var a: float = TAU * i / around + rg.randf_range(-0.2, 0.2)
-			var k: float = rg.randf_range(0.85, 1.25)
-			var oval: float = 1.35 if v == 1 else 1.0
-			var b := Basis(Vector3.UP, -a + PI * 0.5).scaled_local(Vector3(k, k * rg.randf_range(0.8, 1.15), k))
-			for tier: int in 2:
-				var r: float = [4.6, 2.9][tier] * (1.0 if kind == "butte" else 0.75)
-				var p := Vector3(cos(a) * r * oval, -1.0 + tier * 3.6, sin(a) * r)
-				st[w].append_from(faces[w]["lods"][-1], 0, Transform3D(b.scaled_local(Vector3.ONE * [1.0, 0.8][tier]), p))
-		var m := ArrayMesh.new()
-		for w: int in 2:
-			st[w].commit(m)
-			m.surface_set_material(m.get_surface_count() - 1, _stone(["cliff1", "mountain"][w], 0.35))
-		out.append({"lods": [m], "ends": [], "shadow": -1, "tinted": false})
 	return out
 
 
@@ -368,7 +338,7 @@ func _flush() -> void:
 func _flush_firs() -> void:
 	if _firs.is_empty():
 		return
-	var tint: Array = [Color(0.66, 0.80, 0.78), Color(0.98, 0.95, 0.88)]
+	var tint: Array = [Color(0.76, 0.86, 0.70), Color(1.04, 1.00, 0.80)]
 	var mats: Array[ShaderMaterial] = []
 	for i: int in 5: # near, middle, picture, picture without a near version, shadow
 		var m: ShaderMaterial = RoadAssets.shader_material("road_fir" if i < 2 else "road_foliage")
@@ -514,6 +484,35 @@ func _stand(s: float, x: float, yaw: float = 0.0) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, atan2(back.x, back.z) + yaw), _track.ground_point(s, x))
 
 
+## Lowest ground under a foot of r metres at (s, x). ground_point() curves evenly between the points of the land, but the
+## drawn land is two flat triangles there: on a steep, twisted slope that differs by more than half a metre.
+func _seat(s: float, x: float, r: float) -> float:
+	var low: float = _drawn_y(s, x)
+	for o: Vector2 in [] if r <= 0.0 else [Vector2(r, 0.0), Vector2(-r, 0.0), Vector2(0.0, r), Vector2(0.0, -r)]:
+		low = minf(low, _drawn_y(s + o.y, x + o.x))
+	return low
+
+
+func _drawn_y(s: float, x: float) -> float:
+	var rings: PackedFloat32Array = _track._rings
+	var ax: float = absf(x)
+	if ax <= _edge:
+		return _track.ground_point(s, x).y
+	var step: float = RoadTrack.DS * RoadTrack.ROW_STEP
+	var f: float = clampf((s + RoadTrack.MARGIN_BACK) / step, 0.0, float(_track._rows) - 1.001)
+	var r: int = 0
+	while r < rings.size() - 2 and rings[r + 1] < ax:
+		r += 1
+	var u: float = clampf((ax - rings[r]) / (rings[r + 1] - rings[r]), 0.0, 1.0)
+	var t: float = f - floorf(f)
+	var land: PackedVector3Array = _track._terrain[1 if x > 0.0 else 0]
+	var a: int = int(f) * rings.size() + r
+	var c: int = a + rings.size()
+	if u + t < 1.0: # the two triangles meet along a + 1 .. c, as in RoadTrack._add_ground_surface()
+		return land[a].y + (land[a + 1].y - land[a].y) * u + (land[c].y - land[a].y) * t
+	return land[c + 1].y + (land[c].y - land[c + 1].y) * (1.0 - u) + (land[a + 1].y - land[c + 1].y) * (1.0 - t)
+
+
 func _near_crossing(s: float, r: float) -> bool:
 	for c: float in _track.crossings:
 		if absf(c - s) < r:
@@ -581,6 +580,8 @@ func _scatter(p: Dictionary) -> void:
 		if faces_road:
 			b = _stand(s, x, -sg * PI * 0.5 + _rng.randf_range(-0.2, 0.2)).basis
 		b = b * Basis.from_scale(Vector3(k * _rng.randf_range(0.92, 1.1), k * _rng.randf_range(0.86, 1.14), k * _rng.randf_range(0.92, 1.1)))
+		if SEATED.has(kind):
+			gp.y = minf(gp.y, _seat(s, x, SEATED[kind] * k))
 		if lean > 0.0:
 			b = Basis(Quaternion(Vector3.UP, Vector3.UP.lerp(up, lean).normalized())) * b
 		_put(kind, s, Transform3D(b, gp - Vector3.UP * sink * k), (tint[0] as Color).lerp(tint[1] as Color, _rng.randf()), reach)

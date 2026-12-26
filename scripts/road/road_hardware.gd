@@ -50,12 +50,6 @@ func shape(sh: RoadShape, kind: String) -> bool:
 				sh.tube(p, p + Vector3(0, 0.88, 0), 0.29, 0.29, 16, cols[i % 3], 0.4)
 				for y: float in [0.02, 0.30, 0.58, 0.86]:
 					sh.tube(p + Vector3(0, y - 0.015, 0), p + Vector3(0, y + 0.015, 0), 0.305, 0.305, 16, cols[i % 3].darkened(0.15), 0.4)
-		"logpile":
-			for row: int in 3:
-				for i: int in 4 - row:
-					var p := Vector3((i - (3 - row) * 0.5) * 0.62, 0.3 + row * 0.53, 0)
-					sh.tube(p + Vector3(0, 0, -2.4), p + Vector3(0, 0, 2.4), 0.30, 0.27, 11, Color(0.36, 0.28, 0.22))
-					sh.tube(p + Vector3(0, 0, 2.38), p + Vector3(0, 0, 2.42), 0.24, 0.24, 11, Color(0.66, 0.54, 0.40))
 		"bollard":
 			sh.tube(Vector3.ZERO, Vector3(0, 0.95, 0), 0.055, 0.05, 10, Color(0.23, 0.24, 0.26), 0.3)
 			sh.tube(Vector3(0, 0.74, 0), Vector3(0, 0.84, 0), 0.058, 0.058, 10, Color(0.95, 0.78, 0.45), 0.0, 0.8)
