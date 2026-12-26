@@ -48,7 +48,7 @@ Rivals (rival.gd) use the same bike and look ahead with it: _ride_ahead() repeat
   - The other half of the road costs more where a bend or crest hides it; he never passes on the far side of a car that comes.
   - He dodges a swing, and stays in a fight, only while the road beside him is free for 3 s; he does not dream behind a car.
   - Before landing from a jump he leans into the bend, or the first moment on the ground carries him wide.
-Roads and jumps: gravity is real, so the road decides how a bike flies. Hills ("hills" in venues.gd) fall away slower
+Roads and jumps: gravity is real, so the road decides how a bike flies. Hills ("hills" in scripts/data/roads/*.gd) fall away slower
   than a thrown stone at 360 km/h and never lift a bike. Each crest ("crest_top" metres of rounding, "crest_slope")
   is made gentler in RoadTrack._add_crest() until longest_flight() keeps to the limits; the middle crest of a road is
   its signature and may fly furthest. Hollows between crests press the bike down. No grade is over 10%.

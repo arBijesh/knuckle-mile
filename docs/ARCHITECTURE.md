@@ -30,7 +30,12 @@ the road surface. World transform always comes from `RoadTrack.sample(s)`. +s is
 visual forward is -Z. Units: metres, seconds, m/s, radians.
 
 ## Files and owners (one writer per file)
-A road:    scripts/road/road_track.gd, scripts/road/scenery.gd, scripts/data/venues.gd
+A road:    scripts/road/road_track.gd, scenery.gd (placing, batching, plants), road_hardware.gd (posts, rail, poles, lamps,
+           frames over the road), road_boards.gd (boards and billboards), road_crossings.gd (side streets, signals),
+           town.gd (the city); road_part.gd and road_shape.gd are their shared base and mesh builder.
+           Data: scripts/data/venues.gd and one file per road in scripts/data/roads/; road_words.gd (all words on boards),
+           road_kit.gd (extra roadside pieces), traffic_mix.gd (which vehicles on which road).
+           Proof that a change left a road as it was: scenes/test_road.tscn -- hash=1 before and after.
 B riding:  scripts/bike/bike_base.gd, player_bike.gd, bike_visual.gd, chase_camera.gd
 C combat:  scripts/combat/combat.gd, crash.gd, scripts/ai/rival.gd, traffic.gd, police.gd
 D audio:   scripts/audio/sfx.gd, engine_audio.gd, music.gd

@@ -141,7 +141,7 @@ func show_now() -> void:
 	if not visuals_enabled or focus == null:
 		return
 	_update_visuals(0.0, 1000)
-	for kind: String in WARM_KINDS:
+	for kind: String in TrafficMix.warm_kinds(_venue_id()):
 		var spare: Node3D = _new_node(kind, 0, 0.4)
 		spare.visible = false
 		_pool.get_or_add(kind, []).append(spare)
@@ -286,17 +286,18 @@ func _find_crests() -> void:
 
 func _populate(count: int) -> void:
 	vehicles.clear()
-	var names: Array = KINDS.keys()
+	var often: Dictionary = TrafficMix.weights(_venue_id())
+	var names: Array = often.keys()
 	var total: float = 0.0
 	for k: String in names:
-		total += KINDS[k]["w"]
+		total += often[k]
 	var ahead: int = roundi(count * 0.6)
 	for i: int in count:
 		var v := Vehicle.new()
 		var pick: float = _rng.randf() * total
 		v.kind = names[0]
 		for k: String in names:
-			pick -= KINDS[k]["w"]
+			pick -= often[k]
 			if pick <= 0.0:
 				v.kind = k
 				break
@@ -472,11 +473,12 @@ func _place_crossers(tier: int) -> void:
 	var at: Variant = track.get("crossings")
 	if not at is PackedFloat32Array:
 		return
+	var cross: Array = TrafficMix.cross_kinds(_venue_id())
 	for c: float in (at as PackedFloat32Array):
 		if c < START_CLEAR or c > track.length - 60.0 or _rng.randf() > 0.45 + 0.15 * tier:
 			continue
 		var v := Vehicle.new()
-		v.kind = CROSS_KINDS[_rng.randi() % CROSS_KINDS.size()]
+		v.kind = cross[_rng.randi() % cross.size()]
 		var size: Vector3 = KINDS[v.kind]["size"]
 		v.half_len = size.y * 0.5
 		v.half_wid = size.x * 0.5
