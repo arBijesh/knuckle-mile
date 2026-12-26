@@ -137,10 +137,10 @@ def indicator(at, out, G='Body', L=.060, m='plastic', style='pod', fwd=1):
     loft([[at + d * t + V((0, a - .15 * t * fwd, b)) for a, b in rrect(w, h, .005, 2)] for t, w, h in ((.016, .014, .012), (.022, .021, .018), (.055, .019, .015), (.078, .013, .010), (.082, .011, .008))], m, G, 1, True, 45, 'indicator')
     loft([[at + d * t + V((0, fwd * (w / 2 - .003) - .15 * t * fwd + a, b)) for a, b in rrect(.008, h * .72, .002, 2)] for t, w, h in ((.026, .021, .018), (.055, .019, .015), (.074, .014, .011))], 'light_signal', G, 1, True, 45)
 
-def number_plate(at, n, w=.18, h=.115, line1='CALDER', line2='KM 717', G='Body'):
+def number_plate(at, n, w=.18, h=.115, line1='KM 12 T', line2='4071', G='Body'):
     at, n = V(at), V(n).normalized(); r = V((0, 0, 1)).cross(n).normalized(); u = n.cross(r)
     plate(fillet([(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)], .010), .0022, (at, r, u), [circle2(q * w * .38, h * .40, .003, 8) for q in (-1, 1)], .0006, 1, 'plate', G, 2, 'plate')
-    o = at + n * .0013; text(line2, h * .46, (o - u * h * .12, r, u), 'plastic', G); text(line1, h * .19, (o + u * h * .33, r, u), 'paint_primary', G)
+    o = at + n * .0013; text(line1, h * .33, (o + u * h * .235, r, u), 'plastic', G); text(line2, h * .47, (o - u * h * .20, r, u), 'plastic', G)
     for q in (-1, 1): bolt(at + r * q * w * .38 + u * h * .40, n, .0045, G)
 
 def sprocket(G, y, z, x, R, teeth, r_in, holes=5, m='metal', th=.006):

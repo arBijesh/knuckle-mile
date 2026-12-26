@@ -14,13 +14,13 @@ const MARKERS: Array[String] = ["SeatTop", "TailRail", "TailRailL", "TailRailR"]
 ## Paint, accent, leather, leather accent, helmet.
 const LIVERIES := {
 	"": ["b3261e", "f2efe6", "141416", "b3261e", "f2efe6"],
-	"Dutch Marrow": ["3a4a34", "d8c48a", "2a211a", "6b4a2c", "3a4a34"],
-	"Sister Voltage": ["e8c21a", "17181c", "17181c", "e8c21a", "e8c21a"],
-	"Pike Odom": ["2f6f8f", "e2672a", "202a33", "2f6f8f", "e2672a"],
-	"Lacey Quill": ["ece7dc", "7a2e5d", "3a1d30", "ece7dc", "7a2e5d"],
-	"Big Tamsin": ["6e1f1c", "c9a45c", "1b1615", "6e1f1c", "1b1615"],
-	"Hollis Crane": ["8b9299", "20344f", "20344f", "aab0b6", "8b9299"],
-	"Juno Rask": ["1f8f6b", "101312", "101312", "1f8f6b", "d9e6df"],
+	"Lorry Mani": ["3a4a34", "d8c48a", "2a211a", "6b4a2c", "3a4a34"],
+	"Current Kala": ["e8c21a", "17181c", "17181c", "e8c21a", "e8c21a"],
+	"Soda Kathir": ["2f6f8f", "e2672a", "202a33", "2f6f8f", "e2672a"],
+	"Nila Vaani": ["ece7dc", "7a2e5d", "3a1d30", "ece7dc", "7a2e5d"],
+	"Periya Ponni": ["6e1f1c", "c9a45c", "1b1615", "6e1f1c", "1b1615"],
+	"Kanakku Master": ["8b9299", "20344f", "20344f", "aab0b6", "8b9299"],
+	"Idi Yazhini": ["1f8f6b", "101312", "101312", "1f8f6b", "d9e6df"],
 }
 ## Body, paint_primary, paint_secondary and other materials per shop bike, from docs/BIKE_LOOKS.md.
 const LOOKS := {
@@ -394,7 +394,7 @@ func _build_rider() -> void:
 	rider_root = _child(self, "Rider")
 	rider_root.top_level = true
 	using_glb_rider = false
-	var scene := _find_glb(RIDER_DIR, [bike.rider_name.to_snake_case()], absi(bike.rider_name.hash()))
+	var scene := _find_glb(RIDER_DIR, ["km_rider_" + str(Rival.person(bike.rider_name)["body"])], 0)     # whole name: "female" holds "male"
 	if scene != null:
 		var root := scene.instantiate() as Node3D
 		rider_root.add_child(root)

@@ -110,7 +110,7 @@ func _pick(p: Control, title: String, key: String, names: Array, hint: String) -
 func _start_over() -> void:
 	ui.ask("Start over?", "Your cash, bikes and results will be erased. This cannot be undone. Options are kept.", [
 		["Keep my progress", Callable()],
-		["Erase and start over", func() -> void: Save.new_game(); ui.toast("New season started.")]])
+		["Erase and start over", func() -> void: Save.new_game(); ui.toast("A new Five Lands Run has begun.")]])
 
 
 func back() -> void:

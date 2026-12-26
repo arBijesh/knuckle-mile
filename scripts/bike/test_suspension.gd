@@ -37,7 +37,7 @@ func _ready() -> void:
 
 func _new(id: String, v: float) -> Array:
 	var b := BikeBase.new()
-	b.setup(_track, Bikes.by_id(id), "Hollis Crane", 100.0, 0.0)
+	b.setup(_track, Bikes.by_id(id), "Kanakku Master", 100.0, 0.0)
 	add_child(b)
 	b.visual.set_process(false)
 	b.speed = v

@@ -518,7 +518,7 @@ func _shots() -> void:
 			s += 10.0
 	var bike := BikeBase.new()
 	add_child(bike)
-	bike.setup(track, Bikes.by_id("ditchdog"), "Pike Odom", s, x)
+	bike.setup(track, Bikes.by_id("ditchdog"), "Soda Kathir", s, x)
 	bike.speed = spec["v"]
 	var bikes: Array[BikeBase] = [bike]
 	var traffic := Traffic.new()

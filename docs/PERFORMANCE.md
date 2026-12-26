@@ -15,7 +15,7 @@ the end of a 20-minute continuous session, with ~25% frame-time headroom so the 
 - Show every effect once while loading. Pause the race when the window loses focus.
 - Never use TIME in the shader of scenery that is drawn in large numbers: the engine then draws all of it a second
   time for motion vectors. Scenery passes its own `clock` instead.
-- The engine's SSAO and SSR need surface normals, which costs a second pass over the whole scene (2.5 ms in Ironside).
+- The engine's SSAO and SSR need surface normals, which costs a second pass over the whole scene (2.5 ms in Allangadi).
   Only Ultra uses them. Below it ContactAoEffect shades corners from depth, and `road_surface.gdshader` draws the long
   reflections of street lamps, tail lamps and headlamps on wet tarmac; `Fx._lamp_reflections` hands it the nearest 12.
 - GPU milliseconds mean little when the picture is held at 60 a second (also with V-Sync off, in a window): the chip

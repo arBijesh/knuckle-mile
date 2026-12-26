@@ -151,7 +151,7 @@ func _stage(venue: String) -> void:
 	_world.add_child(_track)
 	_track.build(Venues.get_venue(venue), 3000.0, Venues.seed_for(venue))
 	Fx.attach(_world)
-	for d: Array in [["hairpin", "", 0.0, 1.5], ["bellwether", "Dutch Marrow", 9.0, 3.6]]:
+	for d: Array in [["hairpin", "", 0.0, 1.5], ["bellwether", "Lorry Mani", 9.0, 3.6]]:
 		var b := BikeBase.new()
 		b.setup(_track, Bikes.by_id(d[0]), d[1], _home + float(d[2]), float(d[3]))
 		_world.add_child(b)

@@ -59,7 +59,7 @@ func _headline() -> String:
 
 func _story() -> String:
 	if ledger.get("champion", false):
-		return "That was the last one. All three tiers, all five roads. The Mile is yours."
+		return "That was the last one. All three tiers, all five roads. The Five Lands Run is yours."
 	if int(ledger.get("tier_opened", 0)) > 0:
 		return "Qualified everywhere. Tier %d is open: longer roads, faster riders, more police." % int(ledger["tier_opened"])
 	if ledger.get("busted", false):
