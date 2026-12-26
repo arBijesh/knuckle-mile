@@ -51,7 +51,7 @@ static func data() -> Dictionary:
 		"grass": {"density": 0.74, "patchy": 0.9, "dry": -0.08, "tall": 1.2, "green_a": Color(0.25, 0.35, 0.14), "green_b": Color(0.36, 0.45, 0.19)},
 		"poles": {"every": 46.0, "side": -1, "d": 7.0},
 		"props": [
-			{"kind": "tea_stall", "per_km": 1.2, "d": [3.2, 5.0], "side": -1, "scale": [1.0, 1.05], "radius": 1.8, "faces_road": true, "max_slope": 0.12, "clear": 5.0, "range": 700.0},
+			{"kind": "tea_stall", "per_km": 1.2, "d": [3.2, 5.0], "side": -1, "scale": [1.0, 1.05], "radius": 1.8, "faces_road": true, "max_slope": 0.12, "clear": 5.0, "apart": 250.0, "board": {"sign": "tea_board", "at": Vector3(0, 3.08, 1.80)}, "range": 700.0},
 			{"kind": "coconut", "per_km": 210, "d": [3.0, 85.0], "side": -1, "scale": [0.72, 1.12], "bias": 1.3, "clump": 1.1, "radius": 0.26, "sink": 0.1, "range": 1300.0},
 			{"kind": "coconut", "per_km": 170, "d": [2.6, 60.0], "side": 1, "scale": [0.72, 1.12], "bias": 1.2, "clump": 1.1, "radius": 0.26, "sink": 0.1, "range": 1300.0, "above_sea": 1.8},
 			{"kind": "coconut_far", "per_km": 420, "d": [85.0, 620.0], "side": -1, "scale": [0.8, 1.15], "clump": 1.3, "sink": 0.1, "range": 1900.0},

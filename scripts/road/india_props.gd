@@ -142,7 +142,7 @@ static func _stall() -> RoadShape:
 	var tin := Color(0.50, 0.49, 0.47)
 	var blue := Color(0.20, 0.47, 0.52)
 	var steel := Color(0.70, 0.70, 0.68)
-	sh.box(Vector3(0, -0.25, 0), Vector3(3.5, 0.62, 2.6), Color(0.46, 0.42, 0.37))
+	sh.box(Vector3(0, -0.42, 0), Vector3(3.5, 0.96, 2.6), Color(0.46, 0.42, 0.37))
 	for x: float in [-1.6, 1.6]:
 		sh.tube(Vector3(x, 0, 1.15), Vector3(x, 2.62, 1.15), 0.055, 0.045, 8, WOOD)
 		sh.tube(Vector3(x, 0, -1.15), Vector3(x, 2.14, -1.15), 0.055, 0.045, 8, WOOD)
@@ -173,8 +173,8 @@ static func _stall() -> RoadShape:
 	for i: int in 3:
 		sh.box(Vector3(-1.1 + i * 0.75, 0.47, 0.955), Vector3(0.62, 0.66, 0.012), Color(0.85, 0.72, 0.28))
 	sh.box(Vector3(-0.35, 0.95, 0.70), Vector3(2.4, 0.05, 0.62), WOOD.lightened(0.15))
-	sh.box(Vector3(0, 2.98, 1.76), Vector3(2.7, 0.58, 0.04), WOOD.darkened(0.2)) # stands on the front edge of the roof
-	sh.box(Vector3(0, 2.98, 1.785), Vector3(2.6, 0.50, 0.012), Color(0.86, 0.70, 0.20))
+	sh.box(Vector3(0, 3.08, 1.76), Vector3(2.52, 0.80, 0.04), WOOD.darkened(0.2)) # stands on the front edge of the roof
+	sh.box(Vector3(0, 3.08, 1.785), Vector3(2.4, 0.70, 0.012), Color(0.86, 0.70, 0.20))
 	for x: float in [-1.0, 1.0]:
 		sh.beam(Vector3(x, 3.05, 1.73), Vector3(x, 2.55, 1.05), 0.04, WOOD.darkened(0.2))
 	sh.box(Vector3(0.45, 1.12, 0.66), Vector3(0.46, 0.30, 0.42), Color(0.24, 0.23, 0.22), 0.0, 0.4) # stove and boiler
@@ -200,7 +200,7 @@ static func _stall() -> RoadShape:
 	sh.box(Vector3(-0.3, 0.44, 2.05), Vector3(2.1, 0.05, 0.30), WOOD.lightened(0.05)) # bench
 	for x: float in [-1.15, 0.55]:
 		for z: float in [1.95, 2.15]:
-			sh.beam(Vector3(x, -0.3, z), Vector3(x, 0.42, z), 0.06, WOOD.darkened(0.1))
+			sh.beam(Vector3(x, -0.9, z), Vector3(x, 0.42, z), 0.06, WOOD.darkened(0.1))
 	return sh
 
 

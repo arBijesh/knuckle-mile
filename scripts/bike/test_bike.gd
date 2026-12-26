@@ -1080,7 +1080,7 @@ func _sequence(args: PackedStringArray) -> void:
 	var out: String = opt["out"]
 	while frame < 60 * 60 and (done < 0 or frame < done + 75):
 		await get_tree().process_frame
-		var steer := clampf((2.0 - p.x) * 0.25 - p.lateral_v * 0.15, -1.0, 1.0) if p.is_riding() else 0.0
+		var steer := clampf((2.0 * RoadTrack.KEEP - p.x) * 0.25 - p.lateral_v * 0.15, -1.0, 1.0) if p.is_riding() else 0.0
 		Input.action_press("right", steer) if steer > 0.05 else Input.action_release("right")
 		Input.action_press("left", -steer) if steer < -0.05 else Input.action_release("left")
 		frame += 1

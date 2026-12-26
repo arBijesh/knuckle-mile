@@ -47,7 +47,7 @@ static func data() -> Dictionary:
 		"stone": {"tint": Color(0.88, 0.90, 0.86), "keep": 0.25, "gain": 0.9},
 		"grass": {"density": 1.0, "patchy": 0.6, "dry": 0.1, "tall": 1.5, "reach": 26.0, "green_a": Color(0.22, 0.29, 0.13), "green_b": Color(0.33, 0.39, 0.18), "straw_a": Color(0.44, 0.41, 0.25), "straw_b": Color(0.56, 0.51, 0.33)},
 		"props": [
-			{"kind": "tea_stall", "per_km": 4.0, "d": [4.2, 6.0], "side": 1, "scale": [1.0, 1.05], "radius": 1.8, "faces_road": true, "max_slope": 0.12, "clear": 5.0, "in_tea": 0.0, "range": 700.0},
+			{"kind": "tea_stall", "per_km": 9.0, "d": [4.2, 6.0], "side": 1, "scale": [1.0, 1.05], "radius": 1.8, "faces_road": true, "max_slope": 0.04, "sink": -0.2, "clear": 5.0, "apart": 250.0, "board": {"sign": "tea_board", "at": Vector3(0, 3.08, 1.80)}, "in_tea": 0.0, "range": 700.0},
 			{"kind": "tea", "d": [3.4, 60.0], "run": [240.0, 560.0, 180.0, 480.0], "most": 42000, "range": 460.0}, # long tea slopes, stretches of pine between them
 			{"kind": "conifer", "per_km": 1100, "in_tea": 0.05, "d": [4.0, 80.0], "scale": [0.55, 1.25], "radius": 0.4, "sink": 0.25, "bias": 1.2, "range": 1100.0, "tint": [Color(0.80, 0.92, 0.84), Color(1.05, 1.05, 0.85)]},
 			{"kind": "conifer_far", "per_km": 1500, "in_tea": 0.35, "d": [70.0, 640.0], "scale": [0.8, 1.5], "sink": 0.5, "range": 2200.0, "max_slope": 1.2, "tint": [Color(0.62, 0.74, 0.66), Color(0.88, 0.94, 0.78)]},

@@ -311,25 +311,35 @@ func _gantry(s: float, finish: bool) -> void:
 
 ## Kilometre stones on the left, with the distance that is really left to the finish.
 func _km_stones() -> void:
-	var signs: Variant = load("res://scripts/road/road_signs.gd") if ResourceLoader.exists("res://scripts/road/road_signs.gd") else null
 	var face: String = "km_" + String(_venue["id"])
 	for km: int in range(1, int(_track.length / 1000.0) + 1):
 		var s: float = _track.length - km * 1000.0
 		if s < 60.0 or _track.has_guardrail(s, -1):
 			continue
-		while _near_crossing(s, 14.0):
+		var x: float = RoadTrack.KEEP * (_edge + 1.3)
+		while s > 60.0 and (_near_crossing(s, 14.0) or _taken(s, x)):
 			s -= 4.0
-		var x: float = -(_edge + 1.3)
 		var xf: Transform3D = _stand(s, x, 0.10)
 		_put("km_stone", s, xf, Color.WHITE, 420.0)
 		_track.add_obstacle(s, x, 0.24, "km_stone", false)
-		if signs != null and signs.has(face): # the painted picture with the Tamil name of the road, the number laid over it
-			var words: RefCounted = signs.Batch.new()
-			words.add(face, Transform3D(Basis.IDENTITY, Vector3(0.0, 0.50, 0.116)))
-			words.number(str(km), Transform3D(Basis.IDENTITY, Vector3(0.0, 0.36, 0.120)), 0.20)
-			_single(words.mesh(), xf, 120.0, false)
-		else:
-			_boards._label(_single(ArrayMesh.new(), xf, 120.0, false), str(km), Vector3(0.0, 0.38, 0.116), 0.30, 0.40, Color(0.10, 0.10, 0.11), 120.0)
+		var words := RoadSigns.Batch.new() # the painted picture with the Tamil name of the road, the number laid over it
+		words.add(face, Transform3D(Basis.IDENTITY, Vector3(0.0, 0.50, 0.116)))
+		words.number(str(km), Transform3D(Basis.IDENTITY, Vector3(0.0, 0.36, 0.120)), 0.20)
+		_single(words.mesh(), xf, 120.0, false)
+
+
+## Something solid already stands within 0.6 m of a thing at (s, x).
+func _taken(s: float, x: float) -> bool:
+	return _track.obstacles_near(s, 3.0).any(func(o: Dictionary) -> bool:
+			return Vector2(float(o["s"]) - s, float(o["x"]) - x).length() < float(o["radius"]) + 0.6)
+
+
+## A pole of the wire line stands within r metres of s.
+func _near_pole(s: float, r: float) -> bool:
+	if not _venue.has("poles"):
+		return false
+	var every: float = float(_venue["poles"]["every"])
+	return absf(fposmod(s - _track.min_s() - 20.0 + every * 0.5, every) - every * 0.5) < r
 
 
 func _overheads() -> void:
@@ -338,7 +348,8 @@ func _overheads() -> void:
 	while s < _track.length - 200.0:
 		var tries: int = 0
 		var needs_rock: bool = _venue["overhead"] == "stone_arch"
-		while tries < (60 if needs_rock else 20) and (_near_crossing(s, 45.0) or absf(_track.curvature(s)) > 0.004
+		var trough: bool = _venue["overhead"] == "channel_bridge" # wide enough to swallow a pole
+		while tries < (60 if needs_rock else 20) and (_near_crossing(s, 45.0) or (trough and _near_pole(s, 4.0)) or absf(_track.curvature(s)) > 0.004
 				or (needs_rock and (_track.is_drop(s, -1) or _track.is_drop(s, 1)))):
 			s += 15.0
 			tries += 1

@@ -11,8 +11,8 @@ const LIGHT := {
 }
 const SUN_EL := 9.5
 ## kind, s offset from the bike, metres into its lane (below 0 the other half), speed m/s
-const CARS: Array = [["sedan", 34.0, 1.55, 24.0], ["pickup_work", 78.0, 4.4, 21.0], ["suv", 58.0, -1.6, -23.0],
-	["hatchback", 128.0, -1.7, -24.0], ["semi_van", 175.0, 4.4, 20.0], ["muscle_wagon", 215.0, -4.4, -22.0]]
+const CARS: Array = [["sedan", 34.0, 1.55, 24.0], ["lorry", 78.0, 4.4, 21.0], ["suv", 58.0, -1.6, -23.0],
+	["hatchback", 128.0, -1.7, -24.0], ["van_panel", 175.0, 4.4, 20.0], ["hatchback", 215.0, -4.4, -22.0]]
 
 var track: RoadTrack
 var world: SliceWorld

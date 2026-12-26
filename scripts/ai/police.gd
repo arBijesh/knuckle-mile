@@ -1,6 +1,6 @@
 class_name Police
 extends Node3D
-## Motorcycle officers of the fictional Calder roads. They wait beside the road, chase the player,
+## Motorcycle officers of the fictional roads. They wait beside the road, chase the player,
 ## try to knock them down and make the bust. Race calls tick(dt), which also steps the officers.
 
 signal siren(officer: Officer, on: bool)
@@ -16,7 +16,7 @@ const TURN_BACK := 14.0         ## most m/s when riding back to a fallen player
 const TURN_SPEED := 2.6         ## m/s round a half circle of TURN_RADIUS
 const TURN_RADIUS := 1.5
 const SIREN_LEAD := 4.5         ## seconds of siren before an officer may make contact
-const PROFILE := {"name": "Calder Patrol", "pace": 1.0, "aggression": 0.8, "skill": 0.9, "weapon": "", "likes": "kick"}
+const PROFILE := {"name": "Highway Patrol", "pace": 1.0, "aggression": 0.8, "skill": 0.9, "weapon": "", "likes": "kick"}
 const STATS := {"id": "patrol", "name": "Patrol", "engine": "four", "accel": 11.0, "brake": 13.0,
 	"handling": 1.12, "toughness": 1.25, "mass": 215.0, "top_speed": 60.0,
 	"color": "16305a"}      ## patrol navy; BikeVisual pairs it with cream

@@ -117,6 +117,7 @@ func populate(track: RoadTrack) -> void:
 			_scatter(prop)
 	for prop: Dictionary in _venue.get("undergrowth", []):
 		_scatter(prop)
+	_boards._small_boards() # last, so that they find a free place; no shared random numbers
 	_hardware._kit()
 	_flush()
 	_flush_firs()
@@ -543,6 +544,8 @@ func _scatter(p: Dictionary) -> void:
 	var in_tea: float = float(p.get("in_tea", 1.0))
 	var sea: float = float(_venue.get("sea_level", -1.0e6))
 	var low: float = float(p.get("above_sea", 2.6))
+	var apart: float = float(p.get("apart", 0.0)) # metres along the road between two of this entry
+	var placed: Array[float] = []
 	var s0: float = _track.min_s() + 20.0
 	var s1: float = _track.max_s() - 20.0
 	for i: int in int((s1 - s0) * float(p["per_km"]) / 1000.0):
@@ -552,6 +555,8 @@ func _scatter(p: Dictionary) -> void:
 		if dd < 60.0 and _near_crossing(s, 12.0):
 			continue
 		if dd < 1.0 and _track.has_guardrail(s, int(sg)):
+			continue
+		if apart > 0.0 and placed.any(func(o: float) -> bool: return absf(o - s) < apart):
 			continue
 		if in_tea < 1.0 and _tea_field(s, sg) and _rng.randf() >= in_tea:
 			continue
@@ -579,6 +584,11 @@ func _scatter(p: Dictionary) -> void:
 		if lean > 0.0:
 			b = Basis(Quaternion(Vector3.UP, Vector3.UP.lerp(up, lean).normalized())) * b
 		_put(kind, s, Transform3D(b, gp - Vector3.UP * sink * k), (tint[0] as Color).lerp(tint[1] as Color, _rng.randf()), reach)
+		placed.append(s)
+		if p.has("board") and RoadSigns.has(p["board"]["sign"]):
+			var words := RoadSigns.Batch.new()
+			words.add(p["board"]["sign"], Transform3D(Basis.IDENTITY, p["board"]["at"]))
+			_single(words.mesh(), Transform3D(b, gp - Vector3.UP * sink * k), 220.0, false)
 		if p.has("clear"):
 			(_clear.get_or_add(int(floorf(s / 16.0)), []) as Array).append(Vector3(s, x, float(p["clear"])))
 		if radius > 0.0 and bool(p.get("breakable", false)):

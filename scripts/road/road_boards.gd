@@ -217,7 +217,7 @@ func _small_boards() -> void:
 func _free(s: float, x: float) -> float:
 	for tries: int in 20:
 		if not _near_crossing(s, 16.0) and not _track.obstacles_near(s, 11.0).any(func(o: Dictionary) -> bool:
-				return absf(float(o["x"]) - x) < 2.0 and not String(o["kind"]) in ["marker_post", "bollard"]):
+				return absf(float(o["x"]) - x) < 2.0 and String(o["kind"]) != "marker_post"):
 			return s
 		s += 9.0
 	return s
