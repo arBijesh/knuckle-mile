@@ -384,7 +384,8 @@ func _street_signs(groups: Dictionary[String, Array], stock: Array, ads: Array) 
 				var i: int = rg.randi() % (sh.size() - 1)
 				at.x = (sh[i].x + sh[i].y * 0.5 + sh[i + 1].x - sh[i + 1].y * 0.5) * 0.5 # between two windows, clear of balconies and shades
 			var size: Vector2 = RoadSigns.size_of(id)
-			at += Vector3(0, 4.45 if shops else 4.6 + size.y * 0.5, size.x * 0.5 + 0.18 + (0.0 if shops else box.end.z - 0.35))
+			var arm: float = 0.0 if shops else 0.8 # hung out past the balconies, so that these never hide a letter
+			at += Vector3(0, 4.45 if shops else 4.6 + size.y * 0.5, size.x * 0.5 + 0.18 + (0.0 if shops else box.end.z - 0.35 + arm))
 			var mid: Transform3D = (b[0] as Transform3D) * Transform3D(Basis.IDENTITY, at)
 			var cell: int = int(key.get_slice("|", 1))
 			if not cells.has(cell):
@@ -393,7 +394,7 @@ func _street_signs(groups: Dictionary[String, Array], stock: Array, ads: Array) 
 			var near := Transform3D(mid.basis, mid.origin - cells[cell][2])
 			for sg: float in [-1.0, 1.0]:
 				(cells[cell][0] as RoadSigns.Batch).add(id, near * Transform3D(Basis(Vector3.UP, sg * PI * 0.5), Vector3(sg * 0.11, 0, 0)), 1.1 if shops else 0.8)
-				(cells[cell][1] as Array).append([mid * Transform3D(Basis.from_scale(Vector3(0.05, 0.05, 0.4)), Vector3(0, sg * size.y * 0.36, -size.x * 0.5 - 0.08)), dark, Color.BLACK])
+				(cells[cell][1] as Array).append([mid * Transform3D(Basis.from_scale(Vector3(0.05, 0.05, 0.4 + arm)), Vector3(0, sg * size.y * 0.36, -size.x * 0.5 - 0.08 - arm * 0.5)), dark, Color.BLACK])
 	for i: int in ads.size():
 		var at: Transform3D = ads[i][1]
 		if not cells.has(ads[i][0]):

@@ -4,14 +4,15 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 
 ![The pack at Neithal Karai, the coast road](docs/media/gullcoast.jpg)
 
-> **Version 0.6.3, still being improved.** The whole game can be played from start to finish. Each version is one step in this repository's history.
+> **Version 0.6.4, still being improved.** The whole game can be played from start to finish. Each version is one step in this repository's history.
 
 ## Features
 
 - One season, the Five Lands Run, on five roads: Venpaalai (white desert), Semparai Ghat (red rock), Mugilmalai Ghat (hills in cloud), Neithal Karai (coast) and Allangadi (a wet city at night)
 - Seven rivals with their own styles, from Lorry Mani to Idi Yazhini, who remember what you did to them
 - Punches, kicks and weapons you can snatch from other riders
-- Two-way traffic, and motorcycle police who can arrest you
+- Two-way traffic on the left: three-wheelers, painted lorries, town buses and cars; motorcycle police who can arrest you
+- Tamil shop signs, road boards and advertisements, coconut palms, palmyras, tea fields and salt pans
 - Free roam on all five roads: no countdown, no places, no finish line
 - Short, heavy jumps, and suspension you can see: fork and shock squash on landing, and the rider takes it in his knees
 - Braking, power, bends and gear changes you can feel, in the view, the rider, the sound and the controller
@@ -26,7 +27,7 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 
 ![The night streets of Allangadi](docs/media/ironside.jpg)
 
-![The bikes and a rider](docs/media/bikes.jpg)
+![The garage, with the first bike, the Karuvel Thaatha 350](docs/media/bikes.jpg)
 
 ## Controls
 
