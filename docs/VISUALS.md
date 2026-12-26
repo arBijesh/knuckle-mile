@@ -57,3 +57,14 @@ empty horizons. Stand-ins must never appear in a finished screen; use a photo-li
 - Rooms, displays, flats and name boards come from `tools/modeling/shop_rooms.py` (Blender), then `pack_rooms.gd`.
   INSTANCE_CUSTOM.a holds one digit per shop: 0-7 open trade, 8 shuttered, 9 dark.
 - Metres are model metres: x to the right, y up, z = 0 is the front wall.
+
+## Plants and props of the four country roads
+- `scripts/road/india_plants.gd`: coconut palms (coast), palmyra (gorge), tea rows (hills), made by `tools/modeling/palms_tea.py`.
+  Near mesh to 42 m, light mesh to 115 m, then one flat picture of four sides (`plant_far`). Colours come from "flora".
+- Tea: `tea_fields()` lays out the fields first; other props say with "in_tea" (0..1) how many of them may stand in one.
+  Rows get wider and clumps longer away from the road, so a 60 m deep field stays near 43,000 clumps.
+- `scripts/road/india_props.gd`: boats, tea stall, salt heaps, boulder stacks and hills (only `rockA`, the one scan that is
+  closed all round), stone arch and channel bridge. Bridges read the land below them; their legs stand where the obstacles are.
+- "shore" in a props entry draws things up on the beach; "clear" keeps other plants off the ground of a stall.
+- "lighting" in a road file overrides `Graphics.LIGHTING` for that road.
+- Before adding to a road, compare `scenes/test_road.tscn -- load=1`: pieces per kind, triangles and calls ahead of a rider.

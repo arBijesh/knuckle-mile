@@ -13,6 +13,7 @@ const KINDS: Dictionary[String, Dictionary] = {
 	"tea1": {"ids": ["tea1"], "ends": [14.0, 45.0], "shadow": -1, "bend": 0.03}, # so a stretch must keep the length it was laid with
 	"tea2": {"ids": ["tea2"], "ends": [14.0, 45.0], "shadow": -1, "bend": 0.03},
 }
+const FAR_GAIN := 0.84 ## the flat pictures came out paler than the crowns in the game's own light
 const SHADE_END := 100.0 ## Scenery.SHADOW_REACH: beyond it a plant casts no shadow
 const TEA_LONG: Array[float] = [2.5, 1.56, 3.24] ## clump lengths in metres
 const TEA_ORDER: Array[int] = [0, 2, 0, 1]
@@ -43,7 +44,9 @@ static func variants(kind: String, tint: Array, swaying: Array[ShaderMaterial]) 
 				mat.set_shader_parameter("normal_tex", ResourceLoader.load(DIR + tex + "_n.res"))
 				mat.set_shader_parameter("tint_a", tint[0])
 				mat.set_shader_parameter("tint_b", tint[1])
-				if not flat:
+				if flat:
+					mat.set_shader_parameter("gain", FAR_GAIN)
+				else:
 					mat.set_shader_parameter("fine", 1.0 if s == "_l0" else 0.0)
 					mat.set_shader_parameter("bend", spec["bend"])
 					mat.set_shader_parameter("shade_end", SHADE_END if int(spec["shadow"]) >= 0 else 0.0)
@@ -76,7 +79,7 @@ static func tea_fields(track: Object, p: Dictionary) -> Array[Vector3]:
 ## Tea estate: rows of clumps along the road that follow the ground both along and across the row.
 ## p: d [min, max] metres past the shoulder edge; optional row (metres between rows, 1.36; rows far from the road are
 ## wider), most (clumps on the whole road, 50000: a deep field gets fewer rows instead), range (metres it is drawn to,
-## 420), above_sea, max_slope (rise per metre across a row, 1.1), tint. fields come from tea_fields(),
+## 420), above_sea, max_slope (rise per metre across a row, 1.1). The colour is "tea" in flora. fields come from tea_fields(),
 ## put is Scenery._put, near_crossing is Scenery._near_crossing. Returns the number of clumps.
 static func tea_rows(track: Object, edge: float, p: Dictionary, fields: Array, put: Callable, near_crossing: Callable) -> int:
 	var rng := RandomNumberGenerator.new()
@@ -86,7 +89,6 @@ static func tea_rows(track: Object, edge: float, p: Dictionary, fields: Array, p
 	var most: int = int(p.get("most", 50000))
 	var reach: float = float(p.get("range", 420.0))
 	var sea: float = float((track.get("venue") as Dictionary).get("sea_level", -1.0e6)) + float(p.get("above_sea", 2.6))
-	var tint: Array = p.get("tint", [Color.WHITE, Color.WHITE])
 	var s0: float = float(track.call("min_s")) + 30.0
 	var s1: float = float(track.call("max_s")) - 40.0
 	var total: float = 0.0
@@ -145,7 +147,7 @@ static func tea_rows(track: Object, edge: float, p: Dictionary, fields: Array, p
 				var b := Basis(along, up, along.cross(up).normalized())
 				var h: float = rng.randf_range(0.92, 1.06)
 				put.call("tea%d" % k, s - step, Transform3D(b * Basis.from_scale(Vector3(h * long, h * (0.65 + 0.35 * broad), h * broad)), gp - up * 0.05),
-						(tint[0] as Color).lerp(tint[1] as Color, rng.randf()), reach)
+						Color.WHITE, reach)
 				n += 1
 	return n
 

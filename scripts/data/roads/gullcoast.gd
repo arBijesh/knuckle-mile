@@ -47,7 +47,7 @@ static func data() -> Dictionary:
 			"tree": [Color(0.62, 0.74, 0.45), Color(0.86, 0.82, 0.50)],
 		},
 		"stone": {"tint": Color(0.99, 0.95, 0.90), "keep": 0.33, "gain": 1.15},
-		"grass": {"density": 0.74, "patchy": 0.9, "dry": 0.14, "tall": 1.2, "green_a": Color(0.25, 0.35, 0.14), "green_b": Color(0.36, 0.45, 0.19)},
+		"grass": {"density": 0.74, "patchy": 0.9, "dry": -0.08, "tall": 1.2, "green_a": Color(0.25, 0.35, 0.14), "green_b": Color(0.36, 0.45, 0.19)},
 		"poles": {"every": 46.0, "side": -1, "d": 7.0},
 		"props": [
 			{"kind": "tea_stall", "per_km": 1.2, "d": [3.2, 5.0], "side": -1, "scale": [1.0, 1.05], "radius": 1.8, "faces_road": true, "max_slope": 0.12, "clear": 5.0, "range": 700.0},

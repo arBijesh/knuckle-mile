@@ -94,7 +94,7 @@ static func _boat(paint: int) -> RoadShape:
 ## Raked salt: a cone, or a long bank with round ends.
 static func _salt(i: int) -> RoadShape:
 	var sh := RoadShape.new()
-	_heap(sh, Vector3(0, -0.12, 0), Vector3(2.3, 1.75, 2.2) if i == 0 else Vector3(4.6, 1.6, 2.1), Color(0.925, 0.925, 0.915), 5 + i, 0.08)
+	_heap(sh, Vector3(0, -0.12, 0), Vector3(2.3, 1.75, 2.2) if i == 0 else Vector3(4.6, 1.6, 2.1), Color(0.90, 0.90, 0.885), 5 + i, 0.17)
 	return sh
 
 
@@ -113,7 +113,8 @@ static func _heap(sh: RoadShape, at: Vector3, size: Vector3, col: Color, sd: int
 			var a: float = TAU * i / SIDES
 			var k: float = (1.0 - t) * (1.0 + rg.randf_range(-lumps, lumps) * (1.0 - t))
 			var ridge: float = signf(cos(a)) * bank * minf(absf(cos(a)) * 4.0, 1.0) # a bank is a cone pulled apart along x
-			row.append(at + Vector3(cos(a) * (size.x - bank) * k + ridge, size.y * (1.0 - pow(1.0 - t, 1.15)) - size.y * 0.10 * t * t * t, sin(a) * size.z * k))
+			var high: float = size.y * (1.0 + 0.13 * sin(ridge * 1.7 + sd) * signf(bank)) # tipped load by load, so the top is never level
+			row.append(at + Vector3(cos(a) * (size.x - bank) * k + ridge, high * (1.0 - pow(1.0 - t, 1.15)) - high * 0.14 * t * t * t, sin(a) * size.z * k))
 		pts.append(row)
 	for r: int in RINGS:
 		for i: int in SIDES:
@@ -135,7 +136,7 @@ static func _heap(sh: RoadShape, at: Vector3, size: Vector3, col: Color, sd: int
 # ---------------------------------------------------------------- tea stall
 
 ## 3.4 x 2.5 m, open side towards +Z: tin roof on poles, painted counter, stove, jars, glasses, a bench in front.
-## The board over the front is left plain for the sign sheet: 2.6 x 0.5 m, middle at (0, 2.62, 1.52).
+## The board over the front is left plain for the sign sheet: 2.6 x 0.5 m, front face middle at (0, 2.98, 1.80).
 static func _stall() -> RoadShape:
 	var sh := RoadShape.new()
 	var tin := Color(0.50, 0.49, 0.47)
@@ -172,8 +173,10 @@ static func _stall() -> RoadShape:
 	for i: int in 3:
 		sh.box(Vector3(-1.1 + i * 0.75, 0.47, 0.955), Vector3(0.62, 0.66, 0.012), Color(0.85, 0.72, 0.28))
 	sh.box(Vector3(-0.35, 0.95, 0.70), Vector3(2.4, 0.05, 0.62), WOOD.lightened(0.15))
-	sh.box(Vector3(0, 2.62, 1.52), Vector3(2.7, 0.56, 0.04), WOOD.darkened(0.2))
-	sh.box(Vector3(0, 2.62, 1.545), Vector3(2.6, 0.48, 0.012), Color(0.86, 0.70, 0.20))
+	sh.box(Vector3(0, 2.98, 1.76), Vector3(2.7, 0.58, 0.04), WOOD.darkened(0.2)) # stands on the front edge of the roof
+	sh.box(Vector3(0, 2.98, 1.785), Vector3(2.6, 0.50, 0.012), Color(0.86, 0.70, 0.20))
+	for x: float in [-1.0, 1.0]:
+		sh.beam(Vector3(x, 3.05, 1.73), Vector3(x, 2.55, 1.05), 0.04, WOOD.darkened(0.2))
 	sh.box(Vector3(0.45, 1.12, 0.66), Vector3(0.46, 0.30, 0.42), Color(0.24, 0.23, 0.22), 0.0, 0.4) # stove and boiler
 	sh.tube(Vector3(0.45, 1.27, 0.66), Vector3(0.45, 1.62, 0.66), 0.17, 0.17, 16, Color(0.72, 0.55, 0.28), 0.8)
 	sh.tube(Vector3(0.45, 1.62, 0.66), Vector3(0.45, 1.72, 0.66), 0.17, 0.05, 16, Color(0.72, 0.55, 0.28), 0.8)
@@ -205,7 +208,7 @@ static func _stall() -> RoadShape:
 
 ## Scanned rocks piled up: a stack to stand by the road, or a whole hill of them for the distance.
 static func _boulders(rocks: Array, hill: bool) -> Array:
-	if rocks.size() < 2:
+	if rocks.is_empty():
 		return []
 	var out: Array = []
 	var rg := RandomNumberGenerator.new()
@@ -230,17 +233,14 @@ static func _boulders(rocks: Array, hill: bool) -> Array:
 				piles.append(Transform3D(_turn(rg, 0.25).scaled_local(Vector3(0.62, 0.55, 0.6)), Vector3(rg.randf_range(-0.2, 0.2), 2.78, rg.randf_range(-0.15, 0.15))))
 		var lods: Array = []
 		for l: int in ([2] if hill else [0, 1, 2]):
-			var st: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()]
-			for i: int in piles.size():
-				var src: Mesh = rocks[i % 2]["lods"][l]
-				var box: AABB = (rocks[i % 2]["lods"][0] as Mesh).get_aabb()
-				var fit: Transform3D = Transform3D(Basis.from_scale(Vector3.ONE * 2.2 / box.size[box.get_longest_axis_index()]), Vector3.ZERO) \
-						* Transform3D(Basis.IDENTITY, -box.get_center())
-				st[i % 2].append_from(src, 0, piles[i] * fit)
-			var m := ArrayMesh.new()
-			for w: int in 2:
-				st[w].commit(m)
-				m.surface_set_material(m.get_surface_count() - 1, (rocks[w]["lods"][0] as Mesh).surface_get_material(0))
+			var st := SurfaceTool.new()
+			var src: Mesh = rocks[0]["lods"][l] # the only scan that is closed all round
+			var box: AABB = src.get_aabb()
+			var fit := Transform3D(Basis.from_scale(Vector3.ONE * 2.0 / box.size), -box.get_center() * 2.0 / box.size)
+			for pile: Transform3D in piles:
+				st.append_from(src, 0, pile * fit)
+			var m: ArrayMesh = st.commit()
+			m.surface_set_material(0, src.surface_get_material(0))
 			lods.append(m)
 		out.append({"lods": lods, "ends": [] if hill else [34.0, 120.0], "shadow": -1 if hill else 2, "tinted": false})
 	return out

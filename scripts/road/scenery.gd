@@ -29,11 +29,6 @@ const SCANS: Dictionary[String, Dictionary] = {
 ## Prepared models from assets/models/road, one list per variant; "card:" is a baked picture for the distance.
 const MODELS: Dictionary[String, Dictionary] = {
 	"fern": {"sets": [["fern_a"], ["fern_b"], ["fern_c"], ["fern_d"]], "ends": [], "shadow": -1},
-	"shack": {"sets": [["farmhouse"]], "ends": [], "shadow": 0},
-	"cabin": {"sets": [["log_cabin"]], "ends": [], "shadow": 0},
-	"house": {"sets": [["bungalow"], ["family_house"], ["farmhouse"]], "ends": [], "shadow": 0},
-	"windpump": {"sets": [["windmill"]], "ends": [], "shadow": 0},
-	"water_tower": {"sets": [["water_tower"]], "ends": [], "shadow": 0},
 	"grain_bin": {"sets": [["grain_bin"]], "ends": [], "shadow": 0},
 	"dead_trunk": {"sets": [["dead_trunk"]], "ends": [], "shadow": 0},
 	"barrier": {"sets": [["concrete_barrier"]], "ends": [], "shadow": 0},
@@ -148,7 +143,7 @@ func _variants(kind: String) -> Array:
 		elif (_venue.get("models", {}) as Dictionary).has(kind):
 			out = _model_kind(_venue["models"][kind])
 		elif IndiaPlants.KINDS.has(kind):
-			out = IndiaPlants.variants(kind, (_venue.get("flora", {}) as Dictionary).get(kind.trim_suffix("_far"), [Color.WHITE, Color.WHITE]), _swaying)
+			out = IndiaPlants.variants(kind, (_venue.get("flora", {}) as Dictionary).get("tea" if kind.begins_with("tea") else kind.trim_suffix("_far"), [Color.WHITE, Color.WHITE]), _swaying)
 		elif IndiaProps.KINDS.has(kind):
 			out = IndiaProps.variants(kind, self, _prop_mat)
 		elif kind == "butte" or kind == "sea_stack":
