@@ -148,8 +148,9 @@ def boughs():
 
 # ---------------------------------------------------------------- trees (y up, metres)
 # height, crown radius, bare share of the trunk, crown taper, whorl spacing, boughs a whorl, sag, unevenness
-TREES = [(18.0, 3.6, 0.035, 0.74, 0.62, 5, 0.42, 0.10), (14.6, 3.5, 0.03, 0.62, 0.60, 5, 0.34, 0.16),
-         (16.2, 2.8, 0.05, 0.58, 0.62, 5, 0.52, 0.22), (11.0, 2.7, 0.02, 0.78, 0.52, 5, 0.26, 0.10),
+# Hill pines with a tall bare trunk and a rounded, upswept crown; the fourth is as slim as a silver oak, the fifth a sapling.
+TREES = [(18.0, 2.9, 0.46, 0.50, 0.66, 5, -0.10, 0.30), (15.6, 2.6, 0.40, 0.44, 0.64, 5, 0.02, 0.32),
+         (17.0, 2.4, 0.54, 0.40, 0.60, 5, -0.16, 0.34), (16.4, 1.9, 0.26, 0.36, 0.66, 5, -0.20, 0.26),
          (4.6, 1.35, 0.02, 0.95, 0.34, 5, 0.10, 0.10)]
 
 class Card:

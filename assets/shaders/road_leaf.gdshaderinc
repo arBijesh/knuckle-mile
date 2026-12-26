@@ -44,7 +44,7 @@ void fragment() {
 	NORMAL_MAP_DEPTH = ndepth;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	ROUGHNESS = mix(gloss, 0.95, 1.0 - ao);
-	SPECULAR = 0.32 * ao;
+	SPECULAR = 0.24 * ao;
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.55;
 	BACKLIGHT = col * vec3(1.05, 1.15, 0.45) * through * ao;

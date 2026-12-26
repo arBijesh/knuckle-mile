@@ -59,7 +59,7 @@ const LIGHTING := {
 			"cloud_lit": Color(0.92, 0.94, 0.96), "cloud_dark": Color(0.56, 0.60, 0.65), "cover": 0.95, "energy": 0.95,
 			"cloud_soft": 0.55, "glow_power": 3.0, "sun_disc": 0.0},
 	},
-	"gullcoast": { # one strong low sun under an evening sky (values from the art test)
+	"gullcoast": { # one strong low sun; the road file turns this into a clear morning
 		"sun_az": -58.0, "sun_el": 9.5, "keep_sun_el": true, "sun_color": Color(1.0, 0.85, 0.68), "sun_energy": 5.4, "sun_size": 0.6,
 		"sky_mean": 0.50, "exposure": 0.94, "contrast": 1.30, "saturation": 1.0, "balance": Vector3(1.05, 1.0, 0.88), "shade": 0.8, "ground": Color(0.13, 0.12, 0.10),
 		"fog_color": Color(0.70, 0.60, 0.55), "fog_density": 0.00034, "fog_scatter": 0.07, "fog_height": -10.0, "fog_height_density": 0.0022,
@@ -455,6 +455,19 @@ static func _apply_sky(env: WorldEnvironment, sun: DirectionalLight3D, venue: Di
 				light["sun_el"] = clampf(float(info["sun_el"]), 3.0, 80.0)
 		else:
 			mat.set_shader_parameter("yaw", deg_to_rad(float(light.get("hdri_yaw", 0.0))))
+		# Optional in "lighting": sky_cap (times sky_mean), dawn (0..1) with dawn_thin, dawn_haze and dawn_glow
+		# (colours, times sky_mean): see fx_sky_hdri.gdshader.
+		var sm: float = float(light["sky_mean"])
+		var haze: Color = (light.get("dawn_haze", Color.WHITE) as Color).srgb_to_linear()
+		var ring: Color = (light.get("dawn_glow", Color.WHITE) as Color).srgb_to_linear()
+		var up: float = deg_to_rad(float(light["sun_el"]))
+		var to: float = deg_to_rad(float(light["sun_az"]))
+		mat.set_shader_parameter("sky_cap", float(light.get("sky_cap", 100000.0)) * sm)
+		mat.set_shader_parameter("dawn", float(light.get("dawn", 0.0)))
+		mat.set_shader_parameter("dawn_thin", float(light.get("dawn_thin", 1.0)))
+		mat.set_shader_parameter("dawn_haze", Vector3(haze.r, haze.g, haze.b) * sm * float(light.get("dawn_level", 1.6)))
+		mat.set_shader_parameter("dawn_glow", Vector3(ring.r, ring.g, ring.b) * sm * float(light.get("dawn_level", 1.6)))
+		mat.set_shader_parameter("sun_dir", Vector3(sin(to) * cos(up), sin(up), -cos(to) * cos(up)))
 	else:
 		mat.shader = load("res://assets/shaders/fx_sky.gdshader")
 		for k: String in (light["sky"] as Dictionary):

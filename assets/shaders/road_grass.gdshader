@@ -66,7 +66,7 @@ void fragment() {
 	ALBEDO = col * mix(0.5, 1.0, ao);
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	ROUGHNESS = 0.72;
-	SPECULAR = 0.25 * ao;
+	SPECULAR = 0.13 * ao; // more, and it turns white towards a low sun
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.7;
 	BACKLIGHT = col * vec3(0.95, 0.85, 0.42) * 0.75 * ao;

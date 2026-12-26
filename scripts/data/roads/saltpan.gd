@@ -15,9 +15,9 @@ static func data() -> Dictionary:
 		},
 		"shoulder": 4.0, "guardrail": false,
 		"surface": {
-			"asphalt": Color(0.42, 0.40, 0.385), "shoulder": Color(0.54, 0.46, 0.375),
+			"asphalt": Color(0.37, 0.362, 0.355), "shoulder": Color(0.54, 0.46, 0.375),
 			"centre": Color(0.84, 0.62, 0.18), "edge": Color(0.82, 0.80, 0.75),
-			"wear": 0.9, "wet": 0.0, "paved_shoulder": 0.0, "creep": 0.8,
+			"wear": 0.9, "wet": 0.0, "paved_shoulder": 0.0, "creep": 0.5,
 		},
 		"ground": {
 			"a": Color(0.75, 0.74, 0.72), "b": Color(0.47, 0.385, 0.30), "rock": Color(0.52, 0.44, 0.36), # a = salt, b = mud
@@ -27,7 +27,8 @@ static func data() -> Dictionary:
 		},
 		"sun": {"azimuth": -34.0, "elevation": 13.0, "color": Color(1.0, 0.80, 0.58), "energy": 2.6},
 		"ambient": 0.8,
-		"lighting": {"ground": Color(0.46, 0.44, 0.41), "ridge": {"height": 0.004, "mesa": 0.0, "haze": 0.92, "albedo": Color(0.30, 0.27, 0.24)}}, # over Graphics.LIGHTING
+		"lighting": {"hdri": ["midday"], "keep_sun_el": true, "sun_el": 13.0, "exposure": 0.72, "balance": Vector3(1.14, 1.02, 0.83), "sky_cap": 3.2,
+			"dawn": 1.0, "dawn_thin": 0.55, "dawn_haze": Color(1.0, 0.89, 0.71), "dawn_glow": Color(1.0, 0.81, 0.56), "fog_color": Color(0.82, 0.76, 0.67), "ground": Color(0.46, 0.44, 0.41), "ridge": {"height": 0.004, "mesa": 0.0, "haze": 0.92, "albedo": Color(0.30, 0.27, 0.24)}}, # over Graphics.LIGHTING
 		"sky": {
 			"top": Color(0.24, 0.40, 0.64), "mid": Color(0.60, 0.65, 0.70), "horizon": Color(0.93, 0.79, 0.62),
 			"cloud": Color(0.98, 0.88, 0.78), "cloud_cover": 0.36, "ridge": Color(0.52, 0.44, 0.45),
