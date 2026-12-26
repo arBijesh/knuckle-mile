@@ -10,6 +10,7 @@ const SIGNS := "res://assets/textures/signs/"
 const SHADER := "res://assets/shaders/road_sign.gdshader"
 const OFF := 0.004             ## metres in front of the panel
 const LINES: Array[String] = ["tail_horn", "tail_home", "tail_distance", "tail_work", "tail_again"]
+const FAR := 130.0             ## metres, seen as long as their colour is
 const LED := 1.6               ## glow of the destination boards
 
 ## What goes there, middle of the panel, the way it faces, room (width, height).
@@ -47,13 +48,13 @@ static var _mats: Array[Material] = []
 
 
 ## Hangs the lettering on a vehicle. pick chooses number and lines, venue the bus route.
-static func add(root: Node3D, kind: String, venue: String, pick: int, far: float) -> void:
+static func add(root: Node3D, kind: String, venue: String, pick: int) -> void:
 	if not PANELS.has(kind):
 		return
 	var m := MeshInstance3D.new()
 	m.name = "Lettering"
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.visibility_range_end = far
+	m.visibility_range_end = FAR
 	m.mesh = mesh(kind, venue, pick)
 	root.add_child(m)
 	root.set_meta("lettering", [m, kind, venue, pick])
@@ -105,8 +106,8 @@ static func _fit(shape: Vector2, room: Vector2) -> Vector2:
 
 
 static func _box(p: Array) -> AABB:
-	var along: Vector3 = Vector3.UP.cross(p[2]).normalized().abs() * (p[3] as Vector2).x * 0.5
-	var half := along + Vector3(0.02, (p[3] as Vector2).y * 0.5, 0.02)
+	var along: Vector3 = Vector3.UP.cross(p[2]).normalized().abs() * (p[3] as Vector2).x * 0.3     # its middle part
+	var half := along + Vector3(0.02, (p[3] as Vector2).y * 0.1, 0.02)
 	return AABB((p[1] as Vector3) - half, half * 2.0)
 
 

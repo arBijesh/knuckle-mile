@@ -12,6 +12,7 @@ const REACH_IN := 0.7                               ## how far behind the panel 
 const BARE := 0.003                                 ## scrapes lie this far above the paint
 ## Trucks and buses: bumper (ahead) and under-run bar (behind). A hard hit bends it and leaves its struck end hanging.
 const HEAVY := 6000.0                               ## kg, from here on a vehicle carries such bars
+const THIN := 800.0                                 ## kg, below this it is a three-wheeler
 const HANG_FROM := 0.12                             ## metres of dent that tear a bracket off
 const BARS := {
 	"truck_box": [AABB(Vector3(-1.3, 0.28, -3.36), Vector3(2.6, 0.48, 0.80)), AABB(Vector3(-1.3, 0.42, 3.10), Vector3(2.6, 0.26, 0.20))],
@@ -35,6 +36,7 @@ class Dent:
 	var bar := AABB()           ## the bumper this hit tore loose at one end
 	var hang := 0.0             ## how far that end drops
 	var side := 1.0             ## which end, on x
+	var thick := 0.15           ## so far behind the skin everything moves as far as the skin does
 
 	## Turns the loose bumper about its other end.
 	func drop(p: Vector3) -> Vector3:
@@ -57,7 +59,7 @@ class Dent:
 		var d := o.dot(dir)
 		if r >= 1.0 or d > REACH_IN or d < -0.35:
 			return 0.0
-		var w := (1.0 - r) * (1.0 - r) * (1.0 - smoothstep(0.15, REACH_IN, d))
+		var w := (1.0 - r) * (1.0 - r) * (1.0 - smoothstep(thick, REACH_IN, d))
 		return w * (1.0 + 0.22 * sin(o.dot(along) * 27.0 + phase) * cos(o.y * 21.0 + phase * 1.7))
 
 	func box() -> AABB:
@@ -103,6 +105,9 @@ func add(size: Vector3, mass: float, local: Vector3, end_on: bool, closing: floa
 		d.depth = 0.012 + 0.13 * hard * soft
 		d.ru = 0.55 + d.depth
 		d.rv = 0.26 + d.depth
+	if mass < THIN:                         # a single sheet with the lining right behind it, which must not come through
+		d.depth *= 0.75
+		d.thick = 0.5
 	d.phase = d.at.x * 5.0 + d.at.z * 3.0
 	for old: Dent in dents:
 		if old.dir.dot(d.dir) > 0.9 and absf((old.at - d.at).dot(d.along)) < 0.5:

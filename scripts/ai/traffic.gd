@@ -708,7 +708,7 @@ func _new_node(kind: String, paint: int, dirt: float) -> Node3D:
 	if n != null:
 		if kind == "lorry":
 			LorryLook.dress(n, paint % 2)
-		VehicleSigns.add(n, kind, _venue_id(), _built, LODS_AT[2])
+		VehicleSigns.add(n, kind, _venue_id(), _built)
 		_built += 1
 	if n == null:
 		n = VehicleLook.build(KINDS[kind]["look"], KINDS[kind]["size"], PAINTS[paint], dirt, night)
