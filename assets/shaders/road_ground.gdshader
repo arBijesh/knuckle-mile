@@ -1,5 +1,6 @@
 shader_type spatial;
-// Ground for every venue: gravel verge, two mixed covers, stones, rock on steep faces, beach and tide line.
+// Ground for every venue: gravel verge, two mixed covers, stones, rock on steep faces, beach and tide line;
+// on some roads salt crust with brine, tea rows, or small fields and salt pans.
 // Photo layers are divided by their mean and laid over venue colours.
 // UV = (signed metres from the centre line, or 999 on far land; metres along the road).
 render_mode specular_schlick_ggx;
@@ -32,12 +33,24 @@ uniform float mix_b = 0.5; // share of the second cover
 uniform float stones = 0.5; // share of open stones
 uniform float strata = 0.5;
 uniform float town = 0.0;
+uniform float salt = 0.0; // 1 = salt flat: col_a is the crust, col_b the mud along the road
+uniform float fields = 0.0; // 1 = small fields, bunds and salt pans on the land side of a coast
+uniform vec3 crop : source_color = vec3(0.40, 0.50, 0.18);
+uniform vec3 tea = vec3(0.0); // repeat (m), offset (m), share of it: RoadTrack.tea_amount() uses the same sum
 varying vec3 wp;
 varying vec3 wn;
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+
+// Distance to the edge of the cell in a honeycomb of width 1.
+float comb(vec2 p) {
+	const vec2 R = vec2(1.0, 1.7320508);
+	vec2 a = mod(p, R) - R * 0.5, b = mod(p - R * 0.5, R) - R * 0.5;
+	vec2 g = abs(dot(a, a) < dot(b, b) ? a : b);
+	return 0.5 - max(dot(g, R * 0.5), g.x);
 }
 
 vec3 bump(vec3 n, vec3 t, vec3 b, vec3 m, float k) { return normalize(n + (t * m.x + b * m.y) * k); }
@@ -62,10 +75,41 @@ void fragment() {
 	vec3 T = normalize(cross(vec3(0.0, 0.0, 1.0), N0)), B = cross(N0, T);
 	vec3 col = vec3(0.0), N = N0;
 	float h = 0.5, rough = 0.95;
+	float grain = max(length(px), length(py)); // metres of ground under one dot of the screen
+	float water = 0.0; // shallow still water that shows the sky
 
 	if (town > 0.5) {
 		vec4 cn = mix(textureGrad(t_dry, p * 0.27, px * 0.27, py * 0.27), textureGrad(t_dry, q * 0.17, qx * 0.17, qy * 0.17), 0.5);
 		col = cn.rgb / m_dry * col_a * mix(0.65, 1.2, nB.g) * (1.0 - smoothstep(0.62, 0.72, nB.r * 0.6 + nC.b * 0.42) * 0.4);
+	} else if (salt > 0.5) {
+		// brown mud on the bank and along its foot, then white crust with raised six-sided ridges and thin brine
+		vec4 dry = textureGrad(t_dry, p * 0.31, px * 0.31, py * 0.31);
+		vec3 mud = mix(vec3(dot(dry.rgb / m_dry, vec3(0.333))), dry.rgb / m_dry, 0.7) * col_b * mix(0.75, 1.15, nB.g);
+		float out_x = ax - edge_x - (nA.g - 0.5) * 12.0 - (nB.r - 0.5) * 9.0 - (nC.r - 0.5) * 3.0;
+		float white = height_mix(smoothstep(4.0, 11.0, out_x), dry.a, 0.5, 1.6);
+		vec2 wob = p + (nA.rg - 0.5) * 8.0 + (nB.rg - 0.5) * 1.4 + (nC.gb - 0.5) * 0.3; // gentle, or the cells fold into swirls
+		float fine = comb(wob / 1.7) * 1.7, wide = comb(wob.yx / 7.5 + 0.3) * 7.5;
+		float r1 = (1.0 - smoothstep(0.04, 0.13 + grain, fine)) * (1.0 - smoothstep(0.08, 0.40, grain));
+		float r2 = (1.0 - smoothstep(0.10, 0.34 + grain, wide)) * (1.0 - smoothstep(0.25, 1.4, grain));
+		vec3 crust = col_a * mix(0.74, 0.98, nC.g) * mix(vec3(1.0), vec3(0.86, 0.80, 0.72), smoothstep(0.52, 0.74, nB.b * 0.6 + nA.r * 0.42) * 0.55);
+		crust = mix(crust, crust * vec3(0.90, 0.86, 0.80), smoothstep(0.50, 0.12, fine) * (1.0 - smoothstep(0.08, 0.40, grain)) * 0.7);
+		crust = mix(crust, col_a * 1.14, max(r1, r2) * 0.9);
+		// brine close to the bank, and wide sheets of it further out
+		float near_w = smoothstep(0.585, 0.625, nB.r * 0.62 + nA.g * 0.30 + nC.b * 0.10) * smoothstep(6.0, 9.0, out_x) * (1.0 - smoothstep(16.0, 24.0, out_x));
+		float far_w = smoothstep(0.56, 0.60, nA.b * 0.75 + nB.g * 0.25) * smoothstep(45.0, 90.0, out_x);
+		water = max(near_w, far_w) * (1.0 - max(r1, r2) * 0.9);
+		float damp = max(near_w, smoothstep(0.545, 0.60, nB.r * 0.62 + nA.g * 0.30 + nC.b * 0.10) * smoothstep(5.0, 9.0, out_x) * (1.0 - smoothstep(18.0, 28.0, out_x)));
+		crust *= 1.0 - 0.30 * damp;
+		col = mix(mud, crust, white);
+		h = mix(dry.a, 0.5 + 0.4 * max(r1, r2), white);
+		rough = mix(0.95, mix(0.80, 0.5, damp), white);
+		if (fine_n > 0.0) N = bump(N0, T, -B, unpack_n(textureGrad(n_stone, q * 0.33, qx * 0.33, qy * 0.33)), mix(0.75, 0.22, white) * fine_n * (1.0 - water));
+		if (ax < edge_x + 3.0) {
+			float gx = edge_x + 0.55 + (textureLod(noise_tex, vec2(sign(UV.x) * 0.3, UV.y * 0.031), 0.0).r - 0.5) * 3.2 + (nC.b - 0.5) * 1.1;
+			vec4 gv = textureGrad(t_grv, UV.yx * 0.55, gdx * 0.55, gdy * 0.55);
+			float kv = height_mix(1.0 - smoothstep(gx - 0.5, gx + 0.5, ax), h, gv.a, 2.5);
+			col = mix(col, mix(vec3(dot(gv.rgb / m_stone, vec3(0.333))), gv.rgb / m_stone, 0.8) * col_edge * mix(0.72, 1.18, nB.g), kv);
+		}
 	} else if (kr < 0.99) {
 		vec4 dry = textureGrad(t_dry, p * 0.31, px * 0.31, py * 0.31);
 		vec4 gr = textureGrad(t_grass, q * 0.23, qx * 0.23, qy * 0.23);
@@ -110,6 +154,43 @@ void fragment() {
 		col = mix(col, scrub, clump * far * smoothstep(3.0, 9.0, up) * (1.0 - smoothstep(0.35, 0.6, steep)));
 	}
 
+	// tea estate beyond the planted rows: hedges along the contour, footpaths between the plots
+	if (tea.x > 0.0 && ax < 900.0) {
+		float u = fract((UV.y + tea.y) / tea.x), slope = max(length(N0.xz) / max(N0.y, 0.2), 0.02);
+		float kt = smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(tea.z - 0.06, tea.z, u));
+		kt *= smoothstep(edge_x + 34.0, edge_x + 50.0, ax + (nB.r - 0.5) * 14.0) * smoothstep(0.36, 0.42, nA.r * 0.7 + nB.g * 0.3) * (1.0 - kr);
+		if (kt > 0.0) {
+			float step_y = exp2(floor(log2(slope * 1.9 * mix(0.85, 1.2, nB.b)))); // rows stay 1 to 2 m apart on any slope
+			float c = slope < 0.05 ? ax / 1.5 : wp.y / step_y;
+			float f = abs(fract(c) - 0.5) * 2.0, seen = 1.0 - smoothstep(0.45, 1.1, fwidth(c));
+			float hedge = mix(0.60, 1.0 - smoothstep(0.55, 0.92, f), seen);
+			vec3 leaf = crop * mix(0.70, 1.25, nC.g) * mix(vec3(0.72, 0.85, 0.80), vec3(1.12, 1.04, 0.80), smoothstep(0.35, 0.65, nB.r));
+			vec3 plot = mix(vec3(0.030, 0.036, 0.014), leaf, hedge);
+			float path = 1.0 - smoothstep(0.012, 0.020 + fwidth(nA.b) * 1.5, abs(nA.b - 0.5));
+			plot = mix(plot, col_edge * 0.7, path * 0.6);
+			col = mix(col, plot, kt);
+			N = normalize(mix(N, N0 + vec3(N0.x, 0.0, N0.z) / slope * sign(fract(c) - 0.5) * f * 0.35 * seen, kt));
+			h = mix(h, 0.35 + 0.4 * hedge, kt);
+		}
+	}
+	// flat land behind a coast: small fields between low bunds, some of them flooded or laid out as salt pans
+	if (fields > 0.0 && UV.x < 0.0) {
+		float kf = smoothstep(42.0, 60.0, ax + (nB.r - 0.5) * 20.0) * (1.0 - smoothstep(0.012, 0.045, steep));
+		if (kf > 0.0) {
+			vec2 g = mat2(vec2(0.94, 0.34), vec2(-0.34, 0.94)) * p / vec2(44.0, 27.0) + (nA.rg - 0.5) * 0.35;
+			vec2 id = floor(g), e = (0.5 - abs(fract(g) - 0.5)) * vec2(44.0, 27.0);
+			vec3 r = vec3(hash2(id), hash1(id.x * 3.1 + id.y * 17.7));
+			vec3 f = mix(crop * mix(0.72, 1.18, r.y), vec3(0.34, 0.27, 0.12) * mix(0.8, 1.2, r.y), step(0.70, r.x)) * mix(0.80, 1.15, nC.g) * mix(0.82, 1.12, nB.b);
+			float pans = step(0.55, textureLod(noise_tex, id * 0.031 + 0.17, 0.0).g), wet_f = max(step(r.z, 0.16), pans * step(r.z, 0.62));
+			f = mix(f, mix(vec3(0.045, 0.055, 0.035), vec3(0.50, 0.49, 0.47), pans * step(0.45, r.z)), max(wet_f, pans));
+			float bund = 1.0 - smoothstep(0.45, 0.75 + grain, min(e.x, e.y));
+			f = mix(f, mix(col_edge * 0.55, col_scrub, 0.4), bund * (1.0 - smoothstep(1.5, 5.0, grain)));
+			col = mix(col, f, kf);
+			water = wet_f * (1.0 - bund) * step(0.98, kf) * (1.0 - pans * step(0.45, r.z));
+			N = normalize(mix(N, N0, kf * 0.6));
+		}
+	}
+
 	// rock on slopes, projected from the sides that matter
 	if (kr > 0.0) {
 		vec3 aw = pow(abs(N0), vec3(5.0)); aw /= aw.x + aw.y + aw.z;
@@ -134,16 +215,22 @@ void fragment() {
 
 	// beach and tide line
 	float wet = 0.0;
-	if (up < 6.0) {
-		float ks2 = (1.0 - smoothstep(1.5, 3.4, up + (nB.b - 0.5) * 2.6)) * (1.0 - kr * 0.8);
+	if (up < 6.0 && UV.x > 0.0) {
+		float ks2 = (1.0 - smoothstep(1.9, 3.6, up + (nB.b - 0.5) * 2.0 + step(900.0, UV.x) * 2.0)) * (1.0 - kr * 0.8);
 		vec3 sd = textureGrad(t_sand, p * 0.4, px * 0.4, py * 0.4).rgb;
 		col = mix(col, mix(vec3(dot(sd / m_sand, vec3(0.333))), sd / m_sand, 0.8) * col_beach, ks2);
 		N = normalize(mix(N, N0, ks2 * 0.8));
-		wet = 1.0 - smoothstep(0.35, 1.5, up + (nC.g - 0.5) * 0.9);
+		wet = 1.0 - smoothstep(0.15, 0.85, up + (nC.g - 0.5) * 0.5);
 		col *= 1.0 - 0.58 * wet;
 		rough = mix(rough, 0.24, wet);
 	}
 
+	if (water > 0.0) {
+		col = mix(col, col * 0.12 + vec3(0.012, 0.014, 0.014), water);
+		rough = mix(rough, 0.05 + 0.10 * smoothstep(0.2, 2.0, grain), water);
+		N = normalize(mix(N, vec3((nC.r - 0.5) * 0.012, 1.0, (nC.g - 0.5) * 0.012), water));
+		wet = max(wet, water);
+	}
 	ALBEDO = clamp(col * mix(0.78, 1.16, nA.g), vec3(0.0), vec3(0.75));
 	ROUGHNESS = rough;
 	SPECULAR = mix(0.25, 0.5, wet);

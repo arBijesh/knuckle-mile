@@ -1,16 +1,42 @@
 class_name RoadHardware
 extends RoadPart
-## Man-made things along every road that carry no words: posts, rail, poles and wires, lamps, the start and finish frame,
-## structures over the road, and the extra roadside pieces listed in scripts/data/road_kit.gd.
+## Man-made things along every road that carry no words: posts, edge walls and rail, poles and wires,
+## lamps, kilometre stones, the arch of start and finish, bridges over the road, and the extra pieces of road_kit.gd.
 
 const POST_EVERY := 15.0
+const OVER: Dictionary[String, Array] = {"stone_arch": ["viaduct", 10.4], "channel_bridge": ["channel", 11.0]}
+const BLOCK := 2.42 ## metres from one parapet block to the next
+## Where the wires sit on the insulators of kit_pole_a and kit_pole_b (metres).
+const WIRES: Array[Vector3] = [Vector3(0.0, 9.17, 0.0), Vector3(-0.74, 8.33, 0.0), Vector3(0.74, 8.33, 0.0),
+	Vector3(-0.56, 7.06, 0.0), Vector3(-0.22, 7.06, 0.0), Vector3(0.22, 7.06, 0.0), Vector3(0.56, 7.06, 0.0)]
 
+var _kit_mat: ShaderMaterial = null
 var _boards: RoadBoards = null ## puts the words on frames built here
 
 
 func _init(sc: Scenery) -> void:
 	super(sc)
 	_boards = sc._boards
+	var id: String = String(_venue["id"])
+	_kit_mat = RoadAssets.shader_material("road_kit")
+	_kit_mat.set_shader_parameter("splash", RoadKit.SPLASH.get(id, Color(0.46, 0.38, 0.30)))
+	_kit_mat.set_shader_parameter("trim", RoadKit.STONE_HEAD.get(id, Color(0.91, 0.69, 0.11)))
+	_kit_mat.set_shader_parameter("bulbs", 14.0 if bool(_venue["night"]) else 0.35)
+	for kind: String in RoadKit.PIECES: # ready for _put(), LIST and "props"
+		var m: Mesh = _piece(kind)
+		if m != null:
+			sc._kinds[kind] = [{"lods": [m], "ends": [], "shadow": 0, "tinted": true}]
+
+
+## A model of the kit with its paint, or null.
+func _piece(id: String) -> ArrayMesh:
+	var src: ArrayMesh = RoadAssets.model("kit_" + id) as ArrayMesh
+	if src == null:
+		push_warning("Scenery: no model kit_%s, leaving it out" % id)
+		return null
+	var m: ArrayMesh = src.duplicate() as ArrayMesh
+	m.surface_set_material(0, _kit_mat)
+	return m
 
 
 ## Pieces this file can build, for Scenery._variants(). False when it does not know the kind.
@@ -30,10 +56,6 @@ func shape(sh: RoadShape, kind: String) -> bool:
 					var p := Vector3((i - (3 - row) * 0.5) * 0.62, 0.3 + row * 0.53, 0)
 					sh.tube(p + Vector3(0, 0, -2.4), p + Vector3(0, 0, 2.4), 0.30, 0.27, 11, Color(0.36, 0.28, 0.22))
 					sh.tube(p + Vector3(0, 0, 2.38), p + Vector3(0, 0, 2.42), 0.24, 0.24, 11, Color(0.66, 0.54, 0.40))
-		"marker_post":
-			sh.box(Vector3(0, 0.46, 0), Vector3(0.11, 0.96, 0.05), Color(0.82, 0.81, 0.79))
-			sh.box(Vector3(0, 0.82, 0), Vector3(0.114, 0.10, 0.054), Color(0.12, 0.12, 0.12))
-			sh.box(Vector3(0, 0.70, 0.027), Vector3(0.07, 0.09, 0.01), Color(0.92, 0.46, 0.16), 0.5)
 		"bollard":
 			sh.tube(Vector3.ZERO, Vector3(0, 0.95, 0), 0.055, 0.05, 10, Color(0.23, 0.24, 0.26), 0.3)
 			sh.tube(Vector3(0, 0.74, 0), Vector3(0, 0.84, 0), 0.058, 0.058, 10, Color(0.95, 0.78, 0.45), 0.0, 0.8)
@@ -51,6 +73,7 @@ func shape(sh: RoadShape, kind: String) -> bool:
 
 ## Extra pieces from RoadKit.LIST, evenly spaced. No shared random numbers, so nothing else on the road changes place.
 func _kit() -> void:
+	_km_stones()
 	for p: Dictionary in RoadKit.LIST.get(String(_venue["id"]), []):
 		var kind: String = p["kind"]
 		if _sc._variants(kind).is_empty():
@@ -72,21 +95,43 @@ func _kit() -> void:
 
 func _marker_posts() -> void:
 	var kind: String = "bollard" if String(_venue["terrain"]) == "city" else "marker_post"
+	var drawn: String = RoadKit.POST.get(String(_venue["id"]), "guard_stone") # a new coat only: in a crash it is still a thin post
 	var s: float = -300.0
 	while s < _track.length + 600.0:
 		for sg: float in [-1.0, 1.0]:
 			if _near_crossing(s, 11.0) or _track.has_guardrail(s, int(sg)):
 				continue
 			var x: float = sg * (_edge + 0.3)
-			_put(kind, s, _stand(s, x, _rng.randf_range(-0.12, 0.12)), Color.WHITE, 420.0)
+			_put(drawn, s, _stand(s, x, _rng.randf_range(-0.12, 0.12)), Color.WHITE, 420.0)
 			_track.add_obstacle(s, x, 0.08, kind, true)
 			_tag_last(s, x)
 		s += POST_EVERY
 
 
-## W-beam rail: pressed section with laps every 4 m on timber posts with block-outs, slightly out of true.
+## Black and white blocks along the drop, as on old hill roads. Solid all the way: the gaps are too narrow for a wheel.
+func _parapets() -> void:
+	if _piece("parapet") == null:
+		return
+	var own := RandomNumberGenerator.new()
+	own.seed = _track.track_seed + 311
+	for sg: float in [-1.0, 1.0]:
+		var s: float = _track.min_s() + 8.0
+		while s < _track.max_s() - 6.0:
+			if _track.has_guardrail(s - BLOCK * 0.5, int(sg)) and _track.has_guardrail(s + BLOCK * 0.5, int(sg)):
+				var x: float = sg * (_edge + 0.35 + 0.19)
+				var z: Vector3 = _track.sample(s).basis.z.rotated(Vector3.UP, own.randf_range(-0.012, 0.012)) # lies along the slope
+				var side: Vector3 = Vector3.UP.cross(z).normalized()
+				var b := Basis(side, z.cross(side), z)
+				_put("parapet", s, Transform3D(b, _track.ground_point(s, x) + Vector3.UP * own.randf_range(-0.03, 0.02)), Color.WHITE, 620.0)
+			s += BLOCK
+
+
+## W-beam rail: pressed section with laps every 4 m on steel posts with block-outs, slightly out of true.
 func _guardrails() -> void:
 	if not bool(_venue.get("guardrail", false)):
+		return
+	if RoadKit.EDGE.get(String(_venue["id"]), "rail") == "parapet":
+		_parapets()
 		return
 	var steel: ShaderMaterial = RoadAssets.shader_material("road_steel")
 	var post: Mesh = _post_mesh()
@@ -165,60 +210,25 @@ func _posts(mesh: Mesh, xfs: Array[Transform3D], reach: float) -> void:
 	_sc.add_child(mi)
 
 
-## Weathered timber post and block-out with chamfered edges. Local +X points away from the road.
+## Galvanised channel post with a short spacer behind the rail. Local +X points away from the road.
 func _post_mesh() -> Mesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for b: Array in [[Vector3(0.075, 0.55, 0.095), Vector3(0.0, 0.29, 0.0)], [Vector3(0.075, 0.18, 0.075), Vector3(-0.15, 0.59, 0.0)]]:
-		var h: Vector3 = b[0]
-		var ring: Array[Vector2] = []
-		const R := 0.012
-		for q: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]:
-			var e0 := Vector2(q.x * h.x, q.y * (h.z - R))
-			var e1 := Vector2(q.x * (h.x - R), q.y * h.z)
-			ring.append_array([e0, e1] if q.x * q.y > 0.0 else [e1, e0])
-		for i: int in 8:
-			var p: Vector2 = ring[i]
-			var q: Vector2 = ring[(i + 1) % 8]
-			var nrm := Vector3(q.y - p.y, 0.0, p.x - q.x).normalized()
-			var c: Vector3 = b[1]
-			for v: Array in [[p, -1.0], [q, 1.0], [q, -1.0], [p, -1.0], [p, 1.0], [q, 1.0]]:
-				st.set_normal(nrm)
-				st.set_uv(Vector2((v[0] as Vector2).x + (v[0] as Vector2).y, float(v[1]) * h.y))
-				st.add_vertex(c + Vector3((v[0] as Vector2).x, float(v[1]) * h.y, (v[0] as Vector2).y))
-			for v: Vector2 in [Vector2.ZERO, q, p]:
-				st.set_normal(Vector3.UP)
-				st.set_uv(v * 2.0)
-				st.add_vertex(c + Vector3(v.x, h.y, v.y))
-	st.generate_tangents()
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = RoadAssets.cached("branch")
-	m.albedo_color = Color(1.35, 1.25, 1.12) if m.albedo_texture != null else Color(0.34, 0.28, 0.22)
-	m.normal_texture = RoadAssets.cached("branch_n")
-	m.normal_enabled = m.normal_texture != null
-	m.roughness = 0.95
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.uv1_triplanar = true
-	m.uv1_scale = Vector3(1.6, 0.5, 1.6)
-	st.set_material(m)
-	return st.commit()
+	var sh := RoadShape.new()
+	var zinc := Color(0.56, 0.57, 0.57)
+	for z: float in [-0.07, 0.07]:
+		sh.box(Vector3(0.0, 0.27, z), Vector3(0.075, 1.06, 0.008), zinc)
+	sh.box(Vector3(-0.036, 0.27, 0.0), Vector3(0.008, 1.06, 0.14), zinc)
+	sh.box(Vector3(-0.13, 0.59, 0.0), Vector3(0.18, 0.32, 0.10), zinc.darkened(0.12))
+	for i: int in sh.u2.size():
+		sh.u2[i] = Vector2(4.0, 0.0) # finish of road_kit.gdshader
+	return sh.mesh(_kit_mat)
 
 
-## Timber power line with cross-arms, transformers and sagging conductors.
+## Concrete power line: three high conductors on a cross-arm, four low ones below, poles painted at the foot.
 func _utility_poles() -> void:
 	var p: Dictionary = _venue["poles"]
-	var wood: ShaderMaterial = RoadAssets.scan_material("pole", Color(1.0, 0.96, 0.9), 0.6, 1.0, 0.0, -1000.0)
-	var bits: ShaderMaterial = RoadAssets.scan_material("polebits", Color.WHITE, 0.8, 1.0, 0.0, -1000.0)
-	var meshes: Array[Mesh] = []
-	for id: String in ["pole2", "pole3", "pole1"]:
-		var src: ArrayMesh = RoadAssets.model(id) as ArrayMesh
-		if src == null:
-			push_warning("Scenery: no power pole model, leaving the line out")
-			return
-		var m: ArrayMesh = src.duplicate() as ArrayMesh
-		for q: int in m.get_surface_count():
-			m.surface_set_material(q, bits if m.surface_get_name(q).contains("pieces") else wood)
-		meshes.append(m)
+	var meshes: Array[Mesh] = [_piece("pole_a"), _piece("pole_b")]
+	if meshes[0] == null or meshes[1] == null:
+		return
 	var wire: ShaderMaterial = RoadAssets.shader_material("road_wire")
 	var x: float = float(p["side"]) * (_edge + float(p["d"]))
 	var s: float = _track.min_s() + 20.0
@@ -228,8 +238,8 @@ func _utility_poles() -> void:
 		var t: Transform3D = _track.sample(s)
 		var b := Basis(Vector3.UP, atan2(t.basis.z.x, t.basis.z.z))
 		b = b.rotated(b.z, _rng.randf_range(-0.035, 0.035)).rotated(b.x, _rng.randf_range(-0.025, 0.025))
-		var xf := Transform3D(b.scaled_local(Vector3.ONE * 1.42), _track.ground_point(s, x) - Vector3.UP * 0.5)
-		_single(meshes[[0, 0, 1, 0, 2][i % 5]], xf, Scenery.FAR)
+		var xf := Transform3D(b, _track.ground_point(s, x))
+		_single(meshes[1 if i % 5 == 2 else 0], xf, Scenery.FAR)
 		_track.add_obstacle(s, x, 0.2, "utility_pole", false)
 		if i > 0:
 			_single(_wires(last, xf, wire), Transform3D(Basis.IDENTITY, last.origin), 480.0, false)
@@ -243,11 +253,10 @@ func _wires(from: Transform3D, to: Transform3D, mat: Material) -> ArrayMesh:
 	var n := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var idx := PackedInt32Array()
-	for a: Vector3 in [Vector3(-0.48, 6.0, 0.0), Vector3(-0.16, 6.0, 0.0), Vector3(0.16, 6.0, 0.0), Vector3(0.48, 6.0, 0.0),
-			Vector3(-0.24, 4.95, 0.0), Vector3(0.24, 4.95, 0.0), Vector3(0.07, 3.95, 0.0)]:
+	for a: Vector3 in WIRES:
 		var p0: Vector3 = from * a - from.origin
 		var p1: Vector3 = to * a - from.origin
-		var sag: float = 0.75 + (6.0 - a.y) * 0.18 + _rng.randf() * 0.22
+		var sag: float = 0.75 + (9.2 - a.y) * 0.20 + _rng.randf() * 0.22
 		var first: int = v.size()
 		for q: int in 13:
 			var u: float = q / 12.0
@@ -282,19 +291,45 @@ func _lamps() -> void:
 		k += 1
 
 
-## Lattice gantry over the road with a sign board. Legs are solid.
+## Arch of start and finish: two scaffold towers wrapped in bright cloth, a cloth beam and garlands. The towers are solid.
 func _gantry(s: float, finish: bool) -> void:
-	var sh := RoadShape.new()
-	var steel := Color(0.42, 0.43, 0.44)
 	var half: float = _edge + 1.3
+	var at: Transform3D = _track.sample(s)
 	for sg: float in [-1.0, 1.0]:
-		sh.truss(Vector3(sg * half, -0.6, 0), Vector3(sg * half, 7.4, 0), 0.6, 8, 0.07, steel, Vector3.RIGHT)
-		sh.box(Vector3(sg * half, -0.1, 0), Vector3(1.3, 0.6, 1.3), Color(0.50, 0.49, 0.47))
 		_track.add_obstacle(s, sg * half, 0.6, "gantry", false)
-	sh.truss(Vector3(-half, 7.0, 0), Vector3(half, 7.0, 0), 0.7, 20, 0.07, steel, Vector3.UP)
+		var leg: Mesh = _piece("arch_leg")
+		if leg != null:
+			_single(leg, at.translated_local(Vector3(sg * half, 0.0, 0.0)), 1200.0)
+	var top: Mesh = _piece("arch_top")
+	if top != null: # drawn for towers 20 m apart
+		_single(top, at * Transform3D(Basis.from_scale(Vector3(half / 10.0, 1.0, 1.0)), Vector3.ZERO), 1200.0)
+	var sh := RoadShape.new()
 	_boards._line_panel(sh, finish)
-	var mi: MeshInstance3D = _single(sh.mesh(_prop_mat), _track.sample(s), 1200.0)
+	var mi: MeshInstance3D = _single(sh.mesh(_prop_mat), at, 1200.0)
 	_boards._line_text(mi, finish)
+
+
+## Kilometre stones on the left, with the distance that is really left to the finish.
+func _km_stones() -> void:
+	var signs: Variant = load("res://scripts/road/road_signs.gd") if ResourceLoader.exists("res://scripts/road/road_signs.gd") else null
+	var face: String = "km_" + String(_venue["id"])
+	for km: int in range(1, int(_track.length / 1000.0) + 1):
+		var s: float = _track.length - km * 1000.0
+		if s < 60.0 or _track.has_guardrail(s, -1):
+			continue
+		while _near_crossing(s, 14.0):
+			s -= 4.0
+		var x: float = -(_edge + 1.3)
+		var xf: Transform3D = _stand(s, x, 0.10)
+		_put("km_stone", s, xf, Color.WHITE, 420.0)
+		_track.add_obstacle(s, x, 0.24, "km_stone", false)
+		if signs != null and signs.has(face): # the painted picture with the Tamil name of the road, the number laid over it
+			var words: RefCounted = signs.Batch.new()
+			words.add(face, Transform3D(Basis.IDENTITY, Vector3(0.0, 0.50, 0.116)))
+			words.number(str(km), Transform3D(Basis.IDENTITY, Vector3(0.0, 0.36, 0.120)), 0.20)
+			_single(words.mesh(), xf, 120.0, false)
+		else:
+			_boards._label(_single(ArrayMesh.new(), xf, 120.0, false), str(km), Vector3(0.0, 0.38, 0.116), 0.30, 0.40, Color(0.10, 0.10, 0.11), 120.0)
 
 
 func _overheads() -> void:
@@ -302,9 +337,13 @@ func _overheads() -> void:
 	var i: int = 0
 	while s < _track.length - 200.0:
 		var tries: int = 0
-		while tries < 20 and (_near_crossing(s, 45.0) or absf(_track.curvature(s)) > 0.004):
+		var needs_rock: bool = _venue["overhead"] == "stone_arch"
+		while tries < (60 if needs_rock else 20) and (_near_crossing(s, 45.0) or absf(_track.curvature(s)) > 0.004
+				or (needs_rock and (_track.is_drop(s, -1) or _track.is_drop(s, 1)))):
 			s += 15.0
 			tries += 1
+		if needs_rock and tries == 60:
+			return
 		_overhead(_venue["overhead"], s, i)
 		i += 1
 		s += _rng.randf_range(float(_venue["overhead_every"][0]), float(_venue["overhead_every"][1]))
@@ -314,6 +353,14 @@ func _overhead(kind: String, s: float, i: int) -> void:
 	var sh := RoadShape.new()
 	var half: float = _edge + 2.6
 	var frame: Transform3D = _track.sample(s)
+	if OVER.has(kind): # a finished model: old railway arch (legs 10.4 m out) or water channel (11 m)
+		for sg: float in [-1.0, 1.0]:
+			_track.add_obstacle(s, sg * half, 0.4, kind, false)
+		var m: Mesh = _piece(OVER[kind][0])
+		if m != null:
+			var up := Transform3D(Basis(Vector3.UP, atan2(frame.basis.z.x, frame.basis.z.z)), frame.origin)
+			_single(m, up * Transform3D(Basis.from_scale(Vector3(half / float(OVER[kind][1]), 1.0, 1.0)), Vector3.ZERO), 1000.0)
+		return
 	var steel := Color(0.43, 0.44, 0.45)
 	match kind:
 		"sign_gantry":
@@ -325,8 +372,6 @@ func _overhead(kind: String, s: float, i: int) -> void:
 				var x: float = lerpf(-half, half, k / 12.0)
 				sh.beam(Vector3(x, 6.6, 0), Vector3(x, 7.5, 0), 0.06, steel, 0.6)
 			_boards._overhead_panel(sh)
-		"timber_bridge":
-			_timber_bridge(sh, half)
 		"pipe_bridge":
 			var rust := Color(0.40, 0.33, 0.29)
 			for sg: float in [-1.0, 1.0]:
@@ -342,24 +387,3 @@ func _overhead(kind: String, s: float, i: int) -> void:
 	var mi: MeshInstance3D = _single(sh.mesh(_prop_mat), frame, 1000.0)
 	if kind == "sign_gantry":
 		_boards._overhead_text(mi, i)
-
-
-func _timber_bridge(sh: RoadShape, half: float) -> void:
-	var wood := Color(0.42, 0.35, 0.29)
-	var end: float = half + 6.0
-	for sg: float in [-1.0, 1.0]:
-		for z: float in [-1.0, 1.0]:
-			sh.tube(Vector3(sg * (half + 0.7), -2.0, z * 1.2), Vector3(sg * half, 6.2, z), 0.22, 0.19, 9, wood)
-			sh.beam(Vector3(sg * half, 3.8, z), Vector3(sg * (half - 2.0), 6.1, z), 0.18, wood)
-		sh.beam(Vector3(sg * (half + 0.5), 1.0, -1.1), Vector3(sg * half, 5.6, 1.0), 0.16, wood)
-		sh.beam(Vector3(sg * (half + 0.5), 1.0, 1.1), Vector3(sg * half, 5.6, -1.0), 0.16, wood)
-	for z: float in [-0.9, 0.9]:
-		sh.tube(Vector3(-end, 6.3, z), Vector3(end, 6.3, z), 0.25, 0.25, 9, wood)
-	for k: int in int(end * 2.0 / 0.32):
-		sh.box(Vector3(-end + 0.16 + k * 0.32, 6.62, 0), Vector3(0.28, 0.09, 2.5), wood.lightened(_rng.randf_range(0.0, 0.12)))
-	for z: float in [-1.15, 1.15]:
-		sh.beam(Vector3(-end, 7.7, z), Vector3(end, 7.7, z), 0.12, wood)
-		sh.beam(Vector3(-end, 7.2, z), Vector3(end, 7.2, z), 0.08, wood)
-		for k: int in 12:
-			var x: float = lerpf(-end, end, k / 11.0)
-			sh.beam(Vector3(x, 6.5, z), Vector3(x, 7.75, z), 0.12, wood)

@@ -16,6 +16,8 @@ const NEAR := 25.0
 const MIN_RADIUS := 45.0
 const CREST_FLANK := 72.0       ## metres over which the climb to a crest begins and the fall after it ends
 const MAX_GRADE := 0.10
+const SEA_BELOW := 3.0          ## metres of dry land the lowest point of the road keeps above the sea
+const RUMBLE := 4.9             ## length of one group of white bars painted across the road
 const START_LINE_S := 30.0      ## grid forms up on s = 0..26, just behind the line
 const OBSTACLE_BUCKET := 25.0
 const REAL_LAMPS := 6
@@ -27,6 +29,8 @@ var track_seed: int = 0
 var crossings: PackedFloat32Array = PackedFloat32Array()
 ## Middle of each crest (s values). Traffic should not hide just past these.
 var crests: PackedFloat32Array = PackedFloat32Array()
+## Start of each group of white bars painted across the road before bends and crossings (s values). Paint only.
+var rumbles: PackedFloat32Array = PackedFloat32Array()
 ## Set to false before build() if the caller supplies its own WorldEnvironment and sun.
 var create_atmosphere: bool = true
 ## For Graphics.apply(preset, track.world_environment, track.sun, track.venue).
@@ -50,6 +54,8 @@ var _rings: PackedFloat32Array = PackedFloat32Array()
 var _terrain: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
 var _side_wall: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
 
+var _smooth: PackedFloat32Array = PackedFloat32Array() ## road height with the crests and dips averaged out, per sample
+var _cape: float = -1.0e6       ## road position of the high headland on the coast
 var _obstacles: Dictionary[int, Array] = {}
 var _road_mat: ShaderMaterial = null
 var _lamp_nodes: Array[OmniLight3D] = []
@@ -76,12 +82,14 @@ func build(p_venue: Dictionary, length_m: float, p_seed: int) -> void:
 	_n_b = _make_noise(p_seed + 23)
 
 	_build_centre_line()
-	if venue.has("sea_level"): # the road always clears the beach, however far the hills take it down
+	_smooth_heights()
+	if venue.has("sea_level"): # as near as the road's own hills allow: they span about 20 m, and the sea is flat
 		var lowest: float = INF
 		for p: Vector3 in _pos:
 			lowest = minf(lowest, p.y)
-		venue["sea_level"] = minf(float(venue["sea_level"]), lowest - 8.0)
+		venue["sea_level"] = lowest - SEA_BELOW
 	_place_crossings()
+	_place_rumbles()
 	_build_terrain_points()
 	_build_meshes()
 	if String(venue.get("terrain", "")) == "coast":
@@ -446,7 +454,67 @@ func _place_crossings() -> void:
 			s += 15.0
 
 
+## Three groups of bars on the way to a bend (one when bends follow close), one before each crossing of the city. Groups never stand on a crest or in a bend.
+func _place_rumbles() -> void:
+	rumbles = PackedFloat32Array()
+	var at: Array[float] = []
+	var last: float = 0.0
+	var s: float = 200.0
+	while s < length - 60.0:
+		if absf(curvature(s)) > 1.0 / 300.0:
+			if s - last > 260.0 and crossings.is_empty():
+				at.append_array([s - 150.0, s - 105.0, s - 65.0])
+			elif s - last > 90.0 and crossings.is_empty():
+				at.append(s - 55.0)
+			last = s
+		s += 4.0
+	for c: float in crossings:
+		at.append(c - 36.0)
+	at.sort()
+	for a: float in at:
+		var ok: bool = a > 90.0 and absf(curvature(a)) < 1.0 / 300.0 and (rumbles.is_empty() or a - rumbles[-1] > 24.0)
+		for c: float in crests:
+			ok = ok and absf(c - a) > 45.0
+		if ok:
+			rumbles.append(a)
+
+
+## Share of tea at a road position, 0 to 1: long stretches of open tea slopes, pine woods and mixed land follow each other.
+## The ground shader paints tea rows with the same sum, so plants can be placed to match.
+func tea_amount(s: float) -> float:
+	if not venue["ground"].has("tea"):
+		return 0.0
+	var t: Vector3 = venue["ground"]["tea"]
+	var u: float = fposmod(s + t.y, t.x) / t.x
+	return smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(t.z - 0.06, t.z, u))
+
+
 # ---------------------------------------------------------------- terrain
+
+## The road's height averaged over about 500 m. Salt flats keep to this line, so the road runs on a low bank there and
+## crests stand up from the white ground.
+func _smooth_heights() -> void:
+	const W := 90
+	_smooth = PackedFloat32Array()
+	_smooth.resize(_count)
+	for i: int in _count:
+		_smooth[i] = _pos[i].y
+	for pass_no: int in 2:
+		var sum := PackedFloat64Array([0.0])
+		for i: int in _count:
+			sum.append(sum[i] + _smooth[i])
+		for i: int in _count:
+			var a: int = maxi(i - W, 0)
+			var b: int = mini(i + W + 1, _count)
+			_smooth[i] = (sum[b] - sum[a]) / (b - a)
+	_cape = -1.0e6
+	if venue.has("sea_level"): # the headland runs out where the race road is highest
+		var top: float = -INF
+		for i: int in range(int((MARGIN_BACK + length * 0.3) / DS), int((MARGIN_BACK + length * 0.9) / DS)):
+			if _pos[i].y > top:
+				top = _pos[i].y
+				_cape = i * DS - MARGIN_BACK
+
 
 func _make_noise(sd: int) -> FastNoiseLite:
 	var n := FastNoiseLite.new()
@@ -526,18 +594,27 @@ func _terrain_y(kind: String, side: float, t: float, s: float, q: Vector3, base:
 			return base + ditch + bank + nx * 5.0 * smoothstep(10.0, 60.0, t) + nf * 0.6 * smoothstep(3.0, 10.0, t) \
 					+ (nb + 0.55) * 46.0 * smoothstep(40.0, 420.0, t) + far
 		"coast":
+			var sea: float = float(venue.get("sea_level", -17.0))
+			var high: float = base - sea
 			if side > 0.0:
-				var sea: float = float(venue.get("sea_level", -17.0))
-				var reach: float = 58.0 + 38.0 * _n_b.get_noise_1d(s * 0.0032) + _headland(s)
-				var y: float = lerpf(base - 0.6 * smoothstep(0.5, 3.0, t), sea + 1.6, smoothstep(2.0, reach, t))
-				y = lerpf(y, sea - 9.0, smoothstep(reach * 0.9, reach + 80.0, t))
-				return y + (nx * 3.2 + nf * 0.9) * smoothstep(5.0, 30.0, t) * (1.0 - smoothstep(reach, reach + 60.0, t))
-			return base - 0.35 * smoothstep(0.3, 2.0, t) + nx * 3.0 * smoothstep(6.0, 40.0, t) + nf * 0.5 * smoothstep(3.0, 10.0, t) \
-					+ (nb + 0.5) * 62.0 * smoothstep(34.0, 360.0, t) + far
+				# land steps down to a pale beach: at once where the road is low, over a green bank where it is high
+				var cape: float = _headland(s)
+				var bank: float = 9.0 + 1.5 * high + 14.0 * (_n_b.get_noise_1d(s * 0.0032) + 0.4) + cape
+				var y: float = lerpf(base - 0.6 * smoothstep(0.5, 3.0, t), sea + 2.7, smoothstep(2.0, bank, t))
+				y += (nx * 2.4 + nf * 0.7) * smoothstep(5.0, 24.0, t) * (1.0 - smoothstep(bank * 0.7, bank, t))
+				y = lerpf(y, sea - 0.7, smoothstep(bank, bank + 30.0, t))
+				y = lerpf(y, sea - 9.0, smoothstep(bank + 26.0, bank + 130.0, t))
+				var far_out: float = exp(-pow((s - _cape) / 190.0, 2.0)) # the one high headland, a rocky hump with the sea on three sides
+				var hump: float = far_out * smoothstep(60.0, 150.0, t) * (1.0 - smoothstep(270.0, 400.0, t + nx * 60.0))
+				return y + hump * (maxf(sea + 17.0 - y, 0.0) + (nx * 0.5 + 0.5) * 12.0 + nf * 1.6)
+			# flat green land with fields, reached over a long gentle slope
+			var plain: float = sea + 4.0 + nb * 1.2 * smoothstep(300.0, 700.0, t)
+			return lerpf(base - 0.35 * smoothstep(0.3, 2.0, t), minf(plain, base - 0.4), smoothstep(5.0, 40.0 + 11.0 * high, t)) \
+					+ (nx * 0.9 + nf * 0.18) * smoothstep(4.0, 26.0, t) * (1.0 - smoothstep(60.0, 150.0, t)) + far
 		"city":
 			return base - 0.04 * smoothstep(0.0, 1.0, t)
-	return base - 0.35 * smoothstep(0.2, 2.5, t) + nx * 2.4 * smoothstep(6.0, 50.0, t) + nf * 0.35 * smoothstep(2.0, 8.0, t) \
-			+ (nb + 0.1) * 20.0 * smoothstep(90.0, 460.0, t) + far
+	var salt: float = minf(_lerp_array(_smooth, s), base) - 2.0
+	return lerpf(base, salt, smoothstep(0.3, 2.6 + 2.8 * (base - salt), t)) + nf * 0.14 * smoothstep(1.0, 4.0, t) * (1.0 - smoothstep(12.0, 24.0, t)) + far
 
 
 ## Hills towards the horizon, so no venue ends in an empty line.
@@ -548,14 +625,14 @@ func _far_hills(kind: String, q: Vector3) -> float:
 	match kind:
 		"gorge": return 60.0 + 190.0 * ridge + rough * 40.0
 		"forest": return 40.0 + 260.0 * ridge + rough * 34.0
-		"coast": return 20.0 + 250.0 * ridge + rough * 28.0
-		"flats": return 150.0 * ridge * ridge + rough * 16.0 - 10.0
+		"coast": return 5.0 * ridge + rough * 2.0
+		"flats": return 0.0
 	return 0.0
 
 
 ## Extra land on the seaward side, so the shore steps out into points and back into bays.
 func _headland(s: float) -> float:
-	return 330.0 * smoothstep(0.12, 0.5, _n_a.get_noise_1d(s * 0.0011 + 70.0))
+	return 90.0 * smoothstep(0.12, 0.5, _n_a.get_noise_1d(s * 0.0011 + 70.0))
 
 
 # ---------------------------------------------------------------- meshes and materials
@@ -588,7 +665,7 @@ func _build_meshes() -> void:
 
 
 func _commit(mesh: ArrayMesh, v: PackedVector3Array, n: PackedVector3Array, tangents: PackedFloat32Array,
-		uv: PackedVector2Array, idx: PackedInt32Array, mat: Material) -> void:
+		uv: PackedVector2Array, idx: PackedInt32Array, mat: Material, uv2: PackedVector2Array = PackedVector2Array()) -> void:
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = v
@@ -596,6 +673,8 @@ func _commit(mesh: ArrayMesh, v: PackedVector3Array, n: PackedVector3Array, tang
 	if not tangents.is_empty():
 		arrays[Mesh.ARRAY_TANGENT] = tangents
 	arrays[Mesh.ARRAY_TEX_UV] = uv
+	if not uv2.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	arrays[Mesh.ARRAY_INDEX] = idx
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
@@ -608,21 +687,28 @@ func _add_road_surface(mesh: ArrayMesh, row0: int, row1: int, origin: Vector3) -
 	var n := PackedVector3Array()
 	var tg := PackedFloat32Array()
 	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array() # metres past the start of a group of bars, and 1 on the rows around one
 	var idx := PackedInt32Array()
 	for row: int in range(row0, row1 + 1):
 		var i: int = row * ROW_STEP
 		var b: Basis = _basis_from(_heading[i], _grade[i], _bank[i])
+		var bars := Vector2.ZERO
+		for a: float in rumbles:
+			var d: float = float(i) * DS - MARGIN_BACK - a
+			if d > -4.01 and d < RUMBLE + 4.01:
+				bars = Vector2(d, 1.0)
 		for x: float in xs:
 			v.append(_pos[i] + b.x * x - origin)
 			n.append(b.y)
 			tg.append_array(PackedFloat32Array([b.x.x, b.x.y, b.x.z, 1.0]))
 			uv.append(Vector2(x, float(i) * DS - MARGIN_BACK))
+			uv2.append(bars)
 	var w: int = xs.size()
 	for r: int in row1 - row0:
 		for c: int in w - 1:
 			var a: int = r * w + c
 			idx.append_array(PackedInt32Array([a, a + w, a + 1, a + 1, a + w, a + w + 1]))
-	_commit(mesh, v, n, tg, uv, idx, _road_mat)
+	_commit(mesh, v, n, tg, uv, idx, _road_mat, uv2)
 
 
 func _terrain_normals(side_i: int) -> PackedVector3Array:
@@ -686,6 +772,8 @@ func _road_material() -> ShaderMaterial:
 	m.set_shader_parameter("edge_col", sf["edge"])
 	m.set_shader_parameter("wear", sf["wear"])
 	m.set_shader_parameter("wet", sf["wet"])
+	m.set_shader_parameter("creep", float(sf.get("creep", 0.0)))
+	m.set_shader_parameter("shop_glow", float(sf.get("shop_glow", 0.0)))
 	m.set_shader_parameter("town", 1.0 if String(venue["terrain"]) == "city" else 0.0)
 	m.set_shader_parameter("start_s", START_LINE_S)
 	m.set_shader_parameter("finish_s", length)
@@ -699,10 +787,10 @@ func _road_material() -> ShaderMaterial:
 func _ground_material() -> ShaderMaterial:
 	var m: ShaderMaterial = RoadAssets.shader_material("road_ground")
 	var g: Dictionary = venue["ground"]
-	for key: String in ["a", "b", "stone", "rock", "edge", "beach", "scrub"]:
+	for key: String in ["a", "b", "stone", "rock", "edge", "beach", "scrub", "crop"]:
 		if g.has(key):
 			m.set_shader_parameter("col_" + key, g[key])
-	for key: String in ["mix_b", "stones", "strata", "cover"]:
+	for key: String in ["mix_b", "stones", "strata", "cover", "salt", "fields", "tea"]:
 		if g.has(key):
 			m.set_shader_parameter(key, g[key])
 	m.set_shader_parameter("town", 1.0 if String(venue["terrain"]) == "city" else 0.0)
@@ -815,6 +903,10 @@ func _build_far_end(mat: Material) -> void:
 			var side: float = 1.0 if x > 0.0 else -1.0
 			var near: float = ground_point(max_s() - 6.0, side * clampf(absf(x), _hw + _sh + 1.0, 2290.0)).y - 0.4
 			var y: float = e.y + (0.0 if kind == "city" else 20.0 + _far_hills(kind, p))
+			if kind == "flats":
+				y = _smooth[_count - 1] - 2.0
+			elif kind == "coast":
+				y = float(venue["sea_level"]) + 3.0 + _far_hills(kind, p)
 			if kind == "coast" and x > 0.0:
 				y = lerpf(y, float(venue["sea_level"]) - 12.0, smoothstep(300.0, 900.0, x + _n_b.get_noise_1d(p.z * 0.002) * 500.0))
 			p.y = lerpf(near, y, smoothstep(0.0, 900.0, j * 60.0))

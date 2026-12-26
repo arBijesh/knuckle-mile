@@ -15,14 +15,15 @@ static func data() -> Dictionary:
 		},
 		"shoulder": 2.4, "guardrail": false,
 		"surface": {
-			"asphalt": Color(0.33, 0.335, 0.34), "shoulder": Color(0.38, 0.35, 0.30),
-			"centre": Color(0.82, 0.81, 0.77), "edge": Color(0.80, 0.80, 0.78),
-			"wear": 0.6, "wet": 0.24, "paved_shoulder": 0.0,
+			"asphalt": Color(0.33, 0.335, 0.34), "shoulder": Color(0.41, 0.33, 0.265),
+			"centre": Color(0.84, 0.63, 0.19), "edge": Color(0.80, 0.80, 0.78),
+			"wear": 0.6, "wet": 0.24, "paved_shoulder": 0.0, "creep": 0.45,
 		},
 		"ground": {
-			"a": Color(0.25, 0.26, 0.15), "b": Color(0.31, 0.30, 0.19), "rock": Color(0.37, 0.36, 0.34),
+			"a": Color(0.27, 0.29, 0.14), "b": Color(0.29, 0.34, 0.15), "rock": Color(0.37, 0.36, 0.34),
 			"stone": Color(0.40, 0.38, 0.33), "scrub": Color(0.17, 0.22, 0.13),
-			"edge": Color(0.37, 0.33, 0.28), "strata": 0.15, "mix_b": 0.75, "stones": 0.15, "cover": 1.0,
+			"edge": Color(0.42, 0.31, 0.235), "strata": 0.15, "mix_b": 0.75, "stones": 0.15, "cover": 1.0,
+			"tea": Vector3(1500.0, 300.0, 0.62), "crop": Color(0.36, 0.47, 0.16), # repeat, offset (m) and share of the tea stretches
 			"tex_a": "drygrass", "tex_b": "grass",
 		},
 		"sun": {"azimuth": -50.0, "elevation": 42.0, "color": Color(0.95, 0.97, 1.0), "energy": 1.1},
@@ -34,7 +35,7 @@ static func data() -> Dictionary:
 		},
 		"fog": {"color": Color(0.70, 0.74, 0.75), "density": 0.0018, "sun_scatter": 0.0, "aerial": 0.25},
 		"exposure": 1.05,
-		"overhead": "timber_bridge", "overhead_every": [850.0, 1250.0],
+		"overhead": "channel_bridge", "overhead_every": [850.0, 1250.0],
 		"poles": {"every": 52.0, "side": -1, "d": 5.0},
 		"flora": {
 			"tree": [Color(0.95, 0.80, 0.36), Color(1.15, 0.68, 0.30)],

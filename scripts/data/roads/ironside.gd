@@ -17,7 +17,7 @@ static func data() -> Dictionary:
 		"surface": {
 			"asphalt": Color(0.36, 0.365, 0.375), "shoulder": Color(0.42, 0.42, 0.42),
 			"centre": Color(0.86, 0.65, 0.22), "edge": Color(0.82, 0.83, 0.85),
-			"wear": 0.8, "wet": 0.85, "paved_shoulder": 1.0,
+			"wear": 0.8, "wet": 0.85, "paved_shoulder": 1.0, "shop_glow": 0.6,
 		},
 		"ground": {
 			"a": Color(0.27, 0.27, 0.275), "b": Color(0.34, 0.335, 0.33), "rock": Color(0.30, 0.29, 0.29),

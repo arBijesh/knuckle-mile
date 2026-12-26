@@ -57,3 +57,17 @@ empty horizons. Stand-ins must never appear in a finished screen; use a photo-li
 - Rooms, displays, flats and name boards come from `tools/modeling/shop_rooms.py` (Blender), then `pack_rooms.gd`.
   INSTANCE_CUSTOM.a holds one digit per shop: 0-7 open trade, 8 shuttered, 9 dark.
 - Metres are model metres: x to the right, y up, z = 0 is the front wall.
+
+## Ground, paint and roadside kit (6.4)
+- `road_ground.gdshader`: `salt` = white crust with six-sided ridges, mud along the bank, brine that shows only the sky;
+  `tea` = painted tea rows from about 40 m past the shoulder (`RoadTrack.tea_amount(s)` gives the same stretches to code
+  that places plants); `fields` = small fields, flooded plots and salt pans on the land side of the coast. All are switched
+  on in "ground" of the road files. Fine lines fade with the metres of ground under one dot, so nothing shimmers.
+- Land: salt lies 2 m or more below the road and follows the road height averaged over about 500 m. The sea lies 3 m below the
+  lowest point of the road; the road's own hills span about 20 m, so elsewhere it is 5 to 23 m down. One high headland
+  stands where the race road is highest. Road heights and bends are untouched.
+- `road_surface.gdshader`: black and white kerb stones in town, groups of white bars before bends and crossings
+  (`RoadTrack.rumbles`, paint only), soil over the edge ("creep"), shop fronts mirrored in the wet street ("shop_glow").
+- `tools/modeling/road_kit_in.py` (Blender) and `road_kit_pack.gd` make the kit in `assets/models/road/kit_*.res`; one shader,
+  `road_kit.gdshader`, draws it all. `scripts/data/road_kit.gd` says which road uses what.
+- Horizon ridge and bounce light per road: "lighting" in the road file, laid over `Graphics.LIGHTING`.
