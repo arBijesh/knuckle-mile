@@ -382,6 +382,9 @@ func _choose_lane(want_x: float, v: float) -> Array:
 			if front > -1.0 and front < speed * 2.5 and absf(c - float(o["x"])) < float(o["radius"]) + 0.7:
 				cost += 45.0
 		for o: BikeBase in world_bikes:
+			# Straight behind the player he would fill the whole picture: he follows a little to one side.
+			if o.is_player and o.s - s > 1.6 and o.s - s < 8.5 and absf(c - o.x) < 1.2:
+				cost += 4.0 * (1.2 - absf(c - o.x))
 			if o == self or o == target:
 				continue
 			var ds: float = o.s - s

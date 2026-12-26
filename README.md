@@ -2,7 +2,7 @@
 
 An original motorcycle combat racing game for Mac, made with [Godot 4](https://godotengine.org). You line up against seven rivals on open roads, dodge traffic, stay ahead of the police and settle arguments with fists, boots and whatever you can grab.
 
-![The pack at Gull Coast at sunset](docs/media/gullcoast.png)
+![The pack at Gull Coast at sunset](docs/media/gullcoast.jpg)
 
 > **Version 0.6.3, still being improved.** The whole game can be played from start to finish. Each version is one step in this repository's history.
 
@@ -22,7 +22,7 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 - Prize money, repairs and nine invented bikes in the garage
 - Easy, Normal and Hard; adjustable steering help; keyboard and gamepad, with vibration you can turn off
 
-![A red-rock canyon road at Cutter](docs/media/cutter.png)
+![A red-rock canyon road at Cutter](docs/media/cutter.jpg)
 
 ![The night streets of Ironside](docs/media/ironside.jpg)
 
