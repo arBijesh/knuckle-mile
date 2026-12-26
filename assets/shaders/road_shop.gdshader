@@ -1,5 +1,5 @@
 shader_type spatial;
-// Solid parts of Ironside's shop rows and what stands outside them (scripts/road/shopfront.gd).
+// Solid parts of Allangadi's shops, what stands outside them and what hangs on the walls (scripts/road/shopfront.gd, bazaar.gd).
 // UV2 = (part, shop number), COLOR = wall paint, COLOR.a = shade under covers,
 // INSTANCE_CUSTOM = (road distance modulo two lamp spacings, side, seed, one digit per shop).
 render_mode specular_schlick_ggx;
@@ -40,23 +40,16 @@ void fragment() {
 	vec3 c = paint, glow = vec3(0.0), warm = vec3(1.0, 0.74, 0.45);
 	float rough = 0.85, metal = 0.0, spec = 0.4;
 
-	if (part < 0.5) { // brick, or painted render on some shops
-		vec3 tone = c * mix(vec3(0.75), vec3(1.25, 1.12, 1.0), h.x);
-		if (h.y < 0.72) {
-			vec2 b = vec2(UV.x / 0.225, UV.y / 0.075);
-			b.x += 0.5 * mod(floor(b.y), 2.0);
-			vec2 e = abs(fract(b) - 0.5), w = fwidth(b), r = hash2(floor(b));
-			float joint = max(smoothstep(0.465 - w.x, 0.48 + w.x, e.x), smoothstep(0.40 - w.y, 0.45 + w.y, e.y));
-			float show = 1.0 - smoothstep(0.35, 0.9, w.y);
-			c = mix(tone, mix(tone * mix(0.74, 1.20, r.x) * mix(vec3(1.0), vec3(0.72, 0.70, 0.78), step(0.88, r.y)), vec3(0.20, 0.185, 0.165), joint * 0.7), show);
-			n = normalize(n + vec3((fract(b.x) - 0.5) * smoothstep(0.36, 0.5, e.x), (fract(b.y) - 0.5) * smoothstep(0.25, 0.5, e.y), 0.0) * 0.9 * show * step(0.5, abs(n.z)));
-		} else {
-			c = mix(vec3(0.42, 0.39, 0.34), tone, 0.35) * mix(0.8, 1.1, nB.g);
-			c = mix(c, vec3(0.16, 0.075, 0.05), smoothstep(0.70, 0.74, nB.r) * 0.8); // render fallen away from the brick
-		}
-		c *= 1.0 - smoothstep(0.45, 0.75, drip) * 0.45;
-	} else if (part < 1.5) {
-		c = mix(vec3(0.36, 0.33, 0.28), vec3(0.22, 0.21, 0.20), h.y) * mix(0.7, 1.2, nB.r) * (1.0 - smoothstep(0.45, 0.75, drip) * 0.4);
+	if (part < 1.5) { // lime wash in the shop's own colour; ledges and sunshades in white or a paler shade of it
+		vec3 wash = c;
+		if (part < 0.5 && lp.y > 3.8 && u.y < 0.75) wash = pick(u.y / 0.75, vec3(0.58, 0.31, 0.32), vec3(0.32, 0.48, 0.38), vec3(0.28, 0.41, 0.51), vec3(0.60, 0.45, 0.20));
+		if (part > 0.5) wash = mix(vec3(0.45, 0.43, 0.38), wash, h.y < 0.5 ? 0.1 : 0.6);
+		c = mix(wash, mix(wash, vec3(0.60, 0.58, 0.53), 0.35), smoothstep(0.35, 0.65, nB.g)) * mix(0.75, 1.1, nB.r);
+		c = mix(c, mix(wash.gbr, vec3(0.40, 0.36, 0.30), 0.6) * 0.7, smoothstep(0.68, 0.74, nB.b) * 0.7); // an older coat
+		// rain has run down from the roof edges and off the ledges
+		float fine = texture(noise_tex, vec2((lp.x + lp.z) * 1.4, lp.y * 0.06) - ins.z).r, where = texture(noise_tex, vec2(lp.x * 0.06, 0.3) + ins.z * 5.0).b;
+		float wet = smoothstep(0.46, 0.74, drip * 0.72 + fine * 0.28 + (part > 0.5 ? 0.05 : 0.0)) * smoothstep(0.36, 0.60, where) * step(abs(n.y), 0.5);
+		c = mix(c, c * 0.35 + vec3(0.018, 0.019, 0.016), wet * (lp.y > 3.8 ? 0.85 : 0.45));
 	} else if (part < 2.5) {
 		c = wood * mix(0.75, 1.2, nB.g) * (lp.y > 4.0 && u.x < 0.5 ? 1.6 : 1.0);
 		c = mix(c, vec3(0.19, 0.15, 0.11), smoothstep(0.66, 0.72, texture(noise_tex, UV * 0.8 + ins.z).b) * smoothstep(0.5, 0.62, nB.b) * 0.3 * step(-0.01, lp.z)); // chipped paint
@@ -72,7 +65,7 @@ void fragment() {
 		float pools = 0.35 + 0.65 * pow(0.5 + 0.5 * cos((UV.x * 4.86 + 0.32 - 1.1) / 1.65 * 6.2832), 2.0);
 		glow = open * c * mix(warm * 0.9 * pools * mix(0.5, 1.0, UV.y), c * 1.3, face.a);
 	} else if (part < 4.5) { // awning
-		vec3 dye = pick(h.x, vec3(0.13, 0.018, 0.015), vec3(0.014, 0.060, 0.036), vec3(0.016, 0.034, 0.085), vec3(0.17, 0.145, 0.10));
+		vec3 dye = pick(h.x, vec3(0.30, 0.030, 0.022), vec3(0.020, 0.150, 0.080), vec3(0.022, 0.085, 0.300), vec3(0.42, 0.250, 0.035));
 		float stripe = step(0.45, u.y) * step(0.5, fract(UV.x / 0.6109));
 		c = mix(dye, vec3(0.40, 0.37, 0.31), stripe) * mix(0.65, 1.15, nB.r) * mix(1.0, 0.7, UV.y);
 		rough = 0.95;
@@ -88,10 +81,16 @@ void fragment() {
 		c = mix(c, vec3(0.10, 0.095, 0.09), joint * 0.7) * mix(0.7, 1.1, nB.r);
 		rough = 0.28;
 	} else if (part < 7.5) {
-		c = mix(paint, vec3(0.20, 0.17, 0.15), 0.6) * mix(0.5, 1.0, nB.r) * (1.0 - smoothstep(0.45, 0.75, drip) * 0.4);
+		c = mix(paint, vec3(0.30, 0.28, 0.24), 0.35) * mix(0.6, 1.0, nB.r) * (1.0 - smoothstep(0.45, 0.75, drip) * 0.4);
 	} else if (part < 8.5) {
 		c *= mix(0.75, 1.2, nB.g);
 		rough = 0.6;
+	} else if (part > 9.5) { // on a stall, lit by the bulb over it
+		vec3 d = vec3(0.0, UV) - lp;
+		float r2 = dot(d, d);
+		c *= mix(0.75, 1.2, nB.g);
+		rough = 0.6;
+		glow = c * warm * 1.9 * (0.30 + 0.70 * max(dot(n, d) / sqrt(r2), 0.0)) / (r2 + 0.30);
 	} else {
 		glow = warm * 9.0 * open;
 		c = vec3(0.2);

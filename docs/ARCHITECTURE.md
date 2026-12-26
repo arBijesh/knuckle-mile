@@ -15,7 +15,7 @@ top 4 to qualify and get paid. Riders hit each other; everybody remembers it.
 | cutter | Semparai Ghat | red rock canyon, midday | tight bends, cliffs |
 | pinehollow | Mugilmalai Ghat | forest, overcast | rolling hills, jumps |
 | gullcoast | Neithal Karai | seaside, dusk | sweeping curves |
-| ironside | Allangadi | industrial city, night | crossings, dense traffic |
+| ironside | Allangadi | bazaar town, night | crossings, dense traffic |
 
 Three tiers. Each tier runs all 5 venues; top 4 in every venue opens the next tier.
 Tier lengths 5 / 7 / 9 km; tier raises rival pace, traffic and police.
@@ -37,7 +37,7 @@ fair=1 it fails when that is wrong. main.gd: above=1 adds pictures from above to
 ## Files and owners (one writer per file)
 A road:    scripts/road/road_track.gd, scenery.gd (placing, batching, plants), road_hardware.gd (posts, edge walls, poles, lamps, stones,
            frames over the road), road_boards.gd (all boards beside and over the road), road_crossings.gd (side streets, signals),
-           town.gd (the city); road_part.gd and road_shape.gd are their shared base and mesh builder.
+           town.gd (the city; its bazaar pieces: bazaar.gd); road_part.gd and road_shape.gd are their shared base and mesh builder.
            Data: scripts/data/venues.gd and one file per road in scripts/data/roads/; road_words.gd (which board stands where),
            signs_in.gd (every word on them; painted into assets/textures/signs by tools/signs, shown by road_signs.gd),
            road_kit.gd (extra roadside pieces), traffic_mix.gd (which vehicles on which road).

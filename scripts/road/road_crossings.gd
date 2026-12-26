@@ -9,6 +9,8 @@ func shape(sh: RoadShape, kind: String) -> bool:
 	match kind:
 		"signal":
 			sh.tube(Vector3(0, -0.1, 0), Vector3(0, 6.0, 0), 0.11, 0.08, 10, steel, 0.4)
+			for k: int in 6: # yellow and black at the foot
+				sh.tube(Vector3(0, 0.05 + k * 0.28, 0), Vector3(0, 0.33 + k * 0.28, 0), 0.122, 0.120, 10, Color(0.78, 0.56, 0.10) if k % 2 == 0 else Color(0.07, 0.07, 0.07), 0.0, 0.0, false)
 			var over: float = -RoadTrack.KEEP          # the arm reaches in over the lanes it is for
 			sh.tube(Vector3(0, 5.8, 0), Vector3(4.2 * over, 6.1, 0), 0.06, 0.05, 8, steel, 0.4)
 			for x: float in [4.0 * over, 0.35 * over]:

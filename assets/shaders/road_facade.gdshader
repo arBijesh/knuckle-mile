@@ -8,7 +8,9 @@ uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap
 uniform sampler2D normal_tex : repeat_enable, filter_linear_mipmap_anisotropic, hint_normal;
 uniform sampler2D rough_tex : repeat_enable, filter_linear_mipmap, hint_default_white;
 uniform vec3 base : source_color = vec3(1.0);
-uniform float tinted = 0.0; // 1 = takes the building's own paint colour, and brick on some buildings
+uniform int coat = 0; // paint over the scan: 0 none, 1 the building's own lime wash, 2 oil paint on wood, 3 whitewash
+uniform float level = 1.0; // 1 / how bright the scan is on average
+uniform float high = 13.0; // top of the wall
 uniform float glass = 0.0;
 uniform sampler2DArray flat_tex : source_color, repeat_disable, filter_linear_mipmap; // furnished rooms, tools/modeling/shop_rooms.py
 uniform float front = 6.0; // metres from the origin to the front wall
@@ -31,25 +33,32 @@ void vertex() {
 void fragment() {
 	float far = -VERTEX.z;
 	vec3 nB = texture(noise_tex, vec2(lp.x + lp.z, lp.y) * 0.06 + ins.z).rgb;
-	vec3 nC = texture(noise_tex, vec2((lp.x + lp.z) * 0.5, lp.y * 0.05) + ins.z).rgb;
 	vec3 tex = texture(albedo_tex, UV).rgb, c = tex * base, nt = vec3(0.5, 0.5, 1.0);
-	float grey = dot(c, vec3(0.333));
-	c = mix(c, vec3(grey) * paint * 1.7, tinted * 0.88);
+	float grey = mix(1.0, dot(c, vec3(0.333)) * level, 0.55); // the scan's own marks, under fresh paint
 	float rough = 0.8, pane = glass;
 	vec3 n = normalize(ln);
 	bool side = abs(n.x) > abs(n.z);
 	float along = side ? lp.z : lp.x;
 	vec3 into = side ? vec3(lv.z, lv.y, -sign(n.x) * lv.x) : vec3(lv.x, lv.y, -sign(n.z) * lv.z);
 
-	if (tinted > 0.8 && fract(ins.z * 5.3) > 0.45 && far < 70.0) { // brick, with every other course shifted
-		vec2 b = vec2(along / 0.23, lp.y / 0.076);
-		b.x += 0.5 * mod(floor(b.y), 2.0);
-		vec2 e = abs(fract(b) - 0.5), w = fwidth(b);
-		float joint = max(smoothstep(0.46 - w.x, 0.47 + w.x, e.x), smoothstep(0.41 - w.y, 0.44 + w.y, e.y));
-		float show = 1.0 - smoothstep(0.35, 0.9, w.y);
-		c = mix(c, c * mix(0.62, 1.30, hash2(floor(b)).x) * (1.0 - joint * 0.45), show);
+	vec3 h0 = vec3(hash2(vec2(floor(ins.z * 211.0), 4.0)), hash1(ins.z * 57.0));
+	if (coat == 1) { // lime wash, thin and patchy, with an older colour under it
+		vec3 old = mix(paint.gbr, vec3(0.42, 0.38, 0.31), 0.6);
+		c = mix(paint, mix(paint, vec3(0.62, 0.60, 0.55), 0.35), smoothstep(0.35, 0.65, nB.g)) * grey;
+		c = mix(c, old * 0.75, smoothstep(0.66, 0.74, nB.b * 0.7 + texture(noise_tex, vec2(along, lp.y) * 0.31 + ins.z).r * 0.3) * 0.7);
+	} else if (coat == 2) {
+		c = (h0.x < 0.3 ? vec3(0.030, 0.120, 0.085) : (h0.x < 0.6 ? vec3(0.035, 0.100, 0.190) : (h0.x < 0.8 ? vec3(0.30, 0.285, 0.25) : vec3(0.13, 0.055, 0.025)))) * clamp(grey, 0.4, 1.6);
+	} else if (coat == 3) {
+		c = mix(vec3(0.46, 0.44, 0.39), paint * 0.7, step(0.5, h0.y) * 0.8) * clamp(grey, 0.5, 1.4);
 	}
-	c *= mix(0.72, 1.15, nB.r) * (1.0 - smoothstep(0.50, 0.85, nC.g) * 0.25) * mix(0.50, 1.0, smoothstep(0.0, 1.6, lp.y));
+	if (coat == 1 || coat == 3) { // rain runs down from the roof edge and from under every row of windows
+		float run = texture(noise_tex, vec2(along * 0.34, lp.y * 0.016) + ins.z).g, fine = texture(noise_tex, vec2(along * 1.3, lp.y * 0.045) - ins.z).r;
+		float where = texture(noise_tex, vec2(along * 0.045, 0.3) + ins.z * 5.0).b; // only parts of a wall stay wet
+		float from_top = exp((lp.y - high) * 0.42), from_sill = 1.0 - fract((4.25 - lp.y) / 3.0);
+		float wet = smoothstep(0.46, 0.74, run * 0.72 + fine * 0.28 + from_top * 0.20) * smoothstep(0.36, 0.60, where + from_top * 0.12);
+		c = mix(c, c * 0.35 + vec3(0.018, 0.019, 0.016), wet * clamp(from_top + from_sill * 0.45, 0.0, 1.0) * 0.85 * step(abs(n.y), 0.5));
+	}
+	c *= mix(0.80, 1.10, nB.r) * mix(0.50, 1.0, smoothstep(0.0, 1.6, lp.y));
 	if (far < 45.0) rough = clamp(textureGrad(rough_tex, UV, dFdx(UV), dFdy(UV)).g, 0.35, 1.0);
 
 	vec3 glow = vec3(0.0);
@@ -69,6 +78,12 @@ void fragment() {
 		float drawn = step(0.48, h2.x) * (h2.y > 0.55 ? step(1.0 - fract(h.y * 9.0) * 0.9, f.y) : step(0.17, abs(f.x - 0.5)));
 		float folds = h2.y > 0.55 ? 0.8 + 0.2 * step(0.35, fract(lp.y / 0.07)) : 0.72 + 0.28 * sin(along * 46.0);
 		g = mix(g, light * on * folds * mix(0.12, 0.42, h.y) * smoothstep(1.1, 0.2, length(f - vec2(h.y, 0.6))), drawn);
+		if (!side) { // iron bars before every window; far away only the light they take
+			vec2 b = vec2(along / 0.115, lp.y / 0.42), w = max(fwidth(b), vec2(0.0001)), e = abs(fract(b) - 0.5);
+			vec2 bar = smoothstep(vec2(0.44, 0.475) - w, vec2(0.44, 0.475) + w, e) * clamp(vec2(0.35) / w, 0.0, 1.0);
+			bar = mix(vec2(0.11, 0.05), bar, clamp(vec2(0.5) / w, 0.0, 1.0));
+			g *= 1.0 - 0.9 * max(bar.x, bar.y);
+		}
 		glow = g * pane;
 		if (!side) { // the street mirrored in the pane, strongest at a flat angle
 			vec3 v = normalize(lv);

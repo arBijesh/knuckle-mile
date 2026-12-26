@@ -36,15 +36,11 @@ static func data() -> Dictionary:
 		"exposure": 1.25,
 		"lamps": {"every": 34.0, "color": Color(1.0, 0.84, 0.64), "energy": 3.4},
 		"crossing_every": [330.0, 560.0],
-		"overhead": "pipe_bridge", "overhead_every": [480.0, 760.0],
+		"overhead": "sign_gantry", "overhead_every": [480.0, 760.0],
 		"props": [
-			{"kind": "bin", "per_km": 30, "d": [0.5, 2.2], "scale": [0.9, 1.1], "radius": 0.35, "breakable": true, "range": 260.0},
-			{"kind": "utility_box", "per_km": 16, "d": [2.6, 3.6], "scale": [1.0, 1.2], "radius": 0.5, "faces_road": true, "range": 300.0},
-			{"kind": "crate_stack", "per_km": 12, "d": [2.2, 3.4], "scale": [0.8, 1.1], "radius": 0.9, "range": 400.0},
-			{"kind": "hydrant", "per_km": 14, "d": [0.4, 0.9], "scale": [1.0, 1.0], "radius": 0.2, "breakable": true, "range": 220.0},
+			{"kind": "bin", "per_km": 20, "d": [0.5, 2.2], "scale": [0.9, 1.1], "radius": 0.35, "breakable": true, "range": 260.0},
+			{"kind": "utility_box", "per_km": 7, "d": [2.6, 3.6], "scale": [1.0, 1.2], "radius": 0.5, "faces_road": true, "range": 300.0},
 			{"kind": "barrier", "per_km": 0, "d": [0.6, 0.9], "scale": [1.0, 1.0], "line": [1.62, 8.0, 26.0, 260.0, 700.0], "radius": 0.6, "range": 400.0},
-			{"kind": "chimney", "per_km": 5, "d": [90.0, 260.0], "scale": [0.8, 1.6], "range": 1800.0},
-			{"kind": "crane", "per_km": 1.6, "d": [120.0, 260.0], "scale": [1.0, 1.4], "range": 2000.0},
 		],
 		"models": {}, # new prop kinds of this road only, written as in Scenery.MODELS
 		"billboards_per_km": 3.0,

@@ -59,6 +59,13 @@ empty horizons. Stand-ins must never appear in a finished screen; use a photo-li
 - Name boards are read from the shop sheet of the painted signs; `Town._shop_rows()` hands their places to `road_shop` as `names`.
 - Painted boards get no real lamp light at a distance, so at night `RoadSigns.Batch.add(..., flood)` lights them from their foot.
 - Metres are model metres: x to the right, y up, z = 0 is the front wall.
+- `scripts/road/bazaar.gd` (6.4) builds what makes it a bazaar: small shops along the foot of every scanned block (`front()`, each
+  one stands on the pavement at its own height), sunshades, balconies, pipes and black tanks (`dress()`, `dress_row()`), bulb strings
+  and stalls. Window places of the scanned blocks are in `BLOCKS`. All of it uses the `road_shop` material, so more pieces cost few calls.
+- Walls: `Town.PAINTS` (pink, mint, sky, yellow, cream); `coat` in `road_facade` says what is painted over a scan (1 lime wash,
+  2 wood, 3 whitewash). Rain streaks and window bars are drawn in the shaders.
+- Bulb strings (`road_bulbs.gdshader`) hang from wall to wall every 51 m, never under 6.5 m, and are not solid. No real lights.
+- Stalls stand only before closed shops, never at a crossing, 3 m or more from the lanes; their own bulb is worked out in `road_shop` (part 10).
 
 ## Ground, paint and roadside kit (6.4)
 - `road_ground.gdshader`: `salt` = white crust with six-sided ridges, mud along the bank, brine that shows only the sky;

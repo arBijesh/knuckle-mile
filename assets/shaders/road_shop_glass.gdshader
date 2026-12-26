@@ -34,7 +34,7 @@ void fragment() {
 		if (state > 7.5 && state < 8.5 && z0 < 0.5) { // roller shutter
 			float w = fwidth(UV.y / 0.085), r = fract(UV.y / 0.085), dirt = texture(noise_tex, UV * 0.21 + ins.z).r;
 			vec3 nn = normalize(n + vec3(0.0, sin(r * 6.2832) * 0.75 * (1.0 - smoothstep(0.3, 0.9, w)), 0.0));
-			c = mix(vec3(0.20, 0.20, 0.195), vec3(0.10, 0.14, 0.17), step(0.5, hash1(ins.z * 71.0 + unit))) * mix(0.55, 1.15, dirt);
+			c = mix(vec3(0.22, 0.22, 0.215), hash1(ins.z * 43.0 + unit) < 0.5 ? vec3(0.055, 0.15, 0.25) : vec3(0.07, 0.19, 0.13), step(0.45, hash1(ins.z * 71.0 + unit))) * mix(0.55, 1.15, dirt);
 			c *= mix(0.45, 1.0, smoothstep(0.0, 0.16, r)) * mix(0.6, 1.0, smoothstep(0.5, 1.2, UV.y));
 			c = mix(c, vec3(0.11, 0.055, 0.028), smoothstep(0.66, 0.74, texture(noise_tex, UV * vec2(0.5, 0.12) + ins.z * 3.0).b) * 0.4);
 			glow = c * lamps(ins.xyz, lp, nn, gap) * mix(0.55, 1.0, smoothstep(3.0, 2.3, UV.y));
@@ -63,6 +63,9 @@ void fragment() {
 		float folds = h2.y > 0.55 ? 0.8 + 0.2 * step(0.35, fract(UV.y / 0.07)) : 0.72 + 0.28 * sin(UV.x * 46.0);
 		vec3 cloth = mix(vec3(0.55, 0.36, 0.20), vec3(0.42, 0.40, 0.36), h.y) * folds;
 		glow = mix(glow, cloth * mix(0.25, 0.7, h.y) * smoothstep(1.3, 0.1, length(f - vec2(h.y - 0.5, 0.6))), drawn) * on;
+		vec2 b = vec2(UV.x / 0.115, UV.y / 0.42), w = max(fwidth(b), vec2(0.0001)); // iron bars, far away only the light they take
+		vec2 bar = mix(vec2(0.11, 0.05), smoothstep(vec2(0.44, 0.475) - w, vec2(0.44, 0.475) + w, abs(fract(b) - 0.5)), clamp(vec2(0.5) / w, 0.0, 1.0));
+		glow *= 1.0 - 0.9 * max(bar.x, bar.y);
 		c = mix(c, cloth * 0.16, drawn);
 		glow += c * lamps(ins.xyz, lp, n, gap) * drawn * 0.5;
 	}
