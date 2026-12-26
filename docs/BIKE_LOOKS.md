@@ -21,4 +21,4 @@ Marker nodes on every body: `GripL`, `GripR`, `PegL`, `PegR`, `Seat`, `SeatTop`,
 Each pair shares a silhouette and differs by colour and finish only.
 
 The ids are only for the code and for saves; players see the shop names. Number plates carry the code KM of the invented state.
-`tools/modeling/reletter.py` put the present plates, the tyre name KARUVEL and the engine size 400 on the finished models.
+`tools/modeling/reletter.py` put the present plates, the tyre name OTTAM and the engine size 400 on the finished models.

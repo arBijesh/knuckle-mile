@@ -147,7 +147,7 @@ func _cover(preparing: bool) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	var back := ColorRect.new()
-	back.color = Color(0.05, 0.055, 0.06)
+	back.color = Color("141129")
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var label := Label.new()
 	_cover_label = label

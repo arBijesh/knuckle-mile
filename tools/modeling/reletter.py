@@ -96,7 +96,7 @@ for bike, (at, n, w, h, one, two) in PLATES.items():
                 return (abs(R_ - .2515) < .0095) & (abs(q) < .30) & (abs(abs(W[:, 0]) - half) < .0011)
             fresh = []
             for sd in (1, -1):
-                for i, ch in enumerate('KARUVEL'):       # the makers' own tyre
+                for i, ch in enumerate('OTTAM'):       # the makers' own tyre
                     a = 5.2 - sd * i * .015 * .74 / .2515; uu = V((0, math.cos(a), math.sin(a))); right = V((0, math.sin(a), -math.cos(a))) * sd; fresh.append(words(ch, .015, (V((sd * half, y, z)) + uu * .2515, right, uu), .0006))
             total += change(g, node, 'rubber', ring, fresh, 'tyre name', 2500) or change(g, node, 'tyre', ring, fresh, 'tyre name', 2500)
     print('%s: %d old triangles%s' % (bike, total, ', written' if WRITE and total else ''))

@@ -101,7 +101,7 @@ func _billboards() -> void:
 		var s: float = lerpf(170.0, _track.length - 120.0, (i + _rng.randf_range(0.25, 0.75)) / n)
 		var sg: float = 1.0 if i % 2 == 0 else -1.0
 		var tries: int = 0
-		while tries < 12 and ((gorge and not _track.is_drop(s, int(sg))) or _near_crossing(s, 16.0)):
+		while tries < 12 and ((gorge and not _track.is_drop(s, int(sg))) or _near_crossing(s, 16.0) or (_night and _sc._is_taken(s, sg * (_edge + 2.0)))):
 			sg = -sg
 			s += 9.0
 			tries += 1

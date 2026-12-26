@@ -21,11 +21,6 @@ func shape(sh: RoadShape, kind: String) -> bool:
 		"bin":
 			sh.tube(Vector3.ZERO, Vector3(0, 0.95, 0), 0.28, 0.32, 14, Color(0.22, 0.27, 0.25), 0.2)
 			sh.tube(Vector3(0, 0.95, 0), Vector3(0, 1.10, 0), 0.34, 0.16, 14, Color(0.13, 0.14, 0.14), 0.2)
-		"crate_stack":
-			for o: Vector3 in [Vector3(-0.55, 0.45, 0), Vector3(0.5, 0.45, 0.1), Vector3(0.0, 1.35, 0.05)]:
-				sh.box(o, Vector3(0.82, 0.82, 0.82), Color(0.44, 0.35, 0.25))
-				for y: float in [-0.36, 0.0, 0.36]:
-					sh.box(o + Vector3(0, y, 0), Vector3(0.88, 0.13, 0.88), Color(0.52, 0.42, 0.30))
 		_:
 			return false
 	return true
@@ -301,8 +296,8 @@ func _shop_life(shops: Array, solid: ShaderMaterial, rg: RandomNumberGenerator) 
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## A cart, or now and then a tea stall, against the front of a closed shop. Solid, and no nearer than 1.2 m to the pavement edge
-## (3.8 m from the lanes). Props that are placed later keep off its ground.
+## A cart, or now and then a tea stall, against the front of a closed shop. Solid, and no nearer than 0.4 m to the pavement edge
+## (3 m from the lanes). Props that are placed later keep off its ground.
 func _stall(at: Transform3D, here: float, sg: float, kerb: float, kind: int, cell: int, last: Array) -> Array:
 	var pick: int = int(last[1]) % 2
 	if kind == 0 and here - float(last[0]) > 500.0 or kind == 0 and here < float(last[0]) - 500.0: # its roof needs a front without awning
@@ -311,7 +306,7 @@ func _stall(at: Transform3D, here: float, sg: float, kerb: float, kind: int, cel
 	last[1] += 1
 	var x: float = sg * (_edge + GAP - Bazaar.STALL_Z)
 	at.origin.y = lerpf(kerb, at.origin.y, 0.45)
-	_track.add_obstacle(here, x, Bazaar.STALL_R[pick], "crate_stack", false)
+	_track.add_obstacle(here, x, Bazaar.STALL_R[pick], "stall", false)
 	(_sc._clear.get_or_add(int(floorf(here / 16.0)), []) as Array).append(Vector3(here, x, 2.6))
 	if pick == 2 and RoadSigns.has("tea_board"):
 		var words := RoadSigns.Batch.new()
@@ -385,6 +380,9 @@ func _street_signs(groups: Dictionary[String, Array], stock: Array, ads: Array) 
 			else:
 				last = (last + 1 + rg.randi() % (RoadWords.TALL.size() - 1)) % RoadWords.TALL.size()
 				id = RoadWords.TALL[last]
+				var sh: Array = Bazaar.BLOCKS[stock[int(key.get_slice("|", 0))][3]][1]
+				var i: int = rg.randi() % (sh.size() - 1)
+				at.x = (sh[i].x + sh[i].y * 0.5 + sh[i + 1].x - sh[i + 1].y * 0.5) * 0.5 # between two windows, clear of balconies and shades
 			var size: Vector2 = RoadSigns.size_of(id)
 			at += Vector3(0, 4.45 if shops else 4.6 + size.y * 0.5, size.x * 0.5 + 0.18 + (0.0 if shops else box.end.z - 0.35))
 			var mid: Transform3D = (b[0] as Transform3D) * Transform3D(Basis.IDENTITY, at)

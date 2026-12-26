@@ -39,9 +39,13 @@ class Build:
 				t.append(Vector2(p.x + p.z, p.y) if absf(f.y) < 0.7 else Vector2(p.x, p.z))
 		v.append_array(PackedVector3Array([a, d, b, a, e, d]))
 		uv.append_array(PackedVector2Array([t[0], t[2], t[1], t[0], t[3], t[2]]))
+		if part > 10.5: # keeps its own colour whatever colour the house is painted
+			uv.resize(uv.size() - 6)
+			for i: int in 6:
+				uv.append(Vector2(tint.r, tint.g))
 		for i: int in 6:
 			n.append(f)
-			u2.append(Vector2(part, unit))
+			u2.append(Vector2(part + (tint.b * 0.9 if part > 10.5 else 0.0), unit))
 			c.append(tint)
 
 	func front(x0: float, x1: float, y0: float, y1: float, z: float, part: float, tint := Color.WHITE) -> void:

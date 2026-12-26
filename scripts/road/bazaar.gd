@@ -9,6 +9,7 @@ const HALF := UNIT * 0.5
 const OUT := 0.45 ## the small shops stand this far in front of the wall of their block
 const SLAB := 0.75 ## how far the concrete shade over their boards reaches out
 const GOODS := 10.0 ## part of road_shop.gdshader: lit by a bulb of its own at height UV.x, UV.y metres out
+const OWN := 11.0 ## part that keeps its own colour on a painted house (Shopfront.Build.quad)
 const FRONTS := 3 ## kinds of small shop
 const WALL := 0.33 ## the cornice of a block reaches this far past its wall
 ## Scanned blocks: [upper floors, sunshades of one floor as (middle, width), height]. Their floors are 3 m apart.
@@ -36,11 +37,11 @@ static func dress(id: String, solid: Material) -> ArrayMesh:
 			if w.y > 1.5 and (i / 2 + f) % 3 != 1:
 				_balcony(b, w.x, w.y + 0.5, y - 0.22, (i + f) % 2 == 0, i + f * 5)
 			elif (i * 2 + f) % 5 == 1: # air conditioner under the window
-				b.box(w.x - 0.40, w.x + 0.40, y - 0.70, y - 0.16, 0.0, 0.36, Shopfront.Part.THING, Color(0.62, 0.62, 0.60))
-				b.front(w.x - 0.30, w.x + 0.12, y - 0.64, y - 0.22, 0.365, Shopfront.Part.THING, Color(0.10, 0.10, 0.10))
+				b.box(w.x - 0.40, w.x + 0.40, y - 0.70, y - 0.16, 0.0, 0.36, OWN, Color(0.62, 0.62, 0.60))
+				b.front(w.x - 0.30, w.x + 0.12, y - 0.64, y - 0.22, 0.365, OWN, Color(0.10, 0.10, 0.10))
 	var end: float = (shades[-1] as Vector2).x + (shades[-1] as Vector2).y * 0.5 + 0.42
 	for x: float in [-end, end - 0.2, ((shades[0] as Vector2).x + (shades[1] as Vector2).x) * 0.5]: # rain and waste pipes
-		b.bar(Vector3(x, 3.2, 0.09), Vector3(x, high - 0.8, 0.09), 0.10, Shopfront.Part.THING, Color(0.46, 0.46, 0.47))
+		b.bar(Vector3(x, 3.2, 0.09), Vector3(x, high - 0.8, 0.09), 0.10, OWN, Color(0.46, 0.46, 0.47))
 	_tanks(b, -end * 0.45, high - 0.7, -1.5, 0.0)
 	if floors > 2:
 		_tanks(b, end * 0.55, high - 0.7, -2.1, 0.25)
@@ -125,7 +126,7 @@ static func _balcony(b: Shopfront.Build, x: float, wide: float, y: float, walled
 	for k: int in pick % 4: # washing
 		var x0: float = l + 0.15 + k * wide * 0.3
 		var low: float = y + 0.92 - 0.45 - 0.17 * ((pick + k) % 3)
-		b.front(x0, x0 + wide * 0.22, low, y + 0.95, DEEP - 0.01, Shopfront.Part.THING, cloth[(pick + k * 2) % 5])
+		b.front(x0, x0 + wide * 0.22, low, y + 0.95, DEEP - 0.01, OWN, cloth[(pick + k * 2) % 5])
 
 
 ## Two black water tanks on a brick stand.
@@ -135,7 +136,7 @@ static func _tanks(b: Shopfront.Build, x: float, y: float, z: float, turn: float
 	for t: Vector3 in [Vector3(0.0, 0.62, 1.0), Vector3(1.15, 0.50, 0.85)]:
 		b.lathe(Vector3(x + t.x, y + 0.75, z + turn * t.x), [Vector2(0.97, 0.0), Vector2(1.0, 0.30), Vector2(0.94, 0.34), Vector2(1.0, 0.38), Vector2(1.0, 0.72), Vector2(0.94, 0.76),
 				Vector2(1.0, 0.80), Vector2(0.98, 1.10), Vector2(0.50, 1.34), Vector2(0.34, 1.36), Vector2(0.34, 1.46), Vector2(0.0, 1.47)].map(
-				func(p: Vector2) -> Vector2: return Vector2(p.x * t.y, p.y * t.z)), Shopfront.Part.THING, black, 12)
+				func(p: Vector2) -> Vector2: return Vector2(p.x * t.y, p.y * t.z)), OWN, black, 12)
 
 
 # ---------------------------------------------------------------- small shops along the foot of a block
@@ -155,7 +156,7 @@ static func front(style: int, solid: Material, glass: Material) -> ArrayMesh:
 		b.front(-HALF + 0.2, -HALF + 1.15, 0.18, 2.35, -0.36, Shopfront.Part.WOOD, cave) # painted door in two leaves
 		b.front(-HALF + 0.665, -HALF + 0.685, 0.18, 2.35, -0.35, Shopfront.Part.METAL, cave)
 		b.box(-HALF + 0.2, -HALF + 1.15, 2.35, 3.0, -0.36, 0.0, Shopfront.Part.WALL, shade)
-		b.box(-HALF + 1.20, -HALF + 1.45, 1.45, 1.85, 0.06, 0.18, Shopfront.Part.THING, Color(0.35, 0.35, 0.33)) # meter
+		b.box(-HALF + 1.20, -HALF + 1.45, 1.45, 1.85, 0.06, 0.18, OWN, Color(0.35, 0.35, 0.33)) # meter
 	for p: float in [-HALF, HALF - 0.20]:
 		b.box(p, p + 0.20, -0.6, 3.0, -OUT, 0.06, Shopfront.Part.WALL, shade)
 	b.box(from, to, -0.6, 0.18, -0.3, 0.32, Shopfront.Part.STONE, shade)

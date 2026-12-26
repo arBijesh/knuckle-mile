@@ -343,7 +343,7 @@ func _overheads() -> void:
 		var tries: int = 0
 		var needs_rock: bool = _venue["overhead"] == "stone_arch"
 		var trough: bool = _venue["overhead"] == "channel_bridge" # wide enough to swallow a pole
-		while tries < (60 if needs_rock else 20) and (_near_crossing(s, 45.0) or (trough and _near_pole(s, 4.0)) or absf(_track.curvature(s)) > 0.004
+		while tries < (60 if needs_rock else 20) and (_near_crossing(s, 45.0) or _sc._is_taken(s, _edge + 2.6) or _sc._is_taken(s, -_edge - 2.6) or (trough and _near_pole(s, 4.0)) or absf(_track.curvature(s)) > 0.004
 				or (needs_rock and (_track.is_drop(s, -1) or _track.is_drop(s, 1)))):
 			s += 15.0
 			tries += 1

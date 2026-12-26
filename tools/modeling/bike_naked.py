@@ -69,7 +69,7 @@ CAST = (.90, .89, .87); GUN = (.42, .41, .40)
 def build():
     g = Geo(.715, .300, -.715, .318, 24.5, .030); wheels_sport(g)
     for G, y, z, w in (('WheelF', g.yf, g.zf, .0592), ('WheelR', g.yr, g.zr, .0895)):
-        for s in (1, -1): ring_text('MILESTONE RADIAL', .2515, .015, s * w, y, z, 2.2, G); ring_text('KARUVEL', .2515, .015, s * w, y, z, 5.2, G)
+        for s in (1, -1): ring_text('MILESTONE RADIAL', .2515, .015, s * w, y, z, 2.2, G); ring_text('OTTAM', .2515, .015, s * w, y, z, 5.2, G)
     # ---- front end
     usd_fork(g, .106, .705, 'metal_dark', (.53, .685))
     for s in (1, -1): caliper('Fork', g.yf, g.zf, s * .066, .158, 148, 46, 'metal')

@@ -56,7 +56,7 @@ empty horizons. Stand-ins must never appear in a finished screen; use a photo-li
   box (depth for one texture read), a window display stands half a metre behind the glass, the street is mirrored on top.
 - Rooms, displays and flats come from `tools/modeling/shop_rooms.py` (Blender), then `pack_rooms.gd`.
   INSTANCE_CUSTOM.a holds one digit per shop: 0-7 open trade, 8 shuttered, 9 dark.
-- Name boards are read from the shop sheet of the painted signs; `Town._shop_rows()` hands their places to `road_shop` as `names`.
+- Name boards are read from the shop sheet of the painted signs; `Town._shop_material()` hands their places to `road_shop` as `names`.
 - Painted boards get no real lamp light at a distance, so at night `RoadSigns.Batch.add(..., flood)` lights them from their foot.
 - Metres are model metres: x to the right, y up, z = 0 is the front wall.
 - `scripts/road/bazaar.gd` (6.4) builds what makes it a bazaar: small shops along the foot of every scanned block (`front()`, each

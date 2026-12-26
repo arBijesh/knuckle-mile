@@ -37,7 +37,7 @@ const MODELS: Dictionary[String, Dictionary] = {
 const FIRS: Dictionary[String, Array] = {"conifer": [0, 1, 2, 3], "conifer_far": [0, 1, 2, 3], "young_fir": [4]}
 ## Things on one straight foot, and half its width in metres: they stand on the lowest ground under it.
 const SEATED: Dictionary[String, float] = {"palmyra": 0.3, "palmyra_far": 0.3, "coconut": 0.3, "coconut_far": 0.3, "conifer": 0.3, "conifer_far": 0.3,
-	"tree": 0.5, "boulder_stack": 0.8, "rock": 0.15, "bush": 0.0, "silver_bush": 0.0, "thicket": 0.0}
+	"tree": 0.5, "boulder_stack": 0.8, "rock": 0.15, "bush": 0.0, "silver_bush": 0.0, "thicket": 0.0, "fern": 0.0, "young_fir": 0.1}
 const FIR_NEAR := Vector2(26.0, 36.0)
 const FIR_MID := Vector2(92.0, 116.0)
 const FIR_CELL := 96.0
@@ -656,6 +656,18 @@ func _beach(p: Dictionary) -> void:
 		s += rng.randf_range(p["every"][0], p["every"][1])
 
 
+## Metres by which the open ends of a scanned cliff face stand out of the land behind it (see "cliff" in SCANS).
+func _bare_ends(s: float, xf: Transform3D) -> float:
+	var road: Transform3D = _track.sample(s)
+	var bare: float = -INF
+	for e: float in [-4.1, 4.1]:
+		for q: Vector2 in [Vector2(-1.4, 1.9), Vector2(0.0, 1.0), Vector2(1.5, 0.0)]: # height and reach of the end's edge
+			var at: Vector3 = xf * Vector3(e, q.x, q.y)
+			var off: Vector3 = at - road.origin
+			bare = maxf(bare, at.y - _drawn_y(s - off.dot(road.basis.z), off.dot(road.basis.x)))
+	return bare
+
+
 ## Runs of pieces end to end (fences, barriers, cliff faces): "line" = [piece length, run length min, max, gap min, max].
 func _line_up(p: Dictionary) -> void:
 	var kind: String = p["kind"]
@@ -676,7 +688,7 @@ func _line_up(p: Dictionary) -> void:
 				var step: float = float(l[0]) * k
 				var at: float = dd + _rng.randf_range(-1.0, 1.0) * float(p.get("wander", 0.0))
 				var x: float = sg * (_edge + at)
-				if not _near_crossing(s, 14.0) and (not walls_only or not _track.is_drop(s, int(sg))):
+				if not _near_crossing(s, 14.0) and not _is_taken(s, x) and (not walls_only or not _track.is_drop(s, int(sg))):
 					var a: Vector3 = _track.ground_point(s - step * 0.5, x)
 					var b: Vector3 = _track.ground_point(s + step * 0.5, x)
 					var xf: Transform3D = _stand(s, x, -sg * PI * 0.5 + _rng.randf_range(-1.0, 1.0) * float(p.get("twist", 0.0)))
@@ -688,7 +700,14 @@ func _line_up(p: Dictionary) -> void:
 						xf.origin.y -= float(p.get("sink", 0.0))
 					var hgt: float = _rng.randf_range(0.8, 1.25) if walls_only else 1.0
 					xf.basis = xf.basis * Basis.from_scale(Vector3(k, k * hgt, k))
-					_put(kind, s, xf, (tint[0] as Color).lerp(tint[1] as Color, _rng.randf()), float(p.get("range", FAR)))
+					var shade: Color = (tint[0] as Color).lerp(tint[1] as Color, _rng.randf())
+					if walls_only: # a scanned face is an open shell: let it down until the wall covers its ends, or leave it out
+						var bare: float = _bare_ends(s, xf)
+						xf.origin.y -= clampf(bare, 0.0, 2.4 * k)
+						if bare > 2.4 * k:
+							s += step
+							continue
+					_put(kind, s, xf, shade, float(p.get("range", FAR)))
 					if p.has("radius") and at - float(p["radius"]) < SOLID_REACH:
 						_track.add_obstacle(s, x, float(p["radius"]) * k, kind, bool(p.get("breakable", false)))
 				s += step

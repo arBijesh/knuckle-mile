@@ -37,9 +37,11 @@ void fragment() {
 	float drip = texture(noise_tex, vec2((lp.x + lp.z) * 0.9, lp.y * 0.05) + ins.z).g;
 	vec3 wood = u.x < 0.5 ? pick(u.x * 2.0, vec3(0.012, 0.045, 0.034), vec3(0.085, 0.014, 0.012), vec3(0.012, 0.026, 0.060), vec3(0.020, 0.020, 0.021))
 			: pick(u.x * 2.0 - 1.0, vec3(0.34, 0.31, 0.25), vec3(0.13, 0.070, 0.032), vec3(0.045, 0.085, 0.080), vec3(0.24, 0.12, 0.022));
-	vec3 c = paint, glow = vec3(0.0), warm = vec3(1.0, 0.74, 0.45);
+	bool own = part > 10.5; // air conditioners, pipes, tanks, washing: not in the colour of the house
+	vec3 c = own ? vec3(UV, (part - 11.0) / 0.9) : paint, glow = vec3(0.0), warm = vec3(1.0, 0.74, 0.45);
 	float rough = 0.85, metal = 0.0, spec = 0.4;
 
+	if (own) part = 8.0;
 	if (part < 1.5) { // lime wash in the shop's own colour; ledges and sunshades in white or a paler shade of it
 		vec3 wash = c;
 		if (part < 0.5 && lp.y > 3.8 && u.y < 0.75) wash = pick(u.y / 0.75, vec3(0.58, 0.31, 0.32), vec3(0.32, 0.48, 0.38), vec3(0.28, 0.41, 0.51), vec3(0.60, 0.45, 0.20));
