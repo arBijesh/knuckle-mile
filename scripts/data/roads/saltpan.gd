@@ -44,7 +44,6 @@ static func data() -> Dictionary:
 			"thicket": [Color(0.55, 0.53, 0.36), Color(0.72, 0.62, 0.42)],
 		},
 		"stone": {"tint": Color(0.92, 0.86, 0.78), "keep": 0.45, "gain": 1.2},
-		"lighting": {"ridge": {"height": 0.012, "mesa": 0.0, "haze": 0.92, "albedo": Color(0.30, 0.27, 0.24)}}, # no table mountains
 		"grass": {"density": 0.40, "patchy": 1.2, "dry": 0.95, "tall": 0.9, "reach": 9.0, "straw_a": Color(0.62, 0.53, 0.37), "straw_b": Color(0.76, 0.67, 0.49)},
 		"props": [
 			{"kind": "salt_heap", "per_km": 0, "d": [15.0, 24.0], "scale": [0.8, 1.15], "line": [7.5, 30.0, 95.0, 260.0, 620.0], "wander": 0.5, "twist": 0.3, "radius": 2.0, "range": 900.0}, # heaps wait beside the brown edge

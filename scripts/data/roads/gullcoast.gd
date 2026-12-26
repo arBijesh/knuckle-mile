@@ -27,6 +27,7 @@ static func data() -> Dictionary:
 		},
 		"sun": {"azimuth": 44.0, "elevation": 9.5, "color": Color(1.0, 0.70, 0.49), "energy": 2.2},
 		"ambient": 1.0,
+		"lighting": {"sun_el": 12.5, "sun_color": Color(1.0, 0.89, 0.74), "exposure": 0.98, "balance": Vector3(1.02, 1.0, 0.94), "fog_color": Color(0.72, 0.67, 0.62), "ground": Color(0.12, 0.14, 0.07), "ridge": {"height": 0.007, "mesa": 0.0, "haze": 0.88, "albedo": Color(0.05, 0.07, 0.045)}}, # over Graphics.LIGHTING: an hour after sunrise
 		"sky": {
 			"top": Color(0.24, 0.30, 0.47), "mid": Color(0.58, 0.51, 0.58), "horizon": Color(0.95, 0.68, 0.50),
 			"cloud": Color(0.90, 0.64, 0.58), "cloud_cover": 0.46, "ridge": Color(0.42, 0.37, 0.44),
@@ -34,7 +35,6 @@ static func data() -> Dictionary:
 		},
 		"fog": {"color": Color(0.74, 0.58, 0.54), "density": 0.0007, "sun_scatter": 0.25, "aerial": 0.4},
 		"exposure": 1.1,
-		"lighting": {"sun_el": 12.5, "sun_color": Color(1.0, 0.89, 0.74), "exposure": 0.98, "balance": Vector3(1.02, 1.0, 0.94), "fog_color": Color(0.72, 0.67, 0.62)}, # an hour after sunrise over the sea
 		"overhead": "sign_gantry", "overhead_every": [800.0, 1200.0],
 		"flora": {
 			"coconut": [Color(0.90, 0.98, 0.84), Color(1.08, 1.02, 0.86)],

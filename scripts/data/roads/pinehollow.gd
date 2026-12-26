@@ -34,7 +34,7 @@ static func data() -> Dictionary:
 		},
 		"fog": {"color": Color(0.70, 0.74, 0.75), "density": 0.0018, "sun_scatter": 0.0, "aerial": 0.25},
 		"exposure": 1.05,
-		"overhead": "channel_bridge", "overhead_every": [850.0, 1250.0],
+		"overhead": "timber_bridge", "overhead_every": [850.0, 1250.0],
 		"poles": {"every": 52.0, "side": -1, "d": 5.0},
 		"flora": {
 			"tree": [Color(0.52, 0.72, 0.40), Color(0.78, 0.84, 0.46)],

@@ -59,7 +59,8 @@ static func variants(kind: String, tint: Array, swaying: Array[ShaderMaterial]) 
 
 
 ## Tea fields as [from, to, side], the same every time for the same road. In the props entry of kind "tea":
-## side (-1, 1, 0 both), run [field length min, max, gap min, max].
+## side (-1, 1, 0 both), run [field length min, max, gap min, max]. A road whose ground is painted with tea
+## (RoadTrack.tea_amount) has its fields there instead.
 static func tea_fields(track: Object, p: Dictionary) -> Array[Vector3]:
 	var rng := RandomNumberGenerator.new() # its own, so the rest of the scenery stays where it is
 	rng.seed = int(track.get("track_seed")) + 4177
@@ -67,6 +68,20 @@ static func tea_fields(track: Object, p: Dictionary) -> Array[Vector3]:
 	var s0: float = float(track.call("min_s")) + 30.0
 	var s1: float = float(track.call("max_s")) - 40.0
 	var fields: Array[Vector3] = []
+	if (track.get("venue")["ground"] as Dictionary).has("tea") and track.has_method("tea_amount"): # where the ground is painted as tea
+		for sg: float in ([-1.0, 1.0] if int(p.get("side", 0)) == 0 else [float(p["side"])]):
+			var from: float = INF
+			var at: float = s0
+			while at < s1:
+				var on: bool = float(track.call("tea_amount", at)) > 0.5 and at + 4.0 < s1
+				if on and from == INF:
+					from = at + rng.randf_range(0.0, 30.0)
+				elif not on and from < INF:
+					if at - from > 30.0:
+						fields.append(Vector3(from, at - rng.randf_range(0.0, 30.0), sg))
+					from = INF
+				at += 4.0
+		return fields
 	for sg: float in ([-1.0, 1.0] if int(p.get("side", 0)) == 0 else [float(p["side"])]):
 		var s: float = s0 + rng.randf() * float(run[3])
 		while s < s1 - 20.0:
