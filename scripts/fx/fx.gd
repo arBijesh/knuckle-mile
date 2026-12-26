@@ -257,7 +257,7 @@ func _traffic_stand_ins() -> Node3D:
 	if traffic == null:
 		return root
 	var paint: Material = Traffic.VehicleLook._paint(Traffic.PAINTS[0], 0.3)
-	for kind: String in Traffic.KINDS:
+	for kind: String in traffic.kinds_here():
 		for tail: String in ["", "_lod1", "_lod2"]:
 			var path: String = "%s/%s%s.glb" % [Traffic.MODEL_DIR, kind, tail]
 			if not ResourceLoader.exists(path):

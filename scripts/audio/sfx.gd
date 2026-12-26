@@ -274,7 +274,7 @@ func _make_voice(player: Node, parent: Node) -> Voice:
 
 var _traffic: Node
 var _player: Node3D
-var _near: Array[Emitter] = []     # one loop for cars, one for heavy vehicles
+var _near: Array[Emitter] = []     # one loop for cars, one for heavy vehicles, one for three-wheelers
 var _near_v: Array[Object] = []
 var _passed: Dictionary = {}  # vehicle -> time of its last pass-by
 var _cache: Dictionary = {}  # path -> AudioStream, kept so it is loaded once
@@ -380,8 +380,8 @@ func watch_traffic(traffic: Node, player: Node3D) -> void:
 			e.queue_free()
 	_near.clear()
 	_near_v.clear()
-	for id: String in ["engine_car_2_low_loop", "truck_idle_loop"]:
-		var e: Emitter = attach_loop(id, _world, -11.0 if _near.is_empty() else -7.0, 5.0)
+	for id: String in ["engine_car_2_low_loop", "truck_idle_loop", "engine_cruiser_1_idle_loop"]:     # the last one fast: a small single
+		var e: Emitter = attach_loop(id, _world, [-11.0, -7.0, -12.0][_near.size()], 5.0)
 		if e != null:
 			e.max_distance = 60.0
 			e.set_on(false)
@@ -389,7 +389,7 @@ func watch_traffic(traffic: Node, player: Node3D) -> void:
 			_near_v.append(null)
 
 
-## The engine of the nearest car and of the nearest truck or bus, also when it rides along or waits.
+## The engine of the nearest car, of the nearest truck or bus and of the nearest three-wheeler, also when it rides along or waits.
 func _hum(best: Array[Object]) -> void:
 	for i: int in _near.size():
 		var e: Emitter = _near[i]
@@ -401,7 +401,7 @@ func _hum(best: Array[Object]) -> void:
 		elif best[i] != null and best[i].get("node") != null:
 			var speed: float = best[i].get("speed")
 			e.global_position = (best[i].get("node") as Node3D).global_position + Vector3.UP * 0.8
-			e.base_pitch = 0.8 + speed / (60.0 if i == 0 else 40.0)
+			e.base_pitch = [0.8, 0.8, 1.0][i] + speed / [60.0, 40.0, 13.0][i]
 			e.set_on(true)
 
 
@@ -414,11 +414,12 @@ func _check_traffic() -> void:
 		return
 	var s: float = float(_player.get("s"))
 	var speed: float = float(_player.get("speed"))
-	var best: Array[Object] = [null, null]
-	var least: Array[float] = [35.0, 35.0]
+	var best: Array[Object] = [null, null, null]
+	var least: Array[float] = [35.0, 35.0, 35.0]
 	for v: Object in _traffic.get("vehicles"):
 		var gap: float = float(v.get("s")) - s
-		var big: int = 1 if float(v.get("mass_kg")) > 6000.0 else 0
+		var auto: bool = str(v.get("kind")).begins_with("auto")
+		var big: int = 2 if auto else (1 if float(v.get("mass_kg")) > 6000.0 else 0)
 		if absf(gap) < least[big] and v.get("node") != null:
 			least[big] = absf(gap)
 			best[big] = v
@@ -436,7 +437,7 @@ func _check_traffic() -> void:
 		var meet: Vector3 = (track.call("sample", s + speed * eta) as Transform3D) * Vector3(float(v.get("x")), 1.0, 0.0)
 		var id: String = "truck_pass" if float(v.get("mass_kg")) > 6000.0 else "car_pass"
 		var v01: float = clampf(absf(closing) / 80.0, 0.0, 1.0)
-		play(id, meet, lerpf(-10.0, 2.0, v01), lerpf(0.9, 1.2, v01))
+		play(id, meet, lerpf(-10.0, 2.0, v01) - (3.0 if auto else 0.0), lerpf(0.9, 1.2, v01) * (1.2 if auto else 1.0))
 	_hum(best)
 
 

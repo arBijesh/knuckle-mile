@@ -107,3 +107,12 @@ Any controller works. `InputSetup.shake()` vibrates the one in use; the player c
 - After any change there: `godot --import`, then `scripts/ai/bake_dent_data.gd`, then `scenes/test_sim.tscn -- damage=1`.
 - `vehicle_damage.gd`: `BARS` holds the box around each truck's and bus's bumper and under-run bar. If such a model
   changes shape, its box must follow.
+
+## Vehicles of the Indian roads
+- `Traffic.KINDS` holds every vehicle, `TrafficMix.MIX` says how often each comes on a road. Only the kinds of the road are loaded.
+- `auto_passenger`, `lorry` and `bus_town` are our own. Their panels are empty in the model; `vehicle_signs.gd` lays plates and
+  painted words over them. The words need the sign sheet `assets/textures/signs/signs_vehicles_*` and `signs.json`.
+- `LorryLook.dress()` changes a lorry between its two paint sheets.
+- The other cars are bought models, turned into right-hand drive by `tools/modeling/mirror_vehicle.py`. Run it once on a fresh
+  model, then import and bake the dents.
+- Code for trailers (`Trailer*` nodes) stays in `traffic.gd`, though no vehicle has one now.

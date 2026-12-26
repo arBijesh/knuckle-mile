@@ -10,21 +10,17 @@ signal braking_hard(vehicle: Vehicle, pos: Vector3)
 signal impact(kind: String, pos: Vector3, normal: Vector3, strength: float)
 
 ## size = length, width, height in metres; w = how common; v = usual speed in m/s; mass in kg.
-## look = the shape VehicleLook builds when the model file is missing.
+## look = the shape VehicleLook builds when the model file is missing. slow = keeps to the outer lane. horn = pitch of its horn.
 const KINDS := {
-	"sedan": {"size": Vector3(4.81, 1.92, 1.52), "w": 5.0, "v": 21.0, "mass": 1550.0, "look": "sedan"},
+	"auto_passenger": {"size": Vector3(2.68, 1.38, 1.77), "w": 2.5, "v": 14.0, "mass": 550.0, "look": "van", "slow": true, "horn": 1.28},
 	"hatchback": {"size": Vector3(4.23, 1.99, 1.48), "w": 4.0, "v": 21.0, "mass": 1050.0, "look": "hatch"},
-	"muscle_sedan": {"size": Vector3(5.10, 1.92, 1.52), "w": 2.5, "v": 22.0, "mass": 1850.0, "look": "sedan"},
-	"muscle_wagon": {"size": Vector3(5.10, 1.92, 1.55), "w": 2.5, "v": 21.0, "mass": 1900.0, "look": "wagon"},
-	"suv": {"size": Vector3(5.04, 2.05, 1.90), "w": 3.5, "v": 20.0, "mass": 2250.0, "look": "suv"},
-	"pickup_crew": {"size": Vector3(5.72, 2.05, 1.98), "w": 2.5, "v": 19.0, "mass": 2400.0, "look": "pickup"},
-	"pickup_work": {"size": Vector3(5.72, 2.05, 2.00), "w": 2.5, "v": 18.0, "mass": 2500.0, "look": "pickup"},
-	"van_panel": {"size": Vector3(5.67, 2.10, 2.75), "w": 2.5, "v": 18.0, "mass": 2600.0, "look": "van"},
-	"truck_box": {"size": Vector3(6.65, 2.45, 3.50), "w": 1.6, "v": 16.0, "mass": 6500.0, "look": "truck"},
-	"bus_school": {"size": Vector3(9.50, 2.50, 3.20), "w": 0.5, "v": 15.0, "mass": 9500.0, "look": "bus"},
-	"bus_coach": {"size": Vector3(13.30, 2.60, 3.80), "w": 0.4, "v": 17.0, "mass": 15500.0, "look": "bus"},
-	"semi_tanker": {"size": Vector3(17.30, 2.60, 3.90), "w": 0.5, "v": 17.0, "mass": 27000.0, "look": "truck"},
-	"semi_van": {"size": Vector3(21.70, 2.62, 4.20), "w": 0.6, "v": 17.0, "mass": 24000.0, "look": "truck"},
+	"suv": {"size": Vector3(5.04, 2.05, 1.90), "w": 3.0, "v": 20.0, "mass": 2250.0, "look": "suv"},
+	"sedan": {"size": Vector3(4.81, 1.92, 1.52), "w": 1.0, "v": 21.0, "mass": 1550.0, "look": "sedan"},
+	"van_panel": {"size": Vector3(5.67, 2.10, 2.75), "w": 2.0, "v": 18.0, "mass": 2600.0, "look": "van"},
+	"truck_box": {"size": Vector3(6.65, 2.45, 3.50), "w": 0.6, "v": 16.0, "mass": 6500.0, "look": "truck"},
+	"lorry": {"size": Vector3(7.64, 2.48, 3.33), "w": 1.8, "v": 16.0, "mass": 12000.0, "look": "truck"},
+	"bus_town": {"size": Vector3(10.50, 2.52, 3.09), "w": 1.4, "v": 16.0, "mass": 11500.0, "look": "bus"},
+	"bus_coach": {"size": Vector3(13.30, 2.60, 3.80), "w": 0.3, "v": 17.0, "mass": 15500.0, "look": "bus"},
 }
 const MODEL_DIR := "res://assets/models/traffic"
 const VehicleDamage := preload("res://scripts/ai/vehicle_damage.gd")
@@ -38,13 +34,14 @@ const BRAKES := 11.0           ## m/s^2, the most tyres can do; HEAVY_BRAKES for
 const HEAVY_BRAKES := 7.0
 const LEAST_PER_KM := 5.5
 const VENUE_TRAFFIC := {"ironside": 1.6, "saltpan": 0.9}
-const WARM_KINDS: Array[String] = ["sedan", "sedan", "hatchback", "suv", "pickup_crew", "van_panel", "muscle_sedan"]
+const WARM_KINDS: Array[String] = ["hatchback", "hatchback", "suv", "van_panel", "auto_passenger", "lorry", "bus_town"]
 const CROSS_SPEED := 9.0
-const CROSS_KINDS: Array[String] = ["sedan", "hatchback", "suv", "pickup_work", "van_panel"]
+const CROSS_KINDS: Array[String] = ["auto_passenger", "hatchback", "suv", "auto_passenger", "van_panel"]
+const LODS_AT: Array[float] = [0.0, 22.0, 75.0]    ## metres, the three models of a vehicle
+## Half of all cars on these roads are white or silver.
 const PAINTS: Array[Color] = [
-	Color(0.74, 0.74, 0.72), Color(0.07, 0.075, 0.085), Color(0.33, 0.35, 0.37), Color(0.30, 0.045, 0.04),
-	Color(0.05, 0.11, 0.22), Color(0.13, 0.19, 0.14), Color(0.43, 0.38, 0.29), Color(0.55, 0.56, 0.57),
-	Color(0.20, 0.11, 0.07), Color(0.60, 0.48, 0.16),
+	Color(0.80, 0.80, 0.78), Color(0.76, 0.76, 0.74), Color(0.72, 0.71, 0.67), Color(0.55, 0.56, 0.57), Color(0.46, 0.47, 0.49),
+	Color(0.22, 0.23, 0.25), Color(0.07, 0.075, 0.085), Color(0.33, 0.045, 0.04), Color(0.05, 0.12, 0.25), Color(0.27, 0.19, 0.12),
 ]
 
 class Vehicle:
@@ -96,6 +93,8 @@ var _bins: Dictionary = {}
 var _crests: PackedFloat32Array = []
 var _pool: Dictionary = {}      # "kind:paint" -> Array[Node3D]
 var _models: Dictionary = {}    # kind -> Array[PackedScene]
+var _missing: Array[String] = [] # kinds without a model file
+var _built: int = 0
 var _rng := RandomNumberGenerator.new()
 var _show_wait: float = 0.0
 var _repairs: Array[Vehicle] = [] # waiting for their dents to be worked out
@@ -161,6 +160,11 @@ func show_now() -> void:
 	warm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(warm)
 	warm.global_transform = track.sample(focus.s + 8.0).translated_local(Vector3(0.0, 0.02, 0.0))
+	var words := MeshInstance3D.new()           # and the plates and painted words
+	words.mesh = VehicleSigns.mesh("bus_town", _venue_id(), 0)
+	words.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(words)
+	words.global_transform = warm.global_transform.scaled_local(Vector3.ONE * 0.002)
 
 
 func add_bike(b: BikeBase) -> void:
@@ -307,7 +311,7 @@ func _populate(count: int) -> void:
 		v.height = size.z
 		v.mass_kg = float(KINDS[v.kind]["mass"]) * _rng.randf_range(0.95, 1.15)
 		v.dir = 1 if i < ahead else -1
-		v.lane = 0 if _rng.randf() < 0.42 and size.x < 6.0 else 1
+		v.lane = 0 if _rng.randf() < 0.42 and size.x < 6.0 and not KINDS[v.kind].has("slow") else 1
 		v.cruise = float(KINDS[v.kind]["v"]) * _rng.randf_range(0.9, 1.12)
 		if v.lane == 0:
 			v.cruise *= 1.12
@@ -686,6 +690,8 @@ func _take(v: Vehicle) -> Node3D:
 	if spares.is_empty():
 		return _new_node(v.kind, v.paint, v.dirt)
 	var old: Node3D = spares.pop_back()
+	if v.kind == "lorry":
+		LorryLook.dress(old, v.paint % 2)
 	var paint: Material = VehicleLook._paint(PAINTS[v.paint], v.dirt)
 	for part: Array in old.get_meta("painted", []):
 		if part[1] < 0:
@@ -697,7 +703,13 @@ func _take(v: Vehicle) -> Node3D:
 
 
 func _new_node(kind: String, paint: int, dirt: float) -> Node3D:
+	_load_kind(kind)
 	var n: Node3D = _wrap_model(kind, paint, dirt) if _models.has(kind) else null
+	if n != null:
+		if kind == "lorry":
+			LorryLook.dress(n, paint % 2)
+		VehicleSigns.add(n, kind, _venue_id(), _built, LODS_AT[2])
+		_built += 1
 	if n == null:
 		n = VehicleLook.build(KINDS[kind]["look"], KINDS[kind]["size"], PAINTS[paint], dirt, night)
 	add_child(n)
@@ -789,6 +801,7 @@ func _show_damage(n: Node3D, damage: VehicleDamage) -> void:
 		old.get_parent().remove_child(old)
 		old.queue_free()
 	n.remove_meta("scuffs")
+	VehicleSigns.bend(n, damage.dents if damage != null else [])
 	var hulls: Dictionary = n.get_meta("hulls")
 	var scuffs: Array[MeshInstance3D] = []
 	for key: String in hulls:
@@ -834,21 +847,44 @@ func _exit_tree() -> void:
 		_job = {}
 
 
-## kind.glb, kind_lod1.glb and kind_lod2.glb. The far versions are optional.
+## Only the vehicles that can come on this road are loaded.
 func _load_models() -> void:
 	_models.clear()
-	for k: String in KINDS:
-		var list: Array[PackedScene] = []
-		for tail: String in ["", "_lod1", "_lod2"]:
-			var path: String = "%s/%s%s.glb" % [MODEL_DIR, k, tail]
-			if ResourceLoader.exists(path):
-				var scene: PackedScene = load(path) as PackedScene
-				if scene != null:
-					list.append(scene)
-		if list.is_empty():
-			push_warning("Traffic: no model for %s, building a simple one" % k)
-		else:
-			_models[k] = list
+	for k: String in kinds_here():
+		_load_kind(k)
+
+
+func kinds_here() -> Array[String]:
+	var venue: String = _venue_id()
+	var out: Array[String] = []
+	for list: Array in [TrafficMix.weights(venue).keys(), TrafficMix.cross_kinds(venue), TrafficMix.warm_kinds(venue)]:
+		for k: String in list:
+			if not out.has(k):
+				out.append(k)
+	return out
+
+
+## kind.glb, kind_lod1.glb and kind_lod2.glb. The far versions are optional.
+func _load_kind(k: String) -> void:
+	if _models.has(k) or _missing.has(k):
+		return
+	var list: Array[PackedScene] = []
+	for tail: String in ["", "_lod1", "_lod2"]:
+		var path: String = "%s/%s%s.glb" % [MODEL_DIR, k, tail]
+		if ResourceLoader.exists(path):
+			var scene: PackedScene = load(path) as PackedScene
+			if scene != null:
+				list.append(scene)
+	if list.is_empty():
+		_missing.append(k)
+		push_warning("Traffic: no model for %s, building a simple one" % k)
+		return
+	_models[k] = list
+	if k == "lorry":           # its second paint, so that no picture is loaded while racing
+		for scene: PackedScene in list:
+			var one: Node3D = scene.instantiate() as Node3D
+			LorryLook.dress(one, 1)
+			one.free()
 
 
 ## Models are full scale, face -Z and stand on y = 0. Wheels are separate nodes named Wheel*.
@@ -858,7 +894,6 @@ func _wrap_model(kind: String, colour: int, dirt: float) -> Node3D:
 	var root := Node3D.new()
 	var wheels: Array[Node3D] = []
 	var hulls: Dictionary = {}   # "lod/node" -> [mesh instance, shared mesh]
-	var near: Array[float] = [0.0, 22.0, 75.0]
 	var paint: Material = VehicleLook._paint(PAINTS[colour], dirt)
 	for i: int in list.size():
 		var part: Node3D = (list[i] as PackedScene).instantiate() as Node3D
@@ -868,8 +903,8 @@ func _wrap_model(kind: String, colour: int, dirt: float) -> Node3D:
 		for m: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
 			if String(m.name) in VehicleDamage.HULLS:
 				hulls["%d/%s" % [i, m.name]] = [m, m.mesh]
-			m.visibility_range_begin = near[i]
-			m.visibility_range_end = near[i + 1] if i + 1 < list.size() else 0.0
+			m.visibility_range_begin = LODS_AT[i]
+			m.visibility_range_end = LODS_AT[i + 1] if i + 1 < list.size() else 0.0
 			if i == 0:
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			for q: int in m.mesh.get_surface_count():
@@ -886,7 +921,7 @@ func _wrap_model(kind: String, colour: int, dirt: float) -> Node3D:
 	root.set_meta("painted", painted)
 	root.set_meta("hulls", hulls)
 	root.set_meta("wheels", wheels)
-	root.set_meta("radius", maxf(0.28, wheels[0].position.y) if not wheels.is_empty() else 0.34)
+	root.set_meta("radius", maxf(0.18, wheels[0].position.y) if not wheels.is_empty() else 0.34)
 	_find_lenses(root)
 	VehicleLook.add_beam(root, KINDS[kind]["size"], night)
 	_find_axles(root, KINDS[kind]["size"])

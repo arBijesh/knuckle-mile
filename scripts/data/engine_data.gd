@@ -9,18 +9,18 @@ extends RefCounted
 const LOSS := 0.90             ## share of the crank's torque that reaches the road
 
 const BIKES := {
-	# 350 twin, 36 kW at 10,000 rpm
-	"ditchdog": {"engine": "twin", "top": 52.8, "idle": 1300, "red": 10500, "limiter": 11000,
-		"primary": 2.85, "gears": [2.62, 1.86, 1.45, 1.19, 1.02, 0.90], "final": 2.52, "tyre": 0.305,
-		"rpm": [2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 10500, 11000],
-		"nm": [21.0, 25.5, 29.0, 31.0, 33.0, 35.0, 36.0, 35.8, 34.4, 32.5, 28.5],
-		"drag": [6.0, 13.0], "inertia": 0.012, "cda": 0.343},
-	# 500 twin, long and low, 50 kW at 9,000 rpm
-	"plainsman": {"engine": "twin", "top": 56.0, "idle": 1150, "red": 9200, "limiter": 9700,
-		"primary": 2.15, "gears": [2.65, 1.82, 1.42, 1.17, 0.99, 0.86], "final": 2.98, "tyre": 0.318,
-		"rpm": [1500, 2500, 3500, 4500, 5500, 6500, 7200, 8000, 9000, 9300, 9700],
-		"nm": [38.0, 45.5, 50.5, 53.5, 56.0, 57.5, 57.8, 56.5, 53.4, 51.5, 46.0],
-		"drag": [8.0, 17.0], "inertia": 0.018, "cda": 0.406},
+	# 350 single, long stroke, race kit: 35 kW at 8,500 rpm, pulls from low down
+	"ditchdog": {"engine": "twin", "top": 52.8, "idle": 1050, "red": 8600, "limiter": 9000,
+		"primary": 2.30, "gears": [2.62, 1.86, 1.45, 1.19, 1.02, 0.90], "final": 2.66, "tyre": 0.318,
+		"rpm": [1500, 2500, 3500, 4500, 5500, 6300, 7000, 7800, 8500, 8800, 9000],
+		"nm": [27.8, 34.0, 38.6, 41.7, 43.8, 44.5, 43.7, 41.8, 39.8, 38.4, 36.0],
+		"drag": [7.3, 16.0], "inertia": 0.020, "cda": 0.343},
+	# 500 single, race kit: 46 kW at 7,600 rpm
+	"plainsman": {"engine": "twin", "top": 56.0, "idle": 950, "red": 7600, "limiter": 8000,
+		"primary": 2.00, "gears": [2.62, 1.84, 1.42, 1.17, 0.99, 0.86], "final": 2.64, "tyre": 0.318,
+		"rpm": [1400, 2200, 3000, 3800, 4600, 5300, 6000, 6700, 7300, 7700, 8000],
+		"nm": [43.0, 51.0, 56.5, 60.5, 63.0, 64.0, 63.4, 61.3, 58.7, 56.9, 52.8],
+		"drag": [9.7, 20.5], "inertia": 0.030, "cda": 0.370},
 	# 400 four, 49 kW at 13,000 rpm
 	"pinwheel": {"engine": "four", "top": 58.5, "idle": 1400, "red": 13500, "limiter": 14200,
 		"primary": 2.05, "gears": [2.90, 2.05, 1.62, 1.36, 1.19, 1.07], "final": 3.13, "tyre": 0.302,

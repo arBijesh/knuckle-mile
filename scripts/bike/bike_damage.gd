@@ -45,6 +45,13 @@ const PIECES := {
 		{"id": "lower panel", "on": "Body", "side": true, "tough": 0.50, "box": [["paint_primary", Vector3(0.15, 0.49, -0.49), Vector3(0.225, 0.81, -0.18)]]},
 		{"id": "panel", "on": "Body", "side": true, "tough": 0.88, "box": [["paint_primary", Vector3(0.14, 0.775, -0.515), Vector3(0.235, 0.90, 0.075)], ["plate", Vector3(0.14, 0.775, -0.515), Vector3(0.245, 0.90, 0.075)], ["metal", Vector3(0.17, 0.79, -0.25), Vector3(0.245, 0.84, -0.02)]]},
 		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["", Vector3(-0.10, 0.63, 0.845), Vector3(0.10, 0.75, 0.895)]]}],
+	"km_classic": [
+		{"id": "mirror", "on": "Fork", "side": true, "tough": 0.20, "box": [["chrome", Vector3(0.21, 0.20, -0.13), Vector3(0.44, 0.42, -0.01)]]},
+		{"id": "blinker", "on": "Fork", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.12, -0.14, -0.11), Vector3(0.20, -0.06, -0.05)], ["chrome", Vector3(0.098, -0.135, -0.10), Vector3(0.19, -0.065, -0.035)]]},
+		{"id": "rear blinker", "on": "Body", "side": true, "tough": 0.45, "box": [["light_signal", Vector3(0.06, 0.55, 0.98), Vector3(0.14, 0.63, 1.03)], ["chrome", Vector3(0.03, 0.55, 0.94), Vector3(0.14, 0.63, 1.00)]]},
+		{"id": "saree guard", "on": "Body", "side": true, "tough": 0.40, "box": [["chrome", Vector3(0.177, 0.35, 0.47), Vector3(0.197, 0.715, 0.885)]]},
+		{"id": "panel", "on": "Body", "side": true, "tough": 0.60, "box": [["paint_primary", Vector3(0.06, 0.47, 0.15), Vector3(0.16, 0.69, 0.39)], ["paint_secondary", Vector3(0.13, 0.47, 0.15), Vector3(0.16, 0.69, 0.39)], ["chrome", Vector3(0.138, 0.47, 0.15), Vector3(0.165, 0.69, 0.39)], ["metal_dark", Vector3(0.150, 0.565, 0.255), Vector3(0.170, 0.595, 0.280)]]},
+		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["", Vector3(-0.11, 0.405, 1.05), Vector3(0.11, 0.53, 1.10)]]}],
 	"km_naked": [
 		{"id": "mirror", "on": "Fork", "side": true, "tough": 0.20, "box": [["plastic", Vector3(0.32, 0.31, -0.12), Vector3(0.45, 0.40, -0.04)], ["chrome", Vector3(0.31, 0.31, -0.10), Vector3(0.44, 0.40, -0.04)]]},
 		{"id": "blinker", "on": "Fork", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.02, -1, -1), Vector3(1, 1, 1)]]},

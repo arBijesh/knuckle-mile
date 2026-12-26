@@ -19,7 +19,7 @@ const ROLL_WEIGHT := 1.35      ## times roll_tau
 const ROLL_RATE_USE := 0.80    ## share of the quickest roll
 const REAR_BRAKE := 4.2        ## m/s^2 from the rear brake alone
 const TOW := 0.14              ## share of the wind the best slipstream takes away
-const DEEPEST := {"standard": 48.0, "cruiser": 42.0, "tall": 48.0, "naked": 50.0, "big_naked": 50.0, "sport": 52.0, "tourer": 48.0}   ## degrees
+const DEEPEST := {"standard": 48.0, "cruiser": 42.0, "tall": 48.0, "naked": 50.0, "big_naked": 50.0, "sport": 52.0, "tourer": 48.0, "classic": 46.0}   ## degrees
 
 ## wheelbase, cg_h: m. cg_b: centre of gravity ahead of the rear tyre, m.
 ## lean: degrees before parts touch down. mu: dry tyre grip. roll: lean lag, 1 = 0.15 s.
@@ -40,9 +40,12 @@ const STYLES := {
 		"roll": 0.85, "rate": 180.0, "loose": 0.88, "travel_f": 0.115, "travel_r": 0.120, "hz": 2.5, "damp": 0.62},
 	"tourer": {"wheelbase": 1.46, "cg_h": 0.61, "cg_b": 0.70, "lean": 43.0, "mu": 1.14,
 		"roll": 1.0, "rate": 155.0, "loose": 0.92, "travel_f": 0.125, "travel_r": 0.125, "hz": 2.1, "damp": 0.72},
+	# The short travel is what the mudguards of km_classic leave free.
+	"classic": {"wheelbase": 1.39, "cg_h": 0.62, "cg_b": 0.67, "lean": 40.0, "mu": 1.06,
+		"roll": 1.08, "rate": 140.0, "loose": 1.02, "travel_f": 0.100, "travel_r": 0.090, "hz": 2.1, "damp": 0.55},
 }
 const STYLE_OF := {
-	"ditchdog": "standard", "plainsman": "cruiser", "pinwheel": "naked", "mudlark": "tall",
+	"ditchdog": "classic", "plainsman": "classic", "pinwheel": "naked", "mudlark": "tall",
 	"hairpin": "sport", "bellwether": "cruiser", "lightkeeper": "tourer", "nightjar": "sport",
 }
 const TORQUE_STEPS := 50

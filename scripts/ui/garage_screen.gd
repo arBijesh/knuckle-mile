@@ -92,7 +92,7 @@ func _show(id: String) -> void:
 	var mine := Save.bike()
 	_title.text = b["name"]
 	_blurb.text = b["blurb"]
-	var engine := "Four cylinders" if b["engine"] == "four" else "Twin"
+	var engine := String(b.get("layout", "Four cylinders" if b["engine"] == "four" else "Twin"))
 	var deal := ""
 	if id == Save.current_bike:
 		deal = "You are riding this one."

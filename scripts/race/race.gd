@@ -163,7 +163,7 @@ func _connect_all() -> void:
 	for source: Object in [combat, crashes]:
 		source.connect("shake", _on_shake)
 	traffic.horn.connect(func(v: Variant, pos: Vector3) -> void:
-		Sfx.play("truck_horn" if v != null and v.mass_kg > 6000.0 else "car_horn", pos))
+		Sfx.play("truck_horn" if v != null and v.mass_kg > 6000.0 else "car_horn", pos, 0.0, Traffic.KINDS[v.kind].get("horn", 1.0) if v != null else 1.0))
 	traffic.braking_hard.connect(func(_v: Variant, pos: Vector3) -> void: Sfx.play("skid", pos, -6.0))
 	police.siren.connect(_on_siren)
 	police.busted.connect(func(_p: BikeBase) -> void:

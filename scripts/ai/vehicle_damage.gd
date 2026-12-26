@@ -15,10 +15,9 @@ const HEAVY := 6000.0                               ## kg, from here on a vehicl
 const HANG_FROM := 0.12                             ## metres of dent that tear a bracket off
 const BARS := {
 	"truck_box": [AABB(Vector3(-1.3, 0.28, -3.36), Vector3(2.6, 0.48, 0.80)), AABB(Vector3(-1.3, 0.42, 3.10), Vector3(2.6, 0.26, 0.20))],
-	"bus_school": [AABB(Vector3(-1.4, 0.47, -4.78), Vector3(2.8, 0.26, 0.33)), AABB(Vector3(-1.4, 0.50, 4.60), Vector3(2.8, 0.24, 0.18))],
+	"lorry": [AABB(Vector3(-1.3, 0.42, -3.84), Vector3(2.6, 0.38, 0.24)), AABB(Vector3(-1.3, 0.44, 3.62), Vector3(2.6, 0.18, 0.13))],
+	"bus_town": [AABB(Vector3(-1.4, 0.28, -5.29), Vector3(2.8, 0.41, 0.52)), AABB(Vector3(-1.4, 0.38, 4.66), Vector3(2.8, 0.30, 0.61))],
 	"bus_coach": [AABB(Vector3(-1.4, 0.28, -6.45), Vector3(2.8, 0.21, 0.85)), AABB(Vector3(-1.4, 0.30, 6.32), Vector3(2.8, 0.32, 0.36))],
-	"semi_tanker": [AABB(Vector3(-1.4, 0.32, -8.70), Vector3(2.8, 0.50, 0.29)), AABB(Vector3(-1.4, 0.48, 8.28), Vector3(2.8, 0.16, 0.12))],
-	"semi_van": [AABB(Vector3(-1.4, 0.32, -10.93), Vector3(2.8, 0.50, 0.29)), AABB(Vector3(-1.4, 0.48, 10.46), Vector3(2.8, 0.16, 0.12))],
 }
 ## Never touched by a crash outside, so they are passed on as they are.
 const INSIDE: Array[String] = ["Seat", "Skin", "Screens", "Wood", "Ply", "Carton", "Floor", "Light", "Engine_Cover"]

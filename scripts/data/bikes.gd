@@ -3,18 +3,19 @@ extends RefCounted
 ## The shop catalogue. All makers and models are invented for Knuckle Mile.
 ## Units: top_speed m/s, accel and brake m/s^2, mass kg, price dollars.
 ## handling and toughness are multipliers around 1.0 (higher is better).
+## engine picks the recordings, layout is what the shop calls it when that differs.
 ## accel is the shop's rating. How a bike really pulls comes from its engine and gears in EngineData.
 
 const STARTER := "ditchdog"
 const RESALE := 0.7
 
 const CATALOGUE: Array[Dictionary] = [
-	{"id": "ditchdog", "name": "Tolliver Ditchdog 350", "engine": "twin", "price": 4000,
+	{"id": "ditchdog", "name": "Karuvel Thaatha 350", "engine": "twin", "layout": "Single", "price": 4000,
 		"top_speed": 52.8, "accel": 7.2, "brake": 11.0, "handling": 1.00, "toughness": 0.90, "mass": 158.0,
-		"color": "#8a9a5b", "blurb": "Ran a feed route for eleven years. Still smells of oats."},
-	{"id": "plainsman", "name": "Harrow Plainsman 500", "engine": "twin", "price": 5000,
+		"color": "#8a9a5b", "blurb": "Thaatha means grandfather. Slow to wake, never late."},
+	{"id": "plainsman", "name": "Karuvel Paarai 500", "engine": "twin", "layout": "Single", "price": 5000,
 		"top_speed": 56.0, "accel": 7.8, "brake": 11.2, "handling": 0.95, "toughness": 1.08, "mass": 192.0,
-		"color": "#b5532f", "blurb": "Long, low and hard to knock over. Likes a straight road."},
+		"color": "#b5532f", "blurb": "Paarai means rock. Heavy, steady and hard to knock over."},
 	{"id": "pinwheel", "name": "Vantry Pinwheel 400", "engine": "four", "price": 7000,
 		"top_speed": 58.5, "accel": 8.6, "brake": 12.4, "handling": 1.16, "toughness": 0.82, "mass": 151.0,
 		"color": "#d9a11e", "blurb": "Turns on a dropped coin. Light enough to shove, so do not get shoved."},

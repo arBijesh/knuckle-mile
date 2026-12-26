@@ -157,7 +157,7 @@ func _roads() -> void:
 		var none: Array[BikeBase] = []
 		traffic.setup(road, none, 1, 5, 0.0)
 		var line: String = ""
-		for kind: String in ["sedan", "bus_coach", "semi_tanker", "semi_van"]:
+		for kind: String in ["sedan", "auto_passenger", "lorry", "bus_town", "bus_coach"]:
 			var v: Traffic.Vehicle = _car(kind, 1)
 			v.node = traffic._take(v)
 			traffic.vehicles.assign([v])
@@ -173,10 +173,10 @@ func _roads() -> void:
 					var p: Vector3 = w.global_position
 					var g: Transform3D = road.sample(road.nearest_s(p))
 					var l: Vector3 = g.affine_inverse() * p
-					var up: float = l.y - float(w.get_meta("rest", w.position).y if not kind.begins_with("semi") else 0.52)
+					var up: float = l.y - float(w.get_meta("rest", w.position).y)
 					high = maxf(high, up)
 					low = minf(low, up)
-					off = maxf(off, absf(absf(l.x - v.x) - 1.08) if kind != "sedan" else 0.0)
+					off = maxf(off, absf(l.x - v.x - float(w.get_meta("rest", w.position).x)))
 				s += 7.0
 			line += " | %s %+.2f %+.2f side %.2f" % [kind, high, low, off]
 			traffic.vehicles.clear()
