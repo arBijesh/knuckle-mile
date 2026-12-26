@@ -5,10 +5,23 @@ extends RefCounted
 ## top: m/s the gearing is made for (the shop's top speed). idle, red, limiter: rpm. primary, final: chain of reductions.
 ## tyre: m, rolling radius at the rear. rpm, nm: torque at the crank on full throttle. drag: Nm the engine holds back with
 ## on a closed throttle, at rest and at the limiter. inertia: kg m^2 at the crank. cda: m^2, air drag with rider.
+## belt: true for a scooter without gears. "gears" then runs from the shortest to the longest place of its belt, see BikeBase._belt().
 
 const LOSS := 0.90             ## share of the crank's torque that reaches the road
 
 const BIKES := {
+	# 150 single with a belt drive, race kit: 16 kW at 8,600 rpm
+	"theni": {"engine": "twin", "belt": true, "top": 41.5, "idle": 1500, "red": 9000, "limiter": 9500,
+		"primary": 1.00, "gears": [2.48, 1.90, 1.50, 1.20, 0.97, 0.80], "final": 6.38, "tyre": 0.236,
+		"rpm": [1500, 2500, 3500, 4500, 5500, 6300, 7000, 7800, 8600, 9000, 9500],
+		"nm": [10.2, 12.8, 15.2, 17.0, 18.6, 19.4, 19.6, 19.0, 17.9, 16.6, 13.8],
+		"drag": [3.4, 7.2], "inertia": 0.008, "cda": 0.311},
+	# 200 single, short stroke, race kit: 23 kW at 9,700 rpm
+	"kaalai": {"engine": "twin", "top": 46.4, "idle": 1300, "red": 10000, "limiter": 10500,
+		"primary": 2.90, "gears": [2.80, 1.98, 1.54, 1.26, 1.06, 0.92], "final": 2.655, "tyre": 0.312,
+		"rpm": [1500, 2500, 3500, 4500, 5500, 6500, 7400, 8200, 9000, 9700, 10500],
+		"nm": [14.0, 17.0, 19.4, 21.4, 23.0, 24.2, 24.6, 24.4, 23.6, 22.4, 18.6],
+		"drag": [4.4, 9.6], "inertia": 0.011, "cda": 0.301},
 	# 350 single, long stroke, race kit: 35 kW at 8,500 rpm, pulls from low down
 	"ditchdog": {"engine": "twin", "top": 52.8, "idle": 1050, "red": 8600, "limiter": 9000,
 		"primary": 2.30, "gears": [2.62, 1.86, 1.45, 1.19, 1.02, 0.90], "final": 2.66, "tyre": 0.318,
@@ -33,6 +46,12 @@ const BIKES := {
 		"rpm": [1500, 2500, 3500, 4500, 5500, 6500, 7500, 8500, 9500, 9900, 10300],
 		"nm": [43.0, 54.0, 60.0, 64.0, 68.0, 71.0, 71.8, 69.5, 64.4, 61.0, 54.0],
 		"drag": [10.0, 21.0], "inertia": 0.018, "cda": 0.394},
+	# 650 parallel twin, race kit: 67 kW at 9,400 rpm
+	"kaapi": {"engine": "twin", "top": 63.5, "idle": 1200, "red": 9500, "limiter": 10000,
+		"primary": 1.90, "gears": [2.52, 1.78, 1.41, 1.18, 1.01, 0.89], "final": 2.97, "tyre": 0.320,
+		"rpm": [1500, 2500, 3500, 4500, 5500, 6500, 7400, 8400, 9400, 9700, 10000],
+		"nm": [45.0, 56.0, 63.0, 68.0, 72.0, 75.2, 76.0, 73.8, 68.0, 65.0, 58.0],
+		"drag": [10.0, 21.5], "inertia": 0.017, "cda": 0.378},
 	# 600 four, 78 kW at 12,500 rpm
 	"hairpin": {"engine": "four", "top": 66.0, "idle": 1300, "red": 13000, "limiter": 13700,
 		"primary": 1.95, "gears": [2.60, 1.93, 1.58, 1.36, 1.21, 1.10], "final": 2.80, "tyre": 0.310,

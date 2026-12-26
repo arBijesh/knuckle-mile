@@ -55,6 +55,7 @@ var _prop_mat: ShaderMaterial = null
 var _kinds: Dictionary[String, Array] = {}
 var _batches: Dictionary[String, Dictionary] = {}
 var _last_key: String = ""
+var _left_out: bool = false ## the piece asked for last would stand on the ground of a fuel station
 var _firs: Dictionary[Vector3i, Array] = {} ## cell along the road, band, side -> [kind, transform]
 var _breakables: Dictionary[String, Array] = {} ## road position -> [[MultiMesh, index, foot], ...]
 var _falling: Array[Array] = [] ## [MultiMesh, index, foot, how it stood, axis, up, seconds]
@@ -67,6 +68,7 @@ var _clock: float = 0.0
 var _tea: Array = [] ## tea fields: [from, to, side] as Vector3
 var _tea_at: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()] ## left and right, one entry every 4 m: 1 in a field
 var _clear: Dictionary[int, Array] = {} ## ground kept free for a stall: s in steps of 16 m -> [s, x, radius] as Vector3
+var _rooms: Dictionary[String, float] = {}
 var _count: Dictionary[String, int] = {} ## pieces placed of each kind, for test_road load=1
 
 
@@ -120,6 +122,8 @@ func populate(track: RoadTrack) -> void:
 		_scatter(prop)
 	_boards._small_boards() # last, so that they find a free place; no shared random numbers
 	_hardware._kit()
+	track.stops_kept_free = false
+	RoadsideStops.build(self, _hardware._piece("fuel_station") if not track.stops.is_empty() else null)
 	_flush()
 	_flush_firs()
 	if _venue.has("grass"):
@@ -220,7 +224,11 @@ func _model_kind(spec: Dictionary) -> Array:
 # ---------------------------------------------------------------- batching
 
 ## Queues one instance. Batches become MultiMeshes in _flush(). Chunk length follows how early LODs change.
+## Leaves out what would stand on the ground of a fuel station; the shared random numbers run on as if it stood there.
 func _put(kind: String, s: float, xf: Transform3D, tint: Color = Color.WHITE, reach: float = FAR) -> void:
+	_left_out = _track.stops.size() > 0 and minf(absf(s - _track.stops[0]), absf(s - _track.stops[-1])) < 60.0 and RoadsideStops.blocked(_track, xf.origin, _room(kind) * xf.basis.x.length())
+	if _left_out:
+		return
 	if FIRS.has(kind):
 		_count[kind] = int(_count.get(kind, 0)) + 1
 		var gone: float = (xf.origin - _track.sample(s).origin).length() - _edge
@@ -247,8 +255,22 @@ func _put(kind: String, s: float, xf: Transform3D, tint: Color = Color.WHITE, re
 	_last_key = key
 
 
+## Metres a kind reaches out from its foot, for keeping it off the stations.
+func _room(kind: String) -> float:
+	if not _rooms.has(kind):
+		var r: float = 2.0
+		if not FIRS.has(kind) and not _variants(kind).is_empty():
+			var m: Variant = _variants(kind)[0]["lods"][0]
+			var box: AABB = ((m[0] if m is Array else m) as Mesh).get_aabb()
+			r = clampf(minf(box.size.x, box.size.z) * 0.4, 0.0, 4.0)
+		_rooms[kind] = r
+	return _rooms[kind]
+
+
 ## Marks the instance queued last as breakable, so knock_down() can find it.
 func _tag_last(s: float, x: float) -> void:
+	if _left_out:
+		return
 	_batches[_last_key]["tags"][(_batches[_last_key]["xf"] as Array).size() - 1] = _tag(s, x)
 
 
@@ -446,6 +468,16 @@ func _multimesh(mesh: Mesh, buf: PackedFloat32Array, n: int, origin: Vector3) ->
 
 
 func _group(mesh: Mesh, list: Array) -> MultiMeshInstance3D:
+	if not _track.stops.is_empty() or list.is_empty():
+		var box: AABB = mesh.get_aabb()
+		var free: Array = list.filter(func(e: Array) -> bool: return not RoadsideStops.meets(_track, e[0], box))
+		if free.is_empty():
+			var none := MultiMeshInstance3D.new()
+			none.multimesh = MultiMesh.new()
+			none.multimesh.mesh = mesh
+			add_child(none)
+			return none
+		list = free
 	var origin: Vector3 = (list[0][0] as Transform3D).origin
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -585,14 +617,15 @@ func _scatter(p: Dictionary) -> void:
 		if lean > 0.0:
 			b = Basis(Quaternion(Vector3.UP, Vector3.UP.lerp(up, lean).normalized())) * b
 		_put(kind, s, Transform3D(b, gp - Vector3.UP * sink * k), (tint[0] as Color).lerp(tint[1] as Color, _rng.randf()), reach)
+		var there: bool = not _left_out
 		placed.append(s)
-		if p.has("board") and RoadSigns.has(p["board"]["sign"]):
+		if p.has("board") and RoadSigns.has(p["board"]["sign"]) and there:
 			var words := RoadSigns.Batch.new()
 			words.add(p["board"]["sign"], Transform3D(Basis.IDENTITY, p["board"]["at"]))
 			_single(words.mesh(), Transform3D(b, gp - Vector3.UP * sink * k), 220.0, false)
 		if p.has("clear"):
 			(_clear.get_or_add(int(floorf(s / 16.0)), []) as Array).append(Vector3(s, x, float(p["clear"])))
-		if radius > 0.0 and bool(p.get("breakable", false)):
+		if there and radius > 0.0 and bool(p.get("breakable", false)):
 			_tag_last(s, x)
 		if skirt != "" and k > (float(sc[0]) + float(sc[1])) * 0.5: # smaller growth seats big shrubs in the ground
 			for q: int in 2:
@@ -600,7 +633,7 @@ func _scatter(p: Dictionary) -> void:
 				var sx: float = sg * (_edge + maxf(dd + _rng.randf_range(-1.6, 1.6), 0.9))
 				_put(skirt, ss, Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.9, 1.6)), _track.ground_point(ss, sx)), Color.WHITE, 150.0)
 		# stones a wheel can roll over are not obstacles
-		if radius > 0.0 and dd - radius * k < SOLID_REACH and (kind != "rock" or k > 0.35):
+		if there and radius > 0.0 and dd - radius * k < SOLID_REACH and (kind != "rock" or k > 0.35):
 			_track.add_obstacle(s, x, radius * k, kind, bool(p.get("breakable", false)))
 
 
@@ -708,7 +741,7 @@ func _line_up(p: Dictionary) -> void:
 							s += step
 							continue
 					_put(kind, s, xf, shade, float(p.get("range", FAR)))
-					if p.has("radius") and at - float(p["radius"]) < SOLID_REACH:
+					if not _left_out and p.has("radius") and at - float(p["radius"]) < SOLID_REACH:
 						_track.add_obstacle(s, x, float(p["radius"]) * k, kind, bool(p.get("breakable", false)))
 				s += step
 			s += _rng.randf_range(l[3], l[4])
@@ -732,6 +765,8 @@ func _build_grass() -> void:
 		for side: float in [-1.0, 1.0]:
 			for c: int in GRASS_COLS:
 				var p: Vector3 = _track.ground_point(s, side * (_edge + c))
+				if side == RoadTrack.KEEP and RoadsideStops.on_ground(_track, s, side * (_edge + c)):
+					p.y -= 3.0 # no grass through the concrete of a fuel station
 				data[o] = p.x
 				data[o + 1] = p.y
 				data[o + 2] = p.z

@@ -37,6 +37,11 @@ var _money: Label
 var _money_shown := 0
 var _money_hold := 0.0
 var _threats: Array[ThreatMark] = []
+var _fuel: Dictionary            ## gauge, way to the next station and warning: only in free roam
+var _station: Label
+var _warn: Label
+var _warn_box: Control
+var _pump: FuelPanel
 var _go_left := 0.0
 var _counting := false
 
@@ -85,6 +90,9 @@ func _build() -> void:
 	var cv := UIKit.vbox(12)
 	_me = _health_line(cv, "You")
 	_bike = _health_line(cv, "Bike")
+	_fuel = _health_line(cv, "Fuel")
+	_station = UIKit.label("", 24, UIKit.MUTED)
+	cv.add_child(_station)
 	_weapon = UIKit.label("", 26)
 	cv.add_child(_weapon)
 	cond.add_child(cv)
@@ -98,6 +106,11 @@ func _build() -> void:
 	_message_box.add_child(mr)
 	_message_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	tc.add_child(UIKit.spacer(0, 14))
+	_warn_box = _tray(14)
+	_warn = UIKit.label("", 30)
+	_warn_box.add_child(_warn)
+	_warn_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	tc.add_child(_warn_box)
 	tc.add_child(_message_box)
 	_rival_box = _tray()
 	var rv := UIKit.vbox(10)
@@ -144,6 +157,8 @@ func _build() -> void:
 	for side: int in [-1, 1]:
 		_threats.append(ThreatMark.make(side))
 		add_child(_threats[-1])
+	_pump = FuelPanel.new()
+	add_child(_pump)
 	# Centre: countdown plate.
 	_count_plate = PanelContainer.new()
 	var ps := UIKit.box(UIKit.BONE, 20)
@@ -162,7 +177,7 @@ func _build() -> void:
 	_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_count_plate.add_child(_count)
 	add_child(_count_plate)
-	for c: Control in [_count_plate, _message_box, _law_box, _rival_box]:
+	for c: Control in [_count_plate, _message_box, _law_box, _rival_box, _fuel["row"], _station, _warn_box]:
 		c.visible = false
 	set_place(1, 8)
 	set_time(0.0)
@@ -213,7 +228,7 @@ func _health_line(parent: Control, what: String) -> Dictionary:
 	for c: Control in [name_label, bar, n]:
 		row.add_child(c)
 	parent.add_child(row)
-	return {"bar": bar, "n": n}
+	return {"bar": bar, "n": n, "row": row}
 
 
 # --- Values ----------------------------------------------------------------------------------
@@ -239,9 +254,10 @@ func set_course(player_s: float, length_m: float, others: Array[float]) -> void:
 	_text(_togo, "%.1f km to go" % (left / 1000.0) if left >= 1000.0 else "%d m to go" % (roundi(left / 10.0) * 10))
 
 
+## gear: 0 while nobody is in the saddle, -1 for a scooter without gears.
 func set_speed(mps: float, gear: int, rpm01: float) -> void:
 	_text(_speed, str(roundi(absf(mps) * 3.6)))
-	_text(_gear, "Gear %d" % gear if gear > 0 else "Neutral")
+	_text(_gear, "Gear %d" % gear if gear > 0 else ("Auto" if gear < 0 else "Neutral"))
 	_rpm.value = rpm01
 	_rpm.fill = UIKit.PAINT if rpm01 > 0.94 else UIKit.BONE
 
@@ -253,6 +269,20 @@ func set_health(rider: float, bike: float) -> void:
 		bar.value = v / 100.0
 		bar.fill = UIKit.CORAL if v < 30.0 else UIKit.BONE
 		_text(pair[0]["n"], ("%d!" if v < 30.0 else "%d") % ceili(v))
+
+
+## The gauge of free roam. station_m: the way to the next pumps. warning: a line that stays up, or "".
+func set_fuel(level: float, low: bool, station_m: float, warning: String) -> void:
+	(_fuel["row"] as Control).visible = true
+	_station.visible = is_finite(station_m)
+	_warn_box.visible = warning != ""
+	var bar: DashMeter = _fuel["bar"]
+	bar.value = level
+	bar.fill = UIKit.CORAL if low else UIKit.BONE
+	_text(_fuel["n"], ("%d!" if low else "%d") % ceili(level * 100.0))
+	_text(_station, "Fuel station %s" % Fuel.way(station_m) if is_finite(station_m) else "")
+	_text(_warn, warning)
+	_warn.modulate = UIKit.CORAL if low else UIKit.BONE
 
 
 func set_weapon(weapon: String) -> void:
@@ -361,9 +391,19 @@ func _read_race() -> void:
 	if race.has_method("place_of"):
 		set_place(int(race.call("place_of", player)), bikes.size())
 	set_time(float(_num(race, "time", 0.0)))
-	set_speed(float(_num(player, "speed", 0.0)), 0 if player.has_method("rider_is_off") and player.rider_is_off() else int(_num(player, "gear", 1)), float(_num(player, "rpm01", 0.0)))
+	var gear := 0 if player.has_method("rider_is_off") and player.rider_is_off() else int(_num(player, "gear", 1))
+	if gear > 0 and player is BikeBase and (player as BikeBase).chassis().belt:
+		gear = -1
+	set_speed(float(_num(player, "speed", 0.0)), gear, float(_num(player, "rpm01", 0.0)))
 	set_health(float(_num(player, "health", 100.0)), float(_num(player, "bike_health", 100.0)))
 	set_weapon(String(player.get("weapon")) if player.get("weapon") != null else "")
+	var fuel: Variant = race.get("fuel")
+	if fuel is Fuel:
+		var f := fuel as Fuel
+		set_fuel(f.shown, f.is_low(), f.to_next(), f.guide())
+		_pump.visible = f.serving
+		if f.serving:
+			_pump.show_offers(f.offers())
 	var others: Array[float] = []
 	var near: Object = null
 	for b: Variant in bikes:

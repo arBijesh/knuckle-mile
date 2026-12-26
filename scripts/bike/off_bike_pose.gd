@@ -503,8 +503,9 @@ func _hold(b: Body, at: Vector3, i: int) -> Vector3:
 
 ## Step in, crouch with a straight back, lift with the legs while the bike turns about its tyres,
 ## then swing the near leg over the tail and sit. ride is the riding pose in ground space; grips
-## (left, right) and rail are world points; sprung is the frame of the bodywork.
-func remount(bike: BikeBase, dt: float, clock: float, ride: Body, sprung: Transform3D, grips: Array[Vector3], rail_at: Vector3) -> Body:
+## (left, right) and rail are world points; sprung is the frame of the bodywork. through: a scooter, whose board
+## he crosses in front of the seat instead of lifting the leg over the tail.
+func remount(bike: BikeBase, dt: float, clock: float, ride: Body, sprung: Transform3D, grips: Array[Vector3], rail_at: Vector3, through := false) -> Body:
 	var t := bike.remount_time()
 	var high := -bike.crash_side
 	var near := 1 if high > 0.0 else 0          # the hand on the near grip, and the foot he stands on
@@ -563,14 +564,16 @@ func remount(bike: BikeBase, dt: float, clock: float, ride: Body, sprung: Transf
 	b.fb[near] = stood_q.slerp(ride.fb[near], to_foot)
 	var top := maxf(1.13, (sprung.affine_inverse() * rail_at).y + 0.27)      # clears the tail
 	var points: Array[PackedFloat32Array] = []
-	for at: Vector3 in [_swing_from, sprung * Vector3(high * 0.40, top - 0.45, 0.72), sprung * Vector3(high * 0.04, top, 0.88),
-			sprung * Vector3(-high * 0.34, 0.80, 0.52), ground * ride.foot[other]]:
+	var way: Array[Vector3] = [Vector3(high * 0.40, top - 0.45, 0.72), Vector3(high * 0.04, top, 0.88), Vector3(-high * 0.34, 0.80, 0.52)]
+	if through:
+		way = [Vector3(high * 0.36, 0.36, 0.02), Vector3(high * 0.16, 0.50, -0.10), Vector3(-high * 0.04, 0.47, -0.13)]
+	for at: Vector3 in [_swing_from, sprung * way[0], sprung * way[1], sprung * way[2], ground * ride.foot[other]]:
 		points.append(PackedFloat32Array([at.x, at.y, at.z]))
 	var now := _sample([PackedFloat32Array([1.62, 1.80, 1.97, 2.13, 2.36]), points], t)
 	b.foot[other] = inv * Vector3(now[0], now[1], now[2])
-	b.fb[other] = (ground.basis.get_rotation_quaternion().inverse() * _swing_q).slerp(_turn(0, 0, 0.9, 0), smoothstep(1.62, 1.85, t)) \
+	b.fb[other] = (ground.basis.get_rotation_quaternion().inverse() * _swing_q).slerp(_turn(0, 0, 0.15 if through else 0.9, 0), smoothstep(1.62, 1.85, t)) \
 		.slerp(ride.fb[other], smoothstep(2.0, 2.34, t))
-	b.knee[other] = Vector3(high * -0.15, 0.1, -1).lerp(Vector3(-high * 0.9, 0.35, -0.5), over).lerp(ride.knee[other], smoothstep(2.1, 2.36, t))
+	b.knee[other] = Vector3(high * -0.15, 0.1, -1).lerp(Vector3(0.0, 0.5, -1.0) if through else Vector3(-high * 0.9, 0.35, -0.5), over).lerp(ride.knee[other], smoothstep(2.1, 2.36, t))
 	var stand := Vector2.ZERO
 	stand[near] = 1.0 - smoothstep(1.74, 2.16, t)
 	_fit(b, Vector2.ONE * (1.0 - smoothstep(2.3, 2.4, t)), stand)

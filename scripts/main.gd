@@ -247,12 +247,18 @@ func _autotest(args: PackedStringArray) -> void:
 	# A test window is rarely in front, and test races must never touch the player's own save.
 	_testing = true
 	Save.path = "user://autotest_save.json"
-	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0", "bike": "", "clean": "0", "pages": "0", "above": "0"}
+	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0", "bike": "", "clean": "0", "pages": "0", "above": "0", "pump": "0", "at": "", "stops": "1", "stations": "0"}
 	for a in args:
 		if a.contains("="):
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	# hands=1 rides the real player bike through the input map instead of the autopilot.
-	var hands: bool = opt["hands"] == "1"
+	# pump=1 rides a thirsty, battered bike into the first fuel station of free roam, buys everything and rides off (pump=2: the second).
+	# stops=0 leaves the fuel stations off the road; stations=1 takes pictures of them from fixed places and measures the frames there.
+	RoadsideStops.none = opt["stops"] == "0"
+	var pump := int(opt["pump"])
+	var hands: bool = opt["hands"] == "1" or pump > 0
+	if pump > 0:
+		opt["roam"] = "1"
 	if Bikes.has(opt["bike"]):
 		Save.current_bike = opt["bike"]
 	if opt["pages"] == "1":
@@ -264,9 +270,27 @@ func _autotest(args: PackedStringArray) -> void:
 	var cash_before := Save.cash
 	var races_before := Save.races
 	print("AUTOTEST built in %d ms, %d bikes" % [race.track.build_ms, race.bikes.size()])
+	if args.has("cars=1") or args.has("cars=2"):       # pictures of the small vehicles, or what they cost, then done
+		if args.has("cars=1"):
+			await CarShots.shoot(self, race, opt["shots"])
+		else:
+			await CarShots.compare(self, race)
+		_quit()
+		return
 	if float(opt["left"]) > 0.0:
 		race.player.s = race.track.length - float(opt["left"])
+	# at=1240: starts there on the road.
+	if opt["at"] != "":
+		race.player.s = float(opt["at"])
+	if pump > 0:
+		race.player.s = race.track.stops[pump - 1] - 420.0
+		race.fuel.level = 0.18
+		race.player.bike_health = 45.0
+		race.player.health = 55.0
+		race.traffic.spread_around(race.player.s)
 	_keep_3d = opt["keep3d"] == "1"
+	if opt["stations"] == "1":
+		await _shoot_stations(opt["shots"], opt["venue"])
 	ui.visible = opt["clean"] != "1"       # pictures without the meters
 	if opt["menus"] == "1":
 		await _check_roam_menus()
@@ -289,7 +313,9 @@ func _autotest(args: PackedStringArray) -> void:
 		Input.action_press("throttle")
 	while race.phase != "results" and race.time < float(opt["seconds"]) and Time.get_ticks_msec() - began < 240000:
 		await get_tree().process_frame
-		if hands:
+		if pump > 0:
+			_ride_to_pump(race.track.stops[pump - 1])
+		elif hands:
 			_ride_by_hand()
 		if officer_due and race.time > 6.0 and race.player.is_riding():
 			officer_due = false
@@ -309,7 +335,7 @@ func _autotest(args: PackedStringArray) -> void:
 			next_shot += float(opt["every"])
 			last = Time.get_ticks_usec()
 	if hands:
-		for a: String in ["throttle", "left", "right"]:
+		for a: String in ["throttle", "brake", "left", "right"]:
 			Input.action_release(a)
 	if hands and race.phase == "results":
 		# Real players get the results screen, which the autopilot skips.
@@ -328,6 +354,8 @@ func _autotest(args: PackedStringArray) -> void:
 		print("AUTOTEST roam: phase %s, s %.0f of %.0f, bike %.0f, cash and races unchanged %s, riders at %s" % [race.phase, race.player.s,
 			race.track.length, race.player.bike_health, Save.cash == cash_before and Save.races == races_before,
 			race.bikes.map(func(b: BikeBase) -> int: return roundi(b.s - race.player.s))])
+	if frames.is_empty(): # the pictures took all the time there was
+		frames.append(0.0)
 	frames.sort()
 	slow.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	for e: Array in slow.slice(0, 12):
@@ -349,6 +377,56 @@ func _shoot_pages(dir: String) -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/page_%s.png" % [dir, id])
 	print("AUTOTEST pages: %s" % ", ".join(pages.keys()))
+
+
+## Both stations from where a rider sees them, and the time a frame takes at each place (same places with stops=0).
+func _shoot_stations(dir: String, venue: String) -> void:
+	RoadsideStops.none = false
+	var places := RoadsideStops.find(race.track)
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	ui.visible = false
+	var eye := Camera3D.new()
+	race.add_child(eye)
+	eye.fov = 70.0
+	eye.far = race.camera.far
+	for i in places.size():
+		var at := places[i]
+		race.player.s = at - 60.0
+		# [metres along the road, metres out from the verge, height] of the eye and of what it looks at
+		for v: Array in [["far", Vector3(-120, -5, 2.2), Vector3(0, 3, 2)], ["near", Vector3(-38, -4.5, 2.0), Vector3(0, 6, 2.2)], ["bay", Vector3(-9, 1.2, 1.7), Vector3(3, 6.2, 1.7)],
+				["pumps", Vector3(-4.6, 1.8, 1.6), Vector3(-1, 6, 1.5)], ["tea", Vector3(6.0, 1.0, 1.9), Vector3(16, 9, 1.5)], ["back", Vector3(42, -6, 2.4), Vector3(0, 5, 2)]]:
+			var a := v[1] as Vector3
+			var b := v[2] as Vector3
+			var verge := race.track.half_width(at) + race.track.shoulder(at)
+			eye.look_at_from_position(race.track.sample(at + a.x) * Vector3(RoadTrack.KEEP * (verge + a.y), a.z, 0),
+					race.track.sample(at + b.x) * Vector3(RoadTrack.KEEP * (verge + b.y), b.z, 0))
+			eye.make_current()
+			for q in 30:
+				await get_tree().process_frame
+			# by turns with and without the station, so that a busy Mac slows both alike; every frame is drawn, a hidden window too
+			var parts := get_tree().get_nodes_in_group("fuel_station")
+			var ms := [[], []]
+			var tris := [0, 0]
+			for turn in 12:
+				for n in parts:
+					n.visible = turn % 2 == 0
+				for q in 12:
+					RenderingServer.force_draw(false)
+					if q >= 4: # the graphics chip reports a few frames late
+						ms[turn % 2].append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+				tris[turn % 2] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+			for n in parts:
+				n.visible = true
+			for k: Array in ms:
+				k.sort()
+			print("AUTOTEST station %s %d %s: graphics chip %.2f ms (quickest quarter %.2f), without the station %.2f ms (%.2f), %d triangles, without %d" % [venue, i + 1, v[0],
+					ms[0][24], ms[0][12], ms[1][24], ms[1][12], tris[0], tris[1]])
+			RenderingServer.force_draw(false)
+			if dir != "" and DisplayServer.get_name() != "headless":
+				get_viewport().get_texture().get_image().save_png("%s/%s_station%d_%s.png" % [dir, venue, i + 1, v[0]])
+	race.camera.make_current()
+	eye.queue_free()
 
 
 ## The road round the player from 40 m up, forward at the top: who rides and drives on which side.
@@ -378,22 +456,55 @@ func _officer_behind() -> void:
 
 
 ## Steers toward the lane that goes with the race with key presses and throws a punch now and then.
-func _ride_by_hand() -> void:
+func _ride_by_hand(lane := 3.0, hits := true) -> void:
 	var p := race.player
 	# Like a person he sees how far the bike leans and where that will take it.
 	var v2 := p.speed * p.speed
 	var going := p.lateral_v + (tan(p.lean) * 9.81 - race.track.curvature(p.s) * v2) * 0.25
-	var want := 3.0 * RoadTrack.KEEP - p.x - going * 0.7 + race.track.curvature(p.s + p.speed * 0.5) * v2 * 0.22
+	var want := lane * RoadTrack.KEEP - p.x - going * 0.7 + race.track.curvature(p.s + p.speed * 0.5) * v2 * 0.22
 	for a: String in ["left", "right"]:
 		var on := want < -0.5 if a == "left" else want > 0.5
 		if on:
 			Input.action_press(a)
 		else:
 			Input.action_release(a)
-	if Engine.get_process_frames() % 180 == 0:
+	if hits and Engine.get_process_frames() % 180 == 0:
 		Input.action_press("punch")
 	else:
 		Input.action_release("punch")
+
+
+var _stop_at := -1.0                ## race time when he stood in the bay
+var _bought := 0
+
+
+## Like a person: pulls in, stops in the bay, presses the three buttons one after another and rides off.
+func _ride_to_pump(at: float) -> void:
+	var p := race.player
+	var left := at - p.s
+	var stay := _bought < 4
+	var out := race.track.half_width(p.s) + race.track.shoulder(p.s) + 2.7
+	_ride_by_hand(out if left < 34.0 and left > -14.0 and stay or absf(left) < 14.0 else 3.0, false)
+	Input.action_release("punch")
+	var want := 30.0 if left > 400.0 or not stay else maxf(sqrt(2.0 * 4.0 * maxf(left - 0.5, 0.0)), 0.0)
+	for a: String in ["throttle", "brake"]:
+		if (p.speed < want - 0.5) if a == "throttle" else (p.speed > want + 0.4 or (stay and left < 0.8)):
+			Input.action_press(a)
+		else:
+			Input.action_release(a)
+	if not race.fuel.serving or not stay:
+		return
+	if _stop_at < 0.0:
+		_stop_at = race.time
+		print("AUTOTEST pump: stands %.1f m from the middle, x %.1f, tank %.0f%%, bike %.0f, cash %d, offers %s" % [p.s - at, p.x, race.fuel.level * 100.0,
+				p.bike_health, Save.cash, race.fuel.offers()])
+	if race.time > _stop_at + 2.0 + 1.6 * _bought:
+		if _bought < 3:
+			Input.action_press(Fuel.BUTTONS[_bought])
+			get_tree().create_timer(0.1).timeout.connect(Input.action_release.bind(Fuel.BUTTONS[_bought]))
+		_bought += 1
+		if _bought == 4:
+			print("AUTOTEST pump: tank %.0f%%, bike %.0f, health %.0f, cash %d, riding off" % [race.fuel.level * 100.0, p.bike_health, p.health, Save.cash])
 
 
 ## menus=1: road picker, pause, start again and leave, as the buttons do them.

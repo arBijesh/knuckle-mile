@@ -34,6 +34,7 @@ var takedowns := 0
 var passes := 0
 var roaming := false                 ## free roam: no countdown, places, finish or result. Set before setup()
 var autopilot := false               ## a rival brain rides the player's bike, for tests
+var fuel: Fuel                       ## gauge, burn and pump stops of free roam; null in every race
 
 var _times: Dictionary = {}
 var _ranks: Dictionary = {}          ## finishing order, so equal times never swap places
@@ -105,6 +106,7 @@ func setup(p_venue: String, p_tier: int, race_number: int) -> void:
 	if roaming:
 		_make_fade()
 		_spread_riders()
+		fuel = Fuel.new(self)
 
 
 func _line_up(seed_value: int, first: bool) -> void:
@@ -478,6 +480,7 @@ func _tick_roam(dt: float) -> void:
 	for b in bikes:
 		if b != player:
 			_keep_company(b)
+	fuel.tick(dt)
 
 
 ## Behind a black picture: player, riders, traffic, police and camera all start clean together.
@@ -491,6 +494,7 @@ func _reset_road(lap: bool) -> void:
 	player.health = health_left
 	player.invuln = 2.5
 	police.start_over()
+	fuel.start_over(lap)
 	traffic.spread_around(at)
 	LooseParts.clear_all()
 	if lap:

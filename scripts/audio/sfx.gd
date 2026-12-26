@@ -273,6 +273,9 @@ func _make_voice(player: Node, parent: Node) -> Voice:
 
 var _traffic: Node
 var _player: Node3D
+## Vehicles whose engine differs from their size: which of the three loops below, and its pitch. The old taxi and the mini
+## truck run on small diesels, so they borrow the truck's recording, faster.
+const ENGINES := {"auto_passenger": [2, 1.0], "hatch_small": [0, 1.12], "saloon": [0, 0.88], "taxi": [1, 1.25], "truck_mini": [1, 1.5]}
 var _near: Array[Emitter] = []     # one loop for cars, one for heavy vehicles, one for three-wheelers
 var _near_v: Array[Object] = []
 var _passed: Dictionary = {}  # vehicle -> time of its last pass-by
@@ -399,7 +402,7 @@ func _hum(best: Array[Object]) -> void:
 		elif best[i] != null and best[i].get("node") != null:
 			var speed: float = best[i].get("speed")
 			e.global_position = (best[i].get("node") as Node3D).global_position + Vector3.UP * 0.8
-			e.base_pitch = [0.8, 0.8, 1.0][i] + speed / [60.0, 40.0, 13.0][i]
+			e.base_pitch = ([0.8, 0.8, 1.0][i] + speed / [60.0, 40.0, 13.0][i]) * float(ENGINES.get(str(best[i].get("kind")), [i, 1.0])[1])
 			e.set_on(true)
 
 
@@ -417,7 +420,8 @@ func _check_traffic() -> void:
 	for v: Object in _traffic.get("vehicles"):
 		var gap: float = float(v.get("s")) - s
 		var auto: bool = str(v.get("kind")).begins_with("auto")
-		var big: int = 2 if auto else (1 if float(v.get("mass_kg")) > 6000.0 else 0)
+		var own: Array = ENGINES.get(str(v.get("kind")), [1 if float(v.get("mass_kg")) > 6000.0 else 0, 1.0])
+		var big: int = own[0]
 		if absf(gap) < least[big] and v.get("node") != null:
 			least[big] = absf(gap)
 			best[big] = v
@@ -435,7 +439,7 @@ func _check_traffic() -> void:
 		var meet: Vector3 = (track.call("sample", s + speed * eta) as Transform3D) * Vector3(float(v.get("x")), 1.0, 0.0)
 		var id: String = "truck_pass" if float(v.get("mass_kg")) > 6000.0 else "car_pass"
 		var v01: float = clampf(absf(closing) / 80.0, 0.0, 1.0)
-		play(id, meet, lerpf(-10.0, 2.0, v01) - (3.0 if auto else 0.0), lerpf(0.9, 1.2, v01) * (1.2 if auto else 1.0))
+		play(id, meet, lerpf(-10.0, 2.0, v01) - (3.0 if auto else 0.0), lerpf(0.9, 1.2, v01) * (1.2 if auto else lerpf(1.0, float(own[1]), 0.4)))
 	_hum(best)
 
 

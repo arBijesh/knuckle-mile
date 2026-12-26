@@ -24,6 +24,9 @@ const LIVERIES := {
 }
 ## Body, paint_primary, paint_secondary and other materials per shop bike, from docs/BIKE_LOOKS.md.
 const LOOKS := {
+	"theni": ["km_scooter", "8ebea1", "eee5cb", {"seat": "3a2a20"}],
+	"kaalai": ["km_commuter", "1f4fa8", "e8a01c", {}],
+	"kaapi": ["km_cafe", "4a2a1b", "eadfc8", {"seat": "8a5230"}],
 	"ditchdog": ["km_classic", "8a9a5b", "e6dfcf", {"seat": "4a3222"}],
 	"pinwheel": ["km_naked", "d9a11e", "16181b", {}],
 	"plainsman": ["km_classic", "b5532f", "e6dfcf", {"seat": "5a3a24"}],
@@ -37,17 +40,25 @@ const LOOKS := {
 ## Forward lean of the back when upright and tucked in, and how far the toes point down.
 const STANCE := {"km_naked": Vector3(0.40, 1.20, 0.18), "km_sport": Vector3(0.68, 1.42, 0.24),
 	"km_cruiser": Vector3(0.06, 0.46, -0.45), "km_adventure": Vector3(0.16, 0.86, 0.10),
-	"km_suzhal": Vector3(0.46, 1.24, 0.20), "km_classic": Vector3(0.18, 0.66, 0.04)}
+	"km_suzhal": Vector3(0.46, 1.24, 0.20), "km_classic": Vector3(0.18, 0.66, 0.04),
+	"km_commuter": Vector3(0.14, 0.66, 0.06), "km_cafe": Vector3(0.54, 1.30, 0.22), "km_scooter": Vector3(0.10, 0.50, 0.0)}
 ## How far he climbs off to the inside of a fast bend, and which way each body's right grip points.
-const HANG := {"km_naked": 0.85, "km_sport": 1.0, "km_cruiser": 0.35, "km_adventure": 0.6, "km_suzhal": 0.9, "km_classic": 0.50}
+const HANG := {"km_naked": 0.85, "km_sport": 1.0, "km_cruiser": 0.35, "km_adventure": 0.6, "km_suzhal": 0.9, "km_classic": 0.50,
+	"km_commuter": 0.6, "km_cafe": 0.75, "km_scooter": 0.28}
 const GRIP_OUT := {"km_naked": Vector3(0.130, -0.010, 0.050), "km_sport": Vector3(0.118, -0.022, 0.045),
 	"km_cruiser": Vector3(0.115, -0.014, 0.075), "km_adventure": Vector3(0.130, -0.008, 0.050),
-	"km_suzhal": Vector3(0.130, -0.008, 0.052), "km_classic": Vector3(0.130, -0.003, 0.066)}
+	"km_suzhal": Vector3(0.130, -0.008, 0.052), "km_classic": Vector3(0.130, -0.003, 0.066),
+	"km_commuter": Vector3(0.130, -0.004, 0.047), "km_cafe": Vector3(0.122, -0.016, 0.045), "km_scooter": Vector3(0.130, -0.002, 0.0275)}
+## How far his hips slide back when he tucks in, metres; 0.15 where nothing is said.
+const SLIDE := {"km_cruiser": 0.03, "km_commuter": 0.11, "km_cafe": 0.10, "km_scooter": 0.05}
+const SCOOTER := "km_scooter"           ## feet flat on a board, knees together, and he steps through the middle
 ## Windup, active, cooldown: same clock as Combat.MOVES. Rivals wind up for at least RIVAL_WINDUP.
 const SWING := {"punch": Vector3(0.10, 0.12, 0.35), "kick": Vector3(0.18, 0.12, 0.60),
 	"pipe": Vector3(0.22, 0.15, 0.70), "chain": Vector3(0.22, 0.15, 0.70)}
 const RIVAL_WINDUP := 0.45
 const AXLE_Z := Vector2(0.72, 0.69)      ## front and rear axle distance from the middle
+const AXLES := {"km_commuter": Vector2(0.685, 0.675), "km_cafe": Vector2(0.705, 0.695), "km_scooter": Vector2(0.665, 0.655)}
+const TYRE := {"km_scooter": 0.236}     ## metres, for the spin; 0.31 for all others
 const LOD_AT: Array[float] = [14.0, 45.0]   ## metres
 const SHOCK_LONG := 0.307               ## metres between the mounts of the visible rear springs
 const LINKS := 22
@@ -75,6 +86,7 @@ var _anchor: Dictionary = {}      # anchor name -> Node3D
 var _seg: Dictionary = {}         # segment name -> MeshInstance3D
 var _sport := true
 var _model := ""                  # km_* body in use, "" for the built-in bike
+var _axle := AXLE_Z
 var _paint := Color.WHITE
 var _brake_mats: Array[MeshInstance3D] = []
 var _spot: SpotLight3D
@@ -285,6 +297,7 @@ func _build_bike() -> void:
 	var scene := _find_glb(BIKE_DIR, [LOOKS[id][0] if LOOKS.has(id) else id, "km_naked"], 0)
 	using_glb_bike = false
 	_model = ""
+	_axle = AXLE_Z
 	if scene != null:
 		var root := scene.instantiate() as Node3D
 		var found := {}
@@ -295,6 +308,7 @@ func _build_bike() -> void:
 		if found.has("Body") and found.has("WheelF") and found.has("WheelR") and found.has("Seat"):
 			using_glb_bike = true
 			_model = scene.resource_path.get_file().get_basename()
+			_axle = AXLES.get(_model, AXLE_Z)
 			_sprung.add_child(root)
 			for n: String in found:
 				if n in PARTS or n in SPRUNG:
@@ -347,6 +361,7 @@ func _build_bike() -> void:
 	_apply_livery(_sprung, LOOKS.get(id, ["", "", "", {}])[3] if using_glb_bike else {})
 	if _node.has("LightBrake"):
 		_brake_mats = _meshes(_node["LightBrake"])
+	NumberPlates.hang(self)
 
 
 ## Hangs the _lod1/_lod2 meshes of a km_* bike under the matching parts, switched by distance.
@@ -692,8 +707,8 @@ func _animate_bike(dt: float) -> void:
 	# A pressed tyre flattens a little too.
 	var front := -bike.fork * 1.10 if bike.fork > 0.0 else -bike.fork
 	var rear := -bike.shock * 1.10 if bike.shock > 0.0 else -bike.shock
-	_heave = lerpf(front, rear, AXLE_Z.x / (AXLE_Z.x + AXLE_Z.y))
-	var dive := asin(clampf((front - rear) / (AXLE_Z.x + AXLE_Z.y), -0.3, 0.3))
+	_heave = lerpf(front, rear, _axle.x / (_axle.x + _axle.y))
+	var dive := asin(clampf((front - rear) / (_axle.x + _axle.y), -0.3, 0.3))
 	var tip := bike.pitch
 
 	# lean is applied about the contact line; a fallen bike also rises by its half width.
@@ -703,9 +718,9 @@ func _animate_bike(dt: float) -> void:
 	_lean.transform = Transform3D(Basis(Vector3.UP, bike.bike_spin) * Basis(Vector3.BACK, -bike.lean),
 		Vector3(0, 0.20 * fall, 0))
 	# Pitch turns about whichever tyre is still on the ground, or the middle in the air.
-	var pivot := Vector3(0, 0, 0.0 if bike.h > 0.0 else (AXLE_Z.y if tip > 0.0 else -AXLE_Z.x))
+	var pivot := Vector3(0, 0, 0.0 if bike.h > 0.0 else (_axle.y if tip > 0.0 else -_axle.x))
 	if bike.h > 0.0:   # the low tyre never dips into the road, and touches down without a step
-		var low := sin(absf(tip)) * (AXLE_Z.y if tip > 0.0 else AXLE_Z.x)
+		var low := sin(absf(tip)) * (_axle.y if tip > 0.0 else _axle.x)
 		pivot.y = maxf(0.0, low - bike.h)
 	_tilt.transform = Transform3D(Basis.IDENTITY, pivot) * Transform3D(Basis(Vector3.RIGHT, tip), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 0, -pivot.z))
 	_sprung.transform = Transform3D(Basis(Vector3.RIGHT, dive), Vector3(0, _heave, 0))
@@ -716,7 +731,7 @@ func _animate_bike(dt: float) -> void:
 		# Lying down the bars fall to one side; he turns them straight as he lifts.
 		steer_angle = -bike.crash_side * 0.45 * smoothstep(0.0, 1.0, absf(bike.lean) / 1.42)
 	_bars = lerp_angle(_bars, steer_angle, 1.0 if _fresh or not down else 1.0 - exp(-12.0 * dt))
-	_spin = fposmod(_spin + bike.speed * dt / 0.31, TAU)
+	_spin = fposmod(_spin + bike.speed * dt / float(TYRE.get(_model, 0.31)), TAU)
 	if _node.has("Fork"):
 		var f: Node3D = _node["Fork"]
 		f.transform = (_rest["Fork"] as Transform3D) * Transform3D(Basis(Vector3.UP, _bars) * damage.twist, Vector3.ZERO)
@@ -871,7 +886,7 @@ func _off_bike_body(dt: float) -> OffBike.Body:
 			_ride_pose()
 			var saddle := _sprung.global_transform.orthonormalized()
 			var ride := _to_body(_want).moved(_last_ground_inv() * saddle)
-			return _off.remount(bike, dt, _clock, ride, saddle, _grips(), saddle * _rail())
+			return _off.remount(bike, dt, _clock, ride, saddle, _grips(), saddle * _rail(), _model == SCOOTER)
 	if bike.pushing:
 		var frame := _sprung.global_transform.orthonormalized()
 		return _off.push(bike, dt, _clock, _grips(), frame * _rail())
@@ -956,7 +971,7 @@ func _ride_pose() -> void:
 	var press := clampf(feel.vert, -0.6, 1.0)
 	var own := _clock + float(bike.rider_name.hash() % 97)       # no two riders breathe together
 	var seat := _anchor_in(space, "Seat", Vector3(0, 0.8, 0.3))
-	w.pelvis = seat + Vector3(over * 0.03 + _hang * 0.125, 0.105 - absf(_hang) * 0.025 - load * 0.006, (0.03 if _model == "km_cruiser" else 0.15) * tuck - 0.030 * _sit - 0.020 * stop + 0.040 * drive)
+	w.pelvis = seat + Vector3(over * 0.03 + _hang * 0.125, 0.105 - absf(_hang) * 0.025 - load * 0.006, float(SLIDE.get(_model, 0.15)) * tuck - 0.030 * _sit - 0.020 * stop + 0.040 * drive)
 	var stance: Vector3 = STANCE.get(_model, Vector3(0.66, 1.06, 0.18) if _sport else Vector3(0.16, 0.62, 0.18))
 	var low := stance.x
 	var high := stance.y
@@ -984,6 +999,8 @@ func _ride_pose() -> void:
 		# The inside knee opens into the bend, the other one holds on to the tank.
 		var open := maxf(0.0, _hang * side)
 		w.knee[i] = Vector3(side * (lerpf(0.20, 0.10, tuck) + open * 2.4 - maxf(0.0, -_hang * side) * 0.12), 0.35 - open * 0.25, -1.0)
+		if _model == SCOOTER:       # no tank to hold: both knees stay close together behind the shield, also in bends
+			w.knee[i] = Vector3(side * (-0.10 + open * 0.55), 0.62, -1.0)
 		w.sole[i] = 0.0
 	if parked:
 		w.foot[0] = Vector3(-0.27, 0.088 - _sprung.position.y, 0.10)
@@ -1005,7 +1022,7 @@ func _absorb(dt: float) -> void:
 		_bow_v = 0.0
 		_nod = 0.0
 	var flying := bike.h > 0.0
-	var stand := (0.07 if _model == "km_sport" else 0.11) if flying else 0.03 * bike.off_road * clampf(bike.speed / 10.0, 0.0, 1.0)
+	var stand := (0.07 if _model in ["km_sport", SCOOTER] else 0.11) if flying else 0.03 * bike.off_road * clampf(bike.speed / 10.0, 0.0, 1.0)
 	var steps := clampi(ceili(dt / 0.006), 1, 12)
 	var part := minf(dt, 0.07) / steps
 	var from := _seat_y

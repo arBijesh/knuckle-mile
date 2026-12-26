@@ -2,10 +2,9 @@ class_name VehicleSigns
 extends RefCounted
 ## Number plates and painted words on the vehicles made for the Indian roads. The models carry empty panels; here one small
 ## mesh with a picture a few millimetres in front of each panel is laid over them, so many lorries share one model.
-## Plates come from assets/textures/traffic_plates.png (tools/modeling/mirror_vehicle.py). The words come from the sign sheet
-## "vehicles" in assets/textures/signs; while that sheet is missing the panels stay empty.
+## The numbers on the plates come from NumberPlates. The words come from the sign sheet "vehicles" in assets/textures/signs;
+## while that sheet is missing the panels stay empty.
 
-const PLATES := "res://assets/textures/traffic_plates.png"     ## 2 across, 8 down
 const SIGNS := "res://assets/textures/signs/"
 const SHADER := "res://assets/shaders/road_sign.gdshader"
 const OFF := 0.004             ## metres in front of the panel
@@ -26,12 +25,25 @@ const PANELS := {
 		["line1", Vector3(-1.24, 1.512, 0.922), Vector3(-1, 0, 0), Vector2(2.2, 0.33)]],
 	"auto_passenger": [
 		["plate", Vector3(0.0, 0.60, -1.255), Vector3(0, 0.02, -1), Vector2(0.19, 0.09)],
-		["plate", Vector3(0.0, 0.452, 1.377), Vector3(0, 0.10, 1), Vector2(0.22, 0.11)],
+		["plate", Vector3(0.0, 0.467, 1.3757), Vector3(0, 0.10, 1), Vector2(0.172, 0.086)],
 		["auto_smile", Vector3(0.0, 0.847, 1.286), Vector3(0, 0.15, 0.99), Vector2(0.62, 0.104)],
 		["auto_smile", Vector3(0.0, 1.626, -0.961), Vector3(0, -0.11, -0.99), Vector2(0.80, 0.090)]],
+	"hatch_small": [
+		["plate", Vector3(0.000, 0.455, -1.809), Vector3(0.000, 0.030, -1.000), Vector2(0.330, 0.081)],
+		["plate", Vector3(0.000, 0.655, 1.759), Vector3(0.000, 0.100, 0.995), Vector2(0.330, 0.081)]],
+	"saloon": [
+		["plate", Vector3(0.000, 0.432, -2.139), Vector3(0.000, 0.000, -1.000), Vector2(0.388, 0.095)],
+		["plate", Vector3(0.000, 0.665, 2.084), Vector3(0.000, -0.020, 1.000), Vector2(0.388, 0.095)]],
+	"taxi": [
+		["plate", Vector3(0.000, 0.432, -2.139), Vector3(0.000, 0.000, -1.000), Vector2(0.388, 0.095)],
+		["plate", Vector3(0.000, 0.665, 2.084), Vector3(0.000, -0.020, 1.000), Vector2(0.388, 0.095)]],
+	"truck_mini": [
+		["plate", Vector3(0.000, 0.455, -1.863), Vector3(0.000, 0.000, -1.000), Vector2(0.330, 0.081)],
+		["plate", Vector3(0.000, 0.470, 1.877), Vector3(0.000, 0.000, 1.000), Vector2(0.330, 0.081)],
+		["line0", Vector3(0.000, 0.850, 1.891), Vector3(0.000, 0.000, 1.000), Vector2(1.160, 0.195)]],
 	"bus_town": [
-		["plate", Vector3(0.0, 0.50, -5.244), Vector3(0, 0, -1), Vector2(0.49, 0.11)],
-		["plate", Vector3(0.0, 0.915, 5.188), Vector3(0, 0, 1), Vector2(0.49, 0.11)],
+		["plate", Vector3(0.0, 0.50, -5.244), Vector3(0, 0, -1), Vector2(0.50, 0.11)],
+		["plate", Vector3(0.0, 0.915, 5.188), Vector3(0, 0, 1), Vector2(0.50, 0.11)],
 		["to", Vector3(0.0, 2.507, -5.01), Vector3(0, 0.17, -0.99), Vector2(1.576, 0.237)],
 		["to", Vector3(-0.24, 2.48, 5.13), Vector3(0, 0.07, 1), Vector2(1.153, 0.184)],
 		["to", Vector3(-1.191, 2.506, -0.56), Vector3(-1, 0.094, 0), Vector2(1.593, 0.154)],
@@ -47,9 +59,10 @@ static var _read := false
 static var _mats: Array[Material] = []
 
 
-## Hangs the lettering on a vehicle. pick chooses number and lines, venue the bus route.
+## Hangs the lettering on a vehicle. pick chooses the lines, venue the bus route.
 static func add(root: Node3D, kind: String, venue: String, pick: int) -> void:
 	if not PANELS.has(kind):
+		NumberPlates.dress(root, kind, NumberPlates.of_vehicle(0, pick, kind))
 		return
 	var m := MeshInstance3D.new()
 	m.name = "Lettering"
@@ -58,6 +71,7 @@ static func add(root: Node3D, kind: String, venue: String, pick: int) -> void:
 	m.mesh = mesh(kind, venue, pick)
 	root.add_child(m)
 	root.set_meta("lettering", [m, kind, venue, pick])
+	NumberPlates.dress(root, kind, NumberPlates.of_vehicle(0, pick, kind))
 
 
 ## Words and plates over a dent go with the panel. dents: Array of VehicleDamage.Dent, empty for a whole vehicle.
@@ -77,8 +91,8 @@ static func mesh(kind: String, venue: String, pick: int, dents: Array = []) -> A
 		var what: String = p[0]
 		var room: Vector2 = p[3]
 		if what == "plate":
-			var n: int = posmod(pick, 16)
-			made[0].append([p[1], p[2], _fit(Vector2(4.0, 1.0), room), Rect2(0.5 * (n % 2), 0.125 * (n / 2), 0.5, 0.125), 0.0])
+			var size: Vector2 = NumberPlates.fit(room)
+			made[0].append([p[1], p[2], size, Rect2(0.0, 0.0, 1.0, 1.0), size.x / size.y])
 			continue
 		if what.begins_with("line"):
 			what = LINES[posmod(pick + int(what.right(1)), LINES.size())]
@@ -150,10 +164,7 @@ static func _load() -> void:
 	if _read:
 		return
 	_read = true
-	var plate := StandardMaterial3D.new()
-	plate.albedo_texture = load(PLATES)
-	plate.roughness = 0.45
-	_mats = [plate, null]
+	_mats = [NumberPlates.material(), null]
 	var sheet := SIGNS + "signs_vehicles_color.webp"
 	if not ResourceLoader.exists(sheet) or not ResourceLoader.exists(SHADER) or not FileAccess.file_exists(SIGNS + "signs.json"):
 		return

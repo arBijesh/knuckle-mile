@@ -21,7 +21,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         elif n == "rects":
             p = os.path.join(B if TEST else T, "signs.json"); old = json.load(open(p))["signs"] if os.path.exists(p) and any(a.startswith("sheet=") for a in ARGS) and not TEST else {}
             new = json.loads(d); names = {r["sheet"] for r in new.values()}; old = {k: v for k, v in old.items() if v["sheet"] not in names}; old.update(new)
-            json.dump({"about": "px = left, top, width, height on the colour sheet; the _surf sheet is half that size. size = metres.", "sheets": {"ads": [4096, 4096], "shops": [4096, 4096], "road": [4096, 4096], "walls": [2048, 1280], "vehicles": [2048, 1440]}, "signs": old}, open(p, "w"), ensure_ascii=False, indent=1)
+            json.dump({"about": "px = left, top, width, height on the colour sheet; the _surf sheet is half that size. size = metres.", "sheets": {"ads": [4096, 4096], "shops": [4096, 4096], "road": [4096, 4096], "walls": [2048, 1280], "vehicles": [2048, 1440], "fuel": [2048, 1536]}, "signs": old}, open(p, "w"), ensure_ascii=False, indent=1)
         elif n.startswith("proof"): open(os.path.join(B, n + (".json" if "widths" in n else ".bin")), "wb").write(d)
         else:
             from PIL import Image

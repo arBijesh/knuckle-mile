@@ -32,6 +32,10 @@ var crossings: PackedFloat32Array = PackedFloat32Array()
 var crests: PackedFloat32Array = PackedFloat32Array()
 ## Start of each group of white bars painted across the road before bends and crossings (s values). Paint only.
 var rumbles: PackedFloat32Array = PackedFloat32Array()
+## Middle of each fuel station (s values), on the side the riders keep to. See RoadsideStops.
+var stops: PackedFloat32Array = PackedFloat32Array()
+var stop_frames: Array[Transform3D] = [] ## from the world to the road's frame at each of them
+var stops_kept_free: bool = true ## nothing solid is taken on the ground of a station; off only while the station itself is built
 ## Set to false before build() if the caller supplies its own WorldEnvironment and sun.
 var create_atmosphere: bool = true
 ## For Graphics.apply(preset, track.world_environment, track.sun, track.venue).
@@ -91,6 +95,8 @@ func build(p_venue: Dictionary, length_m: float, p_seed: int) -> void:
 		venue["sea_level"] = lowest - SEA_BELOW
 	_place_crossings()
 	_place_rumbles()
+	stops = RoadsideStops.find(self)
+	stop_frames.assign(Array(stops).map(func(at: float) -> Transform3D: return sample(at).affine_inverse()))
 	_build_terrain_points()
 	_build_meshes()
 	if String(venue.get("terrain", "")) == "coast":
@@ -208,6 +214,11 @@ func is_drop(s: float, side: int) -> bool:
 	return _side_wall[k][row] < 0.5
 
 
+## 1 where the land beside the road rises or lies level on that side, 0 where it falls away. Ready before the land is built.
+func wall_at(s: float, side: float) -> float:
+	return _wall_amount(String(venue.get("terrain", "flats")), side, s)
+
+
 ## Rain amount 0..1: darkens the road, lowers roughness and fills puddles. Venues set the default.
 func set_wetness(amount: float) -> void:
 	if _road_mat != null:
@@ -216,6 +227,8 @@ func set_wetness(amount: float) -> void:
 
 ## Registers a solid prop. Scenery calls this while it builds.
 func add_obstacle(s: float, x: float, radius: float, kind: String, breakable: bool) -> void:
+	if stops_kept_free and RoadsideStops.on_ground(self, s, x, minf(radius, 1.0)):
+		return
 	var k: int = int(floorf(s / OBSTACLE_BUCKET))
 	if not _obstacles.has(k):
 		_obstacles[k] = []
@@ -555,6 +568,8 @@ func _build_terrain_points() -> void:
 				q.x += side * maxf(d - NEAR, 0.0)
 				var t: float = d - edge
 				q.y = _terrain_y(kind, side, t, s, q, lerpf(edge_p.y, p.y, smoothstep(0.0, 20.0, t)), wall)
+				if side == RoadTrack.KEEP and t < 40.0:
+					q.y = RoadsideStops.flatten(self, s, t, p.y + b.x.y * side * d, q.y)
 				pts[row * rc + r] = q
 		_terrain[side_i] = pts
 		_side_wall[side_i] = walls

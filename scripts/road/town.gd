@@ -14,6 +14,8 @@ const SHOP_BOX := AABB(Vector3(-8.336, 0.0, -8.263), Vector3(16.672, 8.5, 16.527
 
 static var _town: Dictionary[String, Texture2DArray] = {}
 
+var _lost: Array = [] ## houses left out for a fuel station: [from the world into the house, half its length]
+
 
 ## Street things this file can build, for Scenery._variants(). False when it does not know the kind.
 func shape(sh: RoadShape, kind: String) -> bool:
@@ -63,6 +65,7 @@ func _city() -> void:
 	var groups: Dictionary[String, Array] = {}
 	var fronts: Dictionary[String, Array] = {} # "dress|block|cell" and "front|kind|cell"
 	var walls: Array = [[], []] # left and right: [from, to, height a wire can hang at]
+	var kept: Array[Vector2] = [] # from and to of the houses that stay on the side of the stations
 	var ads: Array = [] # painted end walls towards the riders: [cell, place]
 	for sg: float in [-1.0, 1.0]:
 		var s: float = _track.min_s() + 30.0
@@ -116,6 +119,10 @@ func _city() -> void:
 				_foot(it, stand, mid, sg, box, own, last, fronts, shops)
 				if open_end: # between the two columns of side windows
 					ads.append([cell, (it[0] as Transform3D) * Transform3D(Basis(Vector3.UP, sg * PI * 0.5).scaled(Vector3.ONE * 0.9), Vector3(sg * (box.size.x * 0.5 - 0.30), 6.6, sg * 1.5))])
+			if RoadsideStops.meets(_track, it[0], box):
+				_lost.append([(it[0] as Transform3D).affine_inverse(), box.size.x * 0.5])
+			elif sg == RoadTrack.KEEP:
+				kept.append(Vector2(s, s + box.size.x))
 			walls[int(sg > 0.0)].append([s, s + box.size.x, (Bazaar.row_top(style) if is_shop else box.size.y * 0.93) - 0.3 - absf(_track.grade(mid)) * box.size.x])
 			var gap: float = _rng.randf_range(0.0, 0.3) if _rng.randf() < 0.7 else _rng.randf_range(3.0, 9.0)
 			open_end = gap > 2.0
@@ -136,12 +143,62 @@ func _city() -> void:
 		var id: int = int(key.get_slice("|", 1))
 		if not pieces.has(kind + str(id)):
 			pieces[kind + str(id)] = Bazaar.dress(stock[id][3], solid) if kind == "dress" else Bazaar.front(id, solid, glass)
-		var mi: MultiMeshInstance3D = _group(pieces[kind + str(id)], fronts[key])
+		var mi: MultiMeshInstance3D = _group(pieces[kind + str(id)], _still(fronts[key]))
 		mi.visibility_range_end = 230.0 if kind == "dress" else 420.0
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_shop_life(shops, solid, own)
 	_bulbs(walls, shops)
+	for at: float in _track.stops:
+		_yard_walls(at, kept)
 	_skyline()
+
+
+## Without what belongs to a house that gave way to a fuel station: its shops, goods, light and bulbs.
+func _still(list: Array) -> Array:
+	return list if _lost.is_empty() else list.filter(func(e: Array) -> bool: return not _homeless((e[0] as Transform3D).origin))
+
+
+func _homeless(p: Vector3) -> bool:
+	for h: Array in _lost:
+		var q: Vector3 = (h[0] as Transform3D) * p
+		if absf(q.x) < float(h[1]) + 0.2 and absf(q.z) < 16.0:
+			return true
+	return false
+
+
+## Closes the open ground between a fuel station and the next house on either side with a plastered wall.
+func _yard_walls(at: float, kept: Array[Vector2]) -> void:
+	const FRONT := GAP + 0.7
+	const BACK := RoadsideStops.DEEP - 0.2
+	for dir: float in [-1.0, 1.0]:
+		var next: float = 60.0
+		for h: Vector2 in kept:
+			var ds: float = (h.x if dir > 0.0 else h.y) - at
+			if ds * dir > 10.0:
+				next = minf(next, ds * dir)
+		var line: Array[Vector2] = [Vector2(19.0, BACK), Vector2(next + 0.3, BACK)] # [metres from the middle, metres past the verge]
+		if next > 31.0:
+			line = [Vector2(19.0, BACK), Vector2(30.6, FRONT), Vector2(next + 0.3, FRONT)]
+		var sh := RoadShape.new()
+		var ad := RoadSigns.Batch.new()
+		var origin: Vector3 = _track.sample(at + dir * line[0].x).origin
+		for i: int in line.size() - 1:
+			var parts: int = maxi(1, roundi(line[i].distance_to(line[i + 1]) / 3.6))
+			for k: int in parts:
+				var a: Vector2 = line[i].lerp(line[i + 1], float(k) / parts)
+				var b: Vector2 = line[i].lerp(line[i + 1], float(k + 1) / parts)
+				var p: Vector3 = _track.ground_point(at + dir * a.x, RoadTrack.KEEP * (_edge + a.y)) - origin
+				var q: Vector3 = _track.ground_point(at + dir * b.x, RoadTrack.KEEP * (_edge + b.y)) - origin
+				var turn: Basis = Basis.looking_at(q - p, Vector3.UP)
+				for part: Array in [[-0.1, 1.3, 0.18, Color(0.36, 0.33, 0.30)], [1.25, 1.7, 0.18, Color(0.58, 0.53, 0.43)], [2.12, 0.08, 0.28, Color(0.42, 0.41, 0.39)]]:
+					sh.box((p + q) * 0.5 + Vector3.UP * float(part[0]), Vector3(part[2], part[1], p.distance_to(q) + 0.02), part[3], 0.05, 0.0, turn)
+				sh.box(p + Vector3.UP * 0.8, Vector3(0.32, 2.9, 0.32), Color(0.52, 0.48, 0.40), 0.05, 0.0, turn)
+		if next > 38.0: # an advert on the length along the pavement
+			var s: float = at + dir * (30.6 + next) * 0.5
+			var x: float = RoadTrack.KEEP * (_edge + FRONT - 0.18) # in front of the pillars, which would hide letters
+			var face: Transform3D = _stand(s, x, -RoadTrack.KEEP * PI * 0.5)
+			ad.add(WALL_ADS[int(at + dir) % WALL_ADS.size()], Transform3D(face.basis.scaled(Vector3.ONE * 0.80), face.origin - origin + Vector3.UP * 1.18), 0.0, Color.WHITE, 0.30)
+		_single(ad.mesh(sh.mesh(_prop_mat)), Transform3D(Basis.IDENTITY, origin), 420.0, false)
 
 
 ## Small shops side by side along the foot of a block, each standing on the pavement at its own height.
@@ -291,7 +348,7 @@ func _shop_life(shops: Array, solid: ShaderMaterial, rg: RandomNumberGenerator) 
 		var kind: String = key.get_slice("|", 0)
 		if not made.has(kind):
 			made[kind] = Bazaar.stall(Bazaar.STALLS[int(kind)], solid) if kind.is_valid_int() else Shopfront.thing(Shopfront.THINGS[int(kind.trim_prefix("thing"))], solid)
-		var mi: MultiMeshInstance3D = _group(made[kind], lots[key])
+		var mi: MultiMeshInstance3D = _group(made[kind], _still(lots[key]))
 		mi.visibility_range_end = 220.0 if kind == "spill" else (180.0 if kind.is_valid_int() else 130.0)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -306,9 +363,11 @@ func _stall(at: Transform3D, here: float, sg: float, kerb: float, kind: int, cel
 	last[1] += 1
 	var x: float = sg * (_edge + GAP - Bazaar.STALL_Z)
 	at.origin.y = lerpf(kerb, at.origin.y, 0.45)
-	_track.add_obstacle(here, x, Bazaar.STALL_R[pick], "stall", false)
+	var gone: bool = _homeless(at.origin)
+	if not gone:
+		_track.add_obstacle(here, x, Bazaar.STALL_R[pick], "stall", false)
 	(_sc._clear.get_or_add(int(floorf(here / 16.0)), []) as Array).append(Vector3(here, x, 2.6))
-	if pick == 2 and RoadSigns.has("tea_board"):
+	if pick == 2 and RoadSigns.has("tea_board") and not gone and not RoadsideStops.on_ground(_track, here, x, 3.0):
 		var words := RoadSigns.Batch.new()
 		words.add("tea_board", Transform3D(Basis.IDENTITY, Bazaar.TEA_BOARD), 0.25, Color.WHITE, 0.6)
 		_single(words.mesh(), at, 220.0, false)
@@ -348,7 +407,7 @@ func _bulbs(walls: Array, shops: Array) -> void:
 			(lots.get_or_add("2|%d" % int(floorf(float(e[3]) / 96.0)), []) as Array).append([e[0], Color.WHITE, none])
 	for key: String in lots:
 		var kind: int = int(key.get_slice("|", 0))
-		var mi: MultiMeshInstance3D = _group(Bazaar.bulbs(kind, mat), lots[key])
+		var mi: MultiMeshInstance3D = _group(Bazaar.bulbs(kind, mat), _still(lots[key]) if kind == 2 else lots[key])
 		mi.visibility_range_end = 220.0 if kind == 2 else 520.0
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -386,6 +445,8 @@ func _street_signs(groups: Dictionary[String, Array], stock: Array, ads: Array) 
 			var size: Vector2 = RoadSigns.size_of(id)
 			var arm: float = 0.0 if shops else 0.8 # hung out past the balconies, so that these never hide a letter
 			at += Vector3(0, 4.45 if shops else 4.6 + size.y * 0.5, size.x * 0.5 + 0.18 + (0.0 if shops else box.end.z - 0.35 + arm))
+			if RoadsideStops.meets(_track, b[0], box): # no house there, a fuel station has its place
+				continue
 			var mid: Transform3D = (b[0] as Transform3D) * Transform3D(Basis.IDENTITY, at)
 			var cell: int = int(key.get_slice("|", 1))
 			if not cells.has(cell):
@@ -397,6 +458,8 @@ func _street_signs(groups: Dictionary[String, Array], stock: Array, ads: Array) 
 				(cells[cell][1] as Array).append([mid * Transform3D(Basis.from_scale(Vector3(0.05, 0.05, 0.4 + arm)), Vector3(0, sg * size.y * 0.36, -size.x * 0.5 - 0.08 - arm * 0.5)), dark, Color.BLACK])
 	for i: int in ads.size():
 		var at: Transform3D = ads[i][1]
+		if RoadsideStops.meets(_track, at, AABB(Vector3(-3, -1, -8), Vector3(6, 2, 16))):
+			continue
 		if not cells.has(ads[i][0]):
 			cells[ads[i][0]] = [RoadSigns.Batch.new(), [], at.origin]
 		(cells[ads[i][0]][0] as RoadSigns.Batch).add(WALL_ADS[i % WALL_ADS.size()], Transform3D(at.basis, at.origin - cells[ads[i][0]][2]), 0.0, Color(0.85, 0.83, 0.80), 0.30)

@@ -232,9 +232,12 @@ func _utility_poles() -> void:
 		var t: Transform3D = _track.sample(s)
 		var b := Basis(Vector3.UP, atan2(t.basis.z.x, t.basis.z.z))
 		b = b.rotated(b.z, _rng.randf_range(-0.035, 0.035)).rotated(b.x, _rng.randf_range(-0.025, 0.025))
-		var xf := Transform3D(b, _track.ground_point(s, x))
+		var behind: float = x # the line goes round the back of a fuel station
+		if signf(x) == RoadTrack.KEEP and _stop_near(s) >= 0.0:
+			behind = signf(x) * (_edge + RoadsideStops.DEEP + 2.0)
+		var xf := Transform3D(b, _track.ground_point(s, behind))
 		_single(meshes[1 if i % 5 == 2 else 0], xf, Scenery.FAR)
-		_track.add_obstacle(s, x, 0.2, "utility_pole", false)
+		_track.add_obstacle(s, behind, 0.2, "utility_pole", false)
 		if i > 0:
 			_single(_wires(last, xf, wire), Transform3D(Basis.IDENTITY, last.origin), 480.0, false)
 		last = xf
@@ -311,7 +314,7 @@ func _km_stones() -> void:
 		if s < 60.0 or _track.has_guardrail(s, -1):
 			continue
 		var x: float = RoadTrack.KEEP * (_edge + 1.3)
-		while s > 60.0 and (_near_crossing(s, 14.0) or _taken(s, x)):
+		while s > 60.0 and (_near_crossing(s, 14.0) or _taken(s, x) or RoadsideStops.on_ground(_track, s, x, 1.0)):
 			s -= 4.0
 		var xf: Transform3D = _stand(s, x, 0.10)
 		_put("km_stone", s, xf, Color.WHITE, 420.0)
@@ -336,6 +339,14 @@ func _near_pole(s: float, r: float) -> bool:
 	return absf(fposmod(s - _track.min_s() - 20.0 + every * 0.5, every) - every * 0.5) < r
 
 
+## The fuel station whose ground, with some room before and after it, takes in s, or -1.
+func _stop_near(s: float, room: float = 12.0) -> float:
+	for at: float in _track.stops:
+		if absf(s - at) < RoadsideStops.HALF + room:
+			return at
+	return -1.0
+
+
 func _overheads() -> void:
 	var s: float = 420.0
 	var i: int = 0
@@ -343,7 +354,7 @@ func _overheads() -> void:
 		var tries: int = 0
 		var needs_rock: bool = _venue["overhead"] == "stone_arch"
 		var trough: bool = _venue["overhead"] == "channel_bridge" # wide enough to swallow a pole
-		while tries < (60 if needs_rock else 20) and (_near_crossing(s, 45.0) or _sc._is_taken(s, _edge + 2.6) or _sc._is_taken(s, -_edge - 2.6) or (trough and _near_pole(s, 4.0)) or absf(_track.curvature(s)) > 0.004
+		while tries < (60 if needs_rock else 20) and (_near_crossing(s, 45.0) or _stop_near(s) >= 0.0 or _sc._is_taken(s, _edge + 2.6) or _sc._is_taken(s, -_edge - 2.6) or (trough and _near_pole(s, 4.0)) or absf(_track.curvature(s)) > 0.004
 				or (needs_rock and (_track.is_drop(s, -1) or _track.is_drop(s, 1)))):
 			s += 15.0
 			tries += 1

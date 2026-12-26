@@ -1,7 +1,7 @@
 // Lays the boards out on sheets, paints them, ages them and sends the dots back to run_sheets.py.
 'use strict';
-const PPM = { ad: 290, line: 211, wall: 200, fascia: 417, blade: 360, tall: 220, tea: 420, prices: 460, note: 420, gantry: 194, bend: 315, caution: 384, arrow: 320, wayside: 416, welcome: 330, stone: 560, digit: 700, bus: 526, busside: 560, label: 640, tail: 456 };
-const SHEETS = { ads: { w: 4096, h: 4096, kinds: ['ad', 'line'] }, shops: { w: 4096, h: 4096, kinds: ['fascia', 'blade', 'tall', 'tea', 'prices', 'note'] }, road: { w: 4096, h: 4096, kinds: ['gantry', 'bend', 'caution', 'arrow', 'wayside', 'welcome', 'stone', 'digit'] }, walls: { w: 2048, h: 1280, kinds: ['wall'] }, vehicles: { w: 2048, h: 1440, kinds: ['bus', 'busside', 'label', 'tail'] } };
+const PPM = { ad: 290, line: 211, wall: 200, fascia: 417, blade: 360, tall: 220, tea: 420, prices: 460, note: 420, gantry: 194, bend: 315, caution: 384, arrow: 320, wayside: 416, welcome: 330, stone: 560, digit: 700, bus: 526, busside: 560, label: 640, tail: 456, fuel: 330 };
+const SHEETS = { ads: { w: 4096, h: 4096, kinds: ['ad', 'line'] }, shops: { w: 4096, h: 4096, kinds: ['fascia', 'blade', 'tall', 'tea', 'prices', 'note'] }, road: { w: 4096, h: 4096, kinds: ['gantry', 'bend', 'caution', 'arrow', 'wayside', 'welcome', 'stone', 'digit'] }, walls: { w: 2048, h: 1280, kinds: ['wall'] }, vehicles: { w: 2048, h: 1440, kinds: ['bus', 'busside', 'label', 'tail'] }, fuel: { w: 2048, h: 1536, kinds: ['fuel'] } };
 const GAP = 8; // dots kept free round each board and filled with its own edge, so far-away sizes do not mix neighbours
 const post = (n, b) => fetch('/save/' + n, { method: 'POST', body: b }), say = s => post('say', String(s));
 function pack(list, sh) { // rows, tallest first; always on even dots

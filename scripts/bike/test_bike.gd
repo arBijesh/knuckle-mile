@@ -762,7 +762,7 @@ func _damage() -> void:
 	add_child(road)
 	road.build(Venues.get_venue("saltpan"), 3000.0, 7)
 	seed(5)
-	for id: String in ["ditchdog", "plainsman", "mudlark", "hairpin", "suzhal", "fallback"]:
+	for id: String in ["ditchdog", "plainsman", "mudlark", "hairpin", "suzhal", "theni", "kaalai", "kaapi", "fallback"]:
 		if id == "fallback":
 			BikeVisual._scenes[BikeVisual.BIKE_DIR] = []
 		var t0 := Time.get_ticks_msec()
@@ -836,7 +836,7 @@ func _tyre_low(b: BikeBase) -> float:
 ## Random crashes on the real roads. In every 120 Hz step nothing may move further than its speed
 ## allows plus 3 cm, and he must always get back on.
 func _continuity(args: PackedStringArray) -> void:
-	var opt := {"venue": "", "n": "40", "seed": "1", "rider": "male", "verbose": "0"}
+	var opt := {"venue": "", "n": "40", "seed": "1", "rider": "male", "verbose": "0", "bike": ""}
 	for a in args:
 		if a.contains("="):
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
@@ -858,7 +858,7 @@ func _continuity(args: PackedStringArray) -> void:
 		rng.seed = int(opt["seed"])
 		for i in int(opt["n"]):
 			total += 1
-			var r := _one_crash(road, rng, opt["rider"], i)
+			var r := _one_crash(road, rng, opt["rider"], i, opt["bike"])
 			for k: String in r["worst"]:
 				if not worst.has(k) or r["worst"][k] > worst[k][0]:
 					worst[k] = [r["worst"][k], "%s #%d %s, %s" % [venue.get("id"), i, r["what"], r["when"].get(k, "")]]
@@ -884,12 +884,12 @@ const LIMITS := {"rider extra m": 0.03, "bike extra m": 0.03, "body extra m": 0.
 	"joint deg/s": 1500.0, "rest apart m": 12.5, "foot off m": 0.03, "foot slide m": 0.03, "hand off m": 0.03, "seconds to riding": 12.0, "off the saddle m": 0.45}
 
 
-func _one_crash(road: RoadTrack, rng: RandomNumberGenerator, rider: String, i: int) -> Dictionary:
+func _one_crash(road: RoadTrack, rng: RandomNumberGenerator, rider: String, i: int, only := "") -> Dictionary:
 	var mode: String = ["auto", "throttle", "nothing", "steering"][rng.randi() % 4]
 	# Not PlayerBike, which would read the keyboard instead of the inputs set below.
 	var b := BikeBase.new()
 	b.auto_remount = mode == "auto"
-	var id: String = ["ditchdog", "plainsman", "mudlark", "hairpin"][i % 4]
+	var id: String = only if only != "" else ["ditchdog", "plainsman", "mudlark", "hairpin"][i % 4]
 	var limit: float = road.half_width(0.0) + road.shoulder(0.0)
 	var v := rng.randf_range(6.0, 75.0)
 	b.setup(road, Bikes.by_id(id), {"male": "Kanakku Master", "female": "Idi Yazhini"}.get(rider, ""), rng.randf_range(60.0, 2900.0), rng.randf_range(-limit, limit))

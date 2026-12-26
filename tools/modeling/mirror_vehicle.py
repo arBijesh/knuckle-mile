@@ -1,7 +1,8 @@
 """Turns left-hand-drive traffic models into right-hand drive: mirrored left to right, number plates still readable.
   python3 tools/modeling/mirror_vehicle.py      then godot --import, then scripts/ai/bake_dent_data.gd
 Works on the files in assets/models/traffic in place. A file it has done carries a note and is left alone.
-Plates get the invented KM code: white for private cars, yellow for hired and goods vehicles. Needs Pillow."""
+The pictures of the plates get numbers of Tamil Nadu, but the game draws its own over them, another for each vehicle
+(scripts/data/number_plates.gd). With "plates" as argument only these pictures are made anew, in all finished models. Needs Pillow."""
 import io, json, os, random, re, struct, sys
 from array import array
 from PIL import Image, ImageDraw, ImageFont
@@ -14,7 +15,7 @@ WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
 
 def number(rng):
-    return "KM %02d %s%s %04d" % (rng.randint(1, 38), rng.choice("ABCDEFGHJKLMNPRSTUVWXYZ"), rng.choice("ABCDEFGHJKLMNPRSTUVWXYZ"), rng.randint(100, 9999))
+    return "TN %02d %s%s %04d" % (rng.randint(1, 99), rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZ"), rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZ"), rng.randint(100, 9999))
 
 
 def plates(seed, hired, cols=2, rows=8, size=(512, 512)):
@@ -31,6 +32,38 @@ def plates(seed, hired, cols=2, rows=8, size=(512, 512)):
             d.rounded_rectangle((x + 6, y + 6, x + w - 7, y + h - 7), 12, outline=(22, 22, 24), width=4)
             d.text((x + w / 2, y + h / 2), number(rng), font=font, fill=(16, 16, 18), anchor="mm")
     return big.resize(size, Image.LANCZOS)
+
+
+def replate(path, hired, seed):
+    """New plate pictures in a model that is otherwise finished, and in the copy Godot took out of it."""
+    raw = open(path, "rb").read()
+    n = struct.unpack("<I", raw[12:16])[0]
+    j = json.loads(raw[20:20 + n])
+    old = raw[28 + n:]
+    data = bytearray()
+    new = {}
+    for im in j["images"]:
+        if "plates" in im.get("name", ""):
+            out = io.BytesIO()
+            plates(seed, hired).save(out, "JPEG" if "jpeg" in im["mimeType"] else "PNG", quality=92)
+            new[im["bufferView"]] = out.getvalue()
+            copy = "%s_%s.%s" % (path[:-4], im["name"], "jpg" if "jpeg" in im["mimeType"] else "png")
+            assert os.path.exists(copy), copy
+            open(copy, "wb").write(out.getvalue())
+    for i, v in enumerate(j["bufferViews"]):
+        at = v.get("byteOffset", 0)
+        b = new.get(i, old[at:at + v["byteLength"]])
+        data += b"\0" * (-len(data) % 4)
+        v["byteOffset"], v["byteLength"] = len(data), len(b)
+        data += b
+    data += b"\0" * (-len(data) % 4)
+    j["buffers"][0]["byteLength"] = len(data)
+    head = json.dumps(j, separators=(",", ":")).encode()
+    head += b" " * (-len(head) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(head) + len(data)))
+        f.write(struct.pack("<I4s", len(head), b"JSON") + head + struct.pack("<I4s", len(data), b"BIN\0") + data)
+    print(os.path.basename(path), len(new), "pictures")
 
 
 def mirror(path, hired, seed):
@@ -124,7 +157,7 @@ def mirror(path, hired, seed):
 
 
 if __name__ == "__main__":
-    for s, (kind, hired) in enumerate(KINDS.items()):
+    kinds = dict(KINDS, police_car=0, police_interceptor=0) if "plates" in sys.argv else KINDS
+    for s, (kind, hired) in enumerate(kinds.items()):
         for tail in ("", "_lod1", "_lod2"):
-            mirror(DIR + kind + tail + ".glb", hired, 40 + s)
-    plates(7, 1).save(ROOT + "/assets/textures/traffic_plates.png")       # for the vehicles made here, laid on by vehicle_signs.gd
+            (replate if "plates" in sys.argv else mirror)(DIR + kind + tail + ".glb", hired, 40 + s)

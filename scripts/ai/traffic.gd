@@ -13,9 +13,13 @@ signal impact(kind: String, pos: Vector3, normal: Vector3, strength: float)
 ## look = the shape VehicleLook builds when the model file is missing. slow = keeps to the outer lane. horn = pitch of its horn.
 const KINDS := {
 	"auto_passenger": {"size": Vector3(2.68, 1.38, 1.77), "w": 2.5, "v": 14.0, "mass": 550.0, "look": "van", "slow": true, "horn": 1.28},
-	"hatchback": {"size": Vector3(4.23, 1.99, 1.48), "w": 4.0, "v": 21.0, "mass": 1050.0, "look": "hatch"},
-	"suv": {"size": Vector3(5.04, 2.05, 1.90), "w": 3.0, "v": 20.0, "mass": 2250.0, "look": "suv"},
-	"sedan": {"size": Vector3(4.81, 1.92, 1.52), "w": 1.0, "v": 21.0, "mass": 1550.0, "look": "sedan"},
+	"hatchback": {"size": Vector3(4.23, 1.99, 1.48), "w": 1.4, "v": 21.0, "mass": 1050.0, "look": "hatch"},
+	"hatch_small": {"size": Vector3(3.60, 1.55, 1.55), "w": 2.4, "v": 20.0, "mass": 860.0, "look": "hatch", "horn": 1.12},
+	"saloon": {"size": Vector3(4.30, 1.66, 1.60), "w": 0.8, "v": 18.0, "mass": 1200.0, "look": "sedan", "horn": 0.93},
+	"taxi": {"size": Vector3(4.30, 1.66, 1.70), "w": 0.8, "v": 18.0, "mass": 1250.0, "look": "sedan", "horn": 0.97},
+	"truck_mini": {"size": Vector3(3.80, 1.50, 1.85), "w": 1.0, "v": 15.5, "mass": 1450.0, "look": "pickup", "slow": true, "horn": 1.06},
+	"suv": {"size": Vector3(5.04, 2.05, 1.90), "w": 1.8, "v": 20.0, "mass": 2250.0, "look": "suv"},
+	"sedan": {"size": Vector3(4.81, 1.92, 1.52), "w": 0.4, "v": 21.0, "mass": 1550.0, "look": "sedan"},
 	"van_panel": {"size": Vector3(5.67, 2.10, 2.75), "w": 2.0, "v": 18.0, "mass": 2600.0, "look": "van"},
 	"truck_box": {"size": Vector3(6.65, 2.45, 3.50), "w": 0.6, "v": 16.0, "mass": 6500.0, "look": "truck"},
 	"lorry": {"size": Vector3(7.64, 2.48, 3.33), "w": 1.8, "v": 16.0, "mass": 12000.0, "look": "truck"},
@@ -34,9 +38,9 @@ const BRAKES := 11.0           ## m/s^2, the most tyres can do; HEAVY_BRAKES for
 const HEAVY_BRAKES := 7.0
 const LEAST_PER_KM := 5.5
 const VENUE_TRAFFIC := {"ironside": 1.6, "saltpan": 0.9}
-const WARM_KINDS: Array[String] = ["hatchback", "hatchback", "suv", "van_panel", "auto_passenger", "lorry", "bus_town"]
+const WARM_KINDS: Array[String] = ["hatch_small", "hatch_small", "truck_mini", "saloon", "suv", "van_panel", "auto_passenger", "lorry", "bus_town"]
 const CROSS_SPEED := 9.0
-const CROSS_KINDS: Array[String] = ["auto_passenger", "hatchback", "suv", "auto_passenger", "van_panel"]
+const CROSS_KINDS: Array[String] = ["auto_passenger", "hatch_small", "truck_mini", "auto_passenger", "van_panel"]
 const LODS_AT: Array[float] = [0.0, 22.0, 75.0]    ## metres, the three models of a vehicle
 ## Half of all cars on these roads are white or silver.
 const PAINTS: Array[Color] = [
@@ -130,6 +134,8 @@ func setup(new_track: Node3D, new_bikes: Array[BikeBase], tier: int, seed_value:
 
 
 func _venue_id() -> String:
+	if track == null:
+		return ""
 	var venue: Variant = track.get("venue")
 	return str((venue as Dictionary).get("id", "")) if venue is Dictionary else ""
 
@@ -600,6 +606,7 @@ func _update_visuals(dt: float, budget: int = 1) -> void:
 				var spare: bool = not (_pool.get(v.kind, []) as Array).is_empty()
 				if spare or budget > 0 or absf(d) < 250.0:
 					v.node = _take(v)
+					NumberPlates.dress(v.node, v.kind, NumberPlates.of_vehicle(_rng.seed, vehicles.find(v), v.kind))
 					if v.damage != null:
 						_show_damage(v.node, v.damage)
 					if not spare:
@@ -692,6 +699,7 @@ func _take(v: Vehicle) -> Node3D:
 	var old: Node3D = spares.pop_back()
 	if v.kind == "lorry":
 		LorryLook.dress(old, v.paint % 2)
+	SmallCars.dress(old, v.kind, v.paint)
 	var paint: Material = VehicleLook._paint(PAINTS[v.paint], v.dirt)
 	for part: Array in old.get_meta("painted", []):
 		if part[1] < 0:
@@ -708,6 +716,7 @@ func _new_node(kind: String, paint: int, dirt: float) -> Node3D:
 	if n != null:
 		if kind == "lorry":
 			LorryLook.dress(n, paint % 2)
+		SmallCars.dress(n, kind, paint)
 		VehicleSigns.add(n, kind, _venue_id(), _built)
 		_built += 1
 	if n == null:
@@ -751,13 +760,13 @@ func _start_job(v: Vehicle) -> void:
 	if names.is_empty():
 		return
 	for t: String in VehicleDamage.TAILS:        # load() on a worker thread leaks a small engine object each time
-		var path: String = "%s/%s%s.res" % [VehicleDamage.DATA_DIR, v.kind, t]
+		var path: String = "%s/%s%s.res" % [VehicleDamage.DATA_DIR, SmallCars.model(v.kind), t]
 		if ResourceLoader.exists(path):
 			ResourceLoader.load_threaded_request(path)
 	var out: Dictionary = {"names": names}
 	var hits: Array[VehicleDamage.Dent] = v.damage.dents.duplicate()
 	_job = {"v": v, "damage": v.damage, "version": v.damage.version, "out": out,
-			"task": WorkerThreadPool.add_task(VehicleDamage.work.bind(v.kind, hits, out), false, "vehicle dents")}
+			"task": WorkerThreadPool.add_task(VehicleDamage.work.bind(SmallCars.model(v.kind), hits, out), false, "vehicle dents")}
 
 
 func _finish_job() -> void:
@@ -788,6 +797,8 @@ func _scatter(v: Vehicle, d: VehicleDamage.Dent, lamp: bool) -> void:
 	var mats: Array[Material] = [VehicleLook._plain("trim", Color(0.035, 0.035, 0.038), 0.0, 0.62)]
 	if not (v.node.get_meta("painted", []) as Array).is_empty():
 		mats.append(VehicleLook._paint(PAINTS[v.paint], v.dirt))
+	elif v.node.has_meta("coat"):
+		mats.append(VehicleLook._paint(v.node.get_meta("coat"), v.dirt))
 	_pieces.throw(at, vel, mats, clampi(roundi(d.depth * 28.0), 1, 4))
 	if lamp:
 		Fx.spawn(&"glass", at, out_dir, 0.8, vel)
@@ -870,7 +881,7 @@ func _load_kind(k: String) -> void:
 		return
 	var list: Array[PackedScene] = []
 	for tail: String in ["", "_lod1", "_lod2"]:
-		var path: String = "%s/%s%s.glb" % [MODEL_DIR, k, tail]
+		var path: String = "%s/%s%s.glb" % [MODEL_DIR, SmallCars.model(k), tail]
 		if ResourceLoader.exists(path):
 			var scene: PackedScene = load(path) as PackedScene
 			if scene != null:

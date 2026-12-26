@@ -12,6 +12,10 @@ func _ready() -> void:
 	flat = Sim.StubTrack.new()
 	flat.make(5000.0, 3)
 	add_child(flat)
+	if OS.get_cmdline_user_args().has("models"):
+		_models()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("police"):
 		_officer()
 		_arrests()
@@ -25,6 +29,64 @@ func _ready() -> void:
 	if not OS.get_cmdline_user_args().has("quick"):
 		_roads()
 	get_tree().quit()
+
+
+## The small Indian vehicles: triangles, materials and draws at each distance, wheels, colours, loads, plates and dents.
+func _models() -> void:
+	var traffic := Traffic.new()
+	add_child(traffic)
+	var none: Array[BikeBase] = []
+	traffic.setup(flat, none, 1, 5, 0.0)
+	var bad: int = 0
+	for kind: String in ["hatch_small", "saloon", "taxi", "truck_mini"]:
+		var size: Vector3 = Traffic.KINDS[kind]["size"]
+		var line: String = ""
+		var v: Traffic.Vehicle = _car(kind, 1)
+		v.node = traffic._take(v)
+		for lod: int in 3:
+			var tris: int = 0
+			var draws: int = 0
+			var mats: Dictionary = {}
+			var box := AABB()
+			for m: MeshInstance3D in v.node.get_child(lod).find_children("*", "MeshInstance3D", true, false):
+				for q: int in m.mesh.get_surface_count():
+					tris += m.mesh.surface_get_array_index_len(q) / 3
+					draws += 1 if m.visible else 0
+					mats[m.mesh.surface_get_material(q).resource_name] = true
+					if m.mesh.surface_get_material(q).resource_name == "Coat" and not m.get_surface_override_material(q) is ShaderMaterial:
+						bad += 1
+				if m.name == "Body":
+					box = m.get_aabb()
+			bad += 1 if tris > [45000, 12000, 3000][lod] or mats.size() > [10, 6, 3][lod] else 0
+			bad += 1 if absf(box.size.z - size.x) > 0.25 or absf(box.position.y + box.size.y - size.z) > 0.25 else 0
+			line += " | %d triangles, %d draws, %d materials, box %.2f x %.2f x %.2f" % [tris, draws, mats.size(), box.size.z, box.size.x, box.end.y]
+		bad += 1 if (v.node.get_meta("wheels") as Array).size() != 8 or not v.node.has_meta("lettering") else 0
+		var seen: Dictionary = {}
+		for paint: int in 10:
+			SmallCars.dress(v.node, kind, paint)
+			var shown: String = SmallCars.colour(kind, paint).to_html(false)
+			for m: MeshInstance3D in v.node.get_child(0).find_children("Load_*", "MeshInstance3D", true, false):
+				shown += " " + String(m.name) if m.visible else ""
+			seen[shown] = true
+		var dents: Array[bool] = []
+		for at: Vector3 in [Vector3(0.2, 0.0, -size.x), Vector3(0.2, 0.0, size.x), Vector3(size.y, 0.0, 0.3)]:
+			var hurt := Traffic.VehicleDamage.new()
+			var d: Variant = hurt.add(size, v.mass_kg, at, at.x < 1.0, 25.0)
+			var names: Dictionary = {}
+			for key: String in v.node.get_meta("hulls"):
+				var list: Array[String] = []
+				var base: Mesh = v.node.get_meta("hulls")[key][1]
+				for q: int in base.get_surface_count():
+					list.append(base.surface_get_material(q).resource_name)
+				names[key] = list
+			for t: String in Traffic.VehicleDamage.TAILS:
+				ResourceLoader.load_threaded_request("%s/%s%s.res" % [Traffic.VehicleDamage.DATA_DIR, SmallCars.model(kind), t])
+			var out: Dictionary = {"names": names}
+			Traffic.VehicleDamage.work(SmallCars.model(kind), hurt.dents, out)
+			dents.append(d.found and (out["meshes"] as Dictionary).size() == 3)
+		bad += dents.count(false)
+		print("MODEL %s: wheel radius %.3f%s, looks %d, dents ahead, behind, beside %s" % [kind, v.node.get_meta("radius"), line, seen.size(), dents])
+	print("MODELS wrong: %d" % bad)
 
 
 func _bike(world: Node, at_s: float, at_x: float, v: float) -> BikeBase:
@@ -157,7 +219,7 @@ func _roads() -> void:
 		var none: Array[BikeBase] = []
 		traffic.setup(road, none, 1, 5, 0.0)
 		var line: String = ""
-		for kind: String in ["sedan", "auto_passenger", "lorry", "bus_town", "bus_coach"]:
+		for kind: String in ["sedan", "auto_passenger", "hatch_small", "taxi", "truck_mini", "lorry", "bus_town", "bus_coach"]:
 			var v: Traffic.Vehicle = _car(kind, 1)
 			v.node = traffic._take(v)
 			traffic.vehicles.assign([v])

@@ -52,6 +52,29 @@ const PIECES := {
 		{"id": "saree guard", "on": "Body", "side": true, "tough": 0.40, "box": [["chrome", Vector3(0.177, 0.35, 0.47), Vector3(0.197, 0.715, 0.885)]]},
 		{"id": "panel", "on": "Body", "side": true, "tough": 0.60, "box": [["paint_primary", Vector3(0.06, 0.47, 0.15), Vector3(0.16, 0.69, 0.39)], ["paint_secondary", Vector3(0.13, 0.47, 0.15), Vector3(0.16, 0.69, 0.39)], ["chrome", Vector3(0.138, 0.47, 0.15), Vector3(0.165, 0.69, 0.39)], ["metal_dark", Vector3(0.150, 0.565, 0.255), Vector3(0.170, 0.595, 0.280)]]},
 		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["", Vector3(-0.11, 0.405, 1.05), Vector3(0.11, 0.53, 1.10)]]}],
+	"km_commuter": [
+		{"id": "mirror", "on": "Fork", "side": true, "tough": 0.20, "box": [["plastic", Vector3(0.285, 0.28, -0.13), Vector3(0.42, 0.40, -0.05)], ["chrome", Vector3(0.285, 0.315, -0.11), Vector3(0.415, 0.395, -0.06)]]},
+		{"id": "blinker", "on": "Fork", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.09, -0.09, -0.145), Vector3(0.18, -0.045, -0.09)], ["plastic", Vector3(0.092, -0.09, -0.145), Vector3(0.18, -0.045, -0.09)]]},
+		{"id": "rear blinker", "on": "Body", "side": true, "tough": 0.45, "box": [["light_signal", Vector3(0.04, 0.675, 0.955), Vector3(0.13, 0.715, 1.005)], ["plastic", Vector3(0.041, 0.675, 0.955), Vector3(0.13, 0.715, 1.005)]]},
+		{"id": "saree guard", "on": "Body", "side": true, "tough": 0.40, "box": [["metal_dark", Vector3(0.166, 0.395, 0.438), Vector3(0.19, 0.66, 0.84)]]},
+		{"id": "shoulder", "on": "Body", "side": true, "tough": 0.55, "box": [["paint_primary", Vector3(0.095, 0.625, -0.34), Vector3(0.142, 0.7695, -0.128)], ["plastic", Vector3(0.112, 0.655, -0.31), Vector3(0.142, 0.735, -0.235)]]},
+		{"id": "panel", "on": "Body", "side": true, "tough": 0.65, "box": [["paint_primary", Vector3(0.0875, 0.465, 0.072), Vector3(0.15, 0.728, 0.457)], ["plate", Vector3(0.105, 0.50, 0.115), Vector3(0.15, 0.68, 0.385)], ["paint_secondary", Vector3(0.105, 0.50, 0.115), Vector3(0.15, 0.68, 0.385)], ["plastic", Vector3(0.122, 0.565, 0.155), Vector3(0.155, 0.655, 0.32)], ["chrome", Vector3(0.108, 0.475, 0.095), Vector3(0.147, 0.705, 0.43)]]},
+		{"id": "screen", "on": "Fork", "side": false, "tough": 0.70, "box": [["glass", Vector3(-0.105, -0.002, -0.235), Vector3(0.105, 0.16, -0.166)]]},
+		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["", Vector3(-0.108, 0.545, 1.015), Vector3(0.108, 0.653, 1.060)]]}],
+	"km_cafe": [
+		{"id": "mirror", "on": "Fork", "side": true, "tough": 0.20, "box": [["chrome", Vector3(0.370, 0.040, -0.030), Vector3(0.470, 0.170, 0.105)]]},
+		{"id": "blinker", "on": "Fork", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.11, -0.14, -0.12), Vector3(0.20, -0.06, -0.05)], ["chrome", Vector3(0.100, -0.135, -0.105), Vector3(0.19, -0.065, -0.035)]]},
+		{"id": "rear blinker", "on": "Body", "side": true, "tough": 0.45, "box": [["light_signal", Vector3(0.05, 0.70, 0.84), Vector3(0.13, 0.77, 0.90)], ["chrome", Vector3(0.028, 0.703, 0.826), Vector3(0.125, 0.768, 0.871)]]},
+		{"id": "panel", "on": "Body", "side": true, "tough": 0.60, "box": [["paint_primary", Vector3(0.100, 0.494, 0.140), Vector3(0.142, 0.716, 0.436)], ["paint_secondary", Vector3(0.130, 0.494, 0.140), Vector3(0.142, 0.716, 0.436)], ["chrome", Vector3(0.132, 0.494, 0.140), Vector3(0.145, 0.716, 0.436)]]},
+		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["plate", Vector3(-0.105, 0.44, 1.02), Vector3(0.105, 0.61, 1.11)], ["plastic", Vector3(-0.105, 0.44, 1.02), Vector3(0.105, 0.61, 1.11)], ["metal", Vector3(-0.105, 0.44, 1.02), Vector3(0.105, 0.61, 1.11)], ["metal_dark", Vector3(-0.105, 0.42, 1.02), Vector3(0.105, 0.63, 1.11)], ["light_brake", Vector3(-0.05, 0.42, 1.02), Vector3(0.05, 0.50, 1.11)]]}],
+	"km_scooter": [
+		{"id": "mirror", "on": "Fork", "side": true, "tough": 0.20, "box": [["chrome", Vector3(0.246, 0.384, -0.12), Vector3(0.358, 0.49, -0.047)]]},
+		{"id": "blinker", "on": "Body", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.148, 0.79, -0.396), Vector3(0.207, 0.853, -0.366)], ["chrome", Vector3(0.14, 0.787, -0.39), Vector3(0.211, 0.857, -0.349)]]},
+		{"id": "rear blinker", "on": "Body", "side": true, "tough": 0.45, "box": [["light_signal", Vector3(0.089, 0.485, 0.869), Vector3(0.134, 0.54, 0.915)], ["chrome", Vector3(0.067, 0.48, 0.847), Vector3(0.134, 0.544, 0.914)]]},
+		{"id": "panel", "on": "Body", "side": true, "tough": 0.55, "box": [["paint_primary", Vector3(0.098, 0.304, 0.154), Vector3(0.242, 0.673, 0.888)], ["rubber", Vector3(0.095, 0.300, 0.150), Vector3(0.212, 0.676, 0.892)], ["paint_secondary", Vector3(0.18, 0.38, 0.34), Vector3(0.246, 0.60, 0.56)], ["plastic", Vector3(0.18, 0.38, 0.19), Vector3(0.246, 0.60, 0.56)], ["chrome", Vector3(0.18, 0.38, 0.19), Vector3(0.246, 0.61, 0.80)], ["metal_dark", Vector3(0.185, 0.45, 0.75), Vector3(0.225, 0.49, 0.79)]]},
+		{"id": "screen", "on": "Fork", "side": false, "tough": 0.70, "box": [["glass", Vector3(-0.108, 0.264, -0.163), Vector3(0.108, 0.468, -0.075)], ["plastic", Vector3(-0.108, 0.263, -0.165), Vector3(0.108, 0.468, -0.075)]]},
+		{"id": "plate", "on": "Body", "side": false, "tough": 0.75, "box": [["", Vector3(-0.11, 0.317, 0.951), Vector3(0.11, 0.426, 0.99)]]},
+		{"id": "spare", "on": "Body", "side": false, "tough": 0.92, "box": [["", Vector3(-0.245, 0.53, 0.815), Vector3(0.245, 1.02, 1.06)]]}],
 	"km_naked": [
 		{"id": "mirror", "on": "Fork", "side": true, "tough": 0.20, "box": [["plastic", Vector3(0.32, 0.31, -0.12), Vector3(0.45, 0.40, -0.04)], ["chrome", Vector3(0.31, 0.31, -0.10), Vector3(0.44, 0.40, -0.04)]]},
 		{"id": "blinker", "on": "Fork", "side": true, "tough": 0.32, "box": [["light_signal", Vector3(0.02, -1, -1), Vector3(1, 1, 1)]]},
@@ -168,6 +191,7 @@ func reset() -> void:
 	var v: BikeVisual = _v.get_ref()
 	if v != null:
 		v.set_headlight(v._headlight)
+		NumberPlates.show_on(v, true)
 
 
 ## How far the front wheel stays behind the bars: it leans with the bent fork and takes half of their turn.
@@ -464,6 +488,8 @@ func _tear_off(v: BikeVisual, id: String, side: int) -> void:
 	if not _open:
 		_open_up()
 	gone[id] = true
+	if id == "plate":
+		NumberPlates.show_on(v, false)
 	var list: Array = _hung.get(id, [])
 	_hung.erase(id)
 	for i in list.size():
@@ -476,6 +502,7 @@ func _tear_off(v: BikeVisual, id: String, side: int) -> void:
 			var pool := LooseParts.pool(b.track, b.get_parent())
 			var out := float(side) if side != 0 else b.crash_side
 			var go := maxf(b.speed, 2.0) * randf_range(0.75, 1.05)
-			pool.throw(m.mesh, mats, m.global_transform.orthonormalized(), b.s, b.x,
+			var piece: Mesh = NumberPlates.with_number(v, m, mats) if id == "plate" else m.mesh
+			pool.throw(piece, mats, m.global_transform.orthonormalized(), b.s, b.x,
 				Vector3(go, b.lateral_v * 0.6 + out * randf_range(0.6, 2.6), randf_range(1.0, 3.2)), clampf(go * 0.9, 4.0, 22.0))
 		m.queue_free()

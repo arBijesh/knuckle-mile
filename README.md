@@ -4,23 +4,25 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 
 ![The pack at Neithal Karai, the coast road](docs/media/gullcoast.jpg)
 
-> **Version 0.6.4, still being improved.** The whole game can be played from start to finish. Each version is one step in this repository's history.
+> **Version 0.6.5, still being improved.** The whole game can be played from start to finish. Each version is one step in this repository's history.
 
 ## Features
 
 - One season, the Five Lands Run, on five roads: Venpaalai (white desert), Semparai Ghat (red rock), Mugilmalai Ghat (hills in cloud), Neithal Karai (coast) and Allangadi (a wet city at night)
 - Seven rivals with their own styles, from Lorry Mani to Idi Yazhini, who remember what you did to them
 - Punches, kicks and weapons you can snatch from other riders
-- Two-way traffic on the left: three-wheelers, painted lorries, town buses and cars; motorcycle police who can arrest you
+- Two-way traffic on the left: three-wheelers, painted lorries, town buses, small cars, yellow taxis and mini goods trucks; motorcycle police who can arrest you
+- Tamil Nadu number plates, a different one on every bike and vehicle
 - Tamil shop signs, road boards and advertisements, coconut palms, palmyras, tea fields and salt pans
 - Free roam on all five roads: no countdown, no places, no finish line
+- Fuel and pit stops in free roam: a tank that runs down, two fuel stations on every road, repairs at the pump and a tea stall
 - Short, heavy jumps, and suspension you can see: fork and shock squash on landing, and the rider takes it in his knees
 - Braking, power, bends and gear changes you can feel, in the view, the rider, the sound and the controller
-- An engine model per bike, with its own torque curve and six gears
+- An engine model per bike, with its own torque curve and gears
 - Crashes that leave their mark: bent bars, scraped tanks, dented cars, hanging truck bumpers and broken lamps
 - After a fall the rider gets up where he landed, lifts the bike and rides on
 - Pay for takedowns and close passes, slipstreaming, and a warning before a rival swings
-- Prize money, repairs and nine invented bikes from two invented makers, Karuvel and Ottam, in the garage; prices in rupees
+- Prize money, repairs and twelve invented bikes, from a scooter to a superbike, from two invented makers, Karuvel and Ottam, in the garage; prices in rupees
 - Easy, Normal and Hard; adjustable steering help; keyboard and gamepad, with vibration you can turn off
 
 ![The red-rock road of Semparai Ghat](docs/media/cutter.jpg)

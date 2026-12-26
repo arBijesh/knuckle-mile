@@ -1,6 +1,7 @@
 shader_type spatial;
 // The roadside kit (tools/modeling/road_kit_in.py). COLOR = paint, alpha 1 on worn edges.
-// UV2.x = finish: 0 paint on masonry, 1 bare concrete, 2 cut stone, 3 cloth and flowers, 4 zinc, 5 glazed, 6 small bulb.
+// UV2.x = finish: 0 paint on masonry, 1 bare concrete, 2 cut stone, 3 cloth and flowers, 4 zinc, 5 glazed, 6 small bulb,
+// 7 paint of this year on plaster.
 // UV2.y = 1 where the road's own colour goes (head of a kilometre stone).
 render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -62,9 +63,15 @@ void fragment() {
 		col = mix(paint * mix(0.7, 1.1, a.g), vec3(0.16, 0.075, 0.035), smoothstep(0.56, 0.70, a.r * 0.5 + b.g * 0.5) * 0.7);
 		metal = 0.35;
 		rough = 0.62;
-	} else {
+	} else if (kind < 6.5) {
 		rough = 0.18;
 		spec = 0.5;
+	} else {
+		col = paint * mix(0.84, 1.06, b.r) * mix(0.90, 1.04, a.g);
+		if (!top) col *= mix(1.0, 0.80, smoothstep(0.52, 0.74, texture(noise_tex, vec2(at.x * 1.7, at.y * 0.11)).r * 0.75 + a.b * 0.3));
+		col = mix(col, splash * mix(0.6, 1.1, b.g), (1.0 - smoothstep(-0.05, 0.30, lp.y + (b.b - 0.5) * 0.35)) * 0.45);
+		rough = 0.80;
+		bump = 0.06;
 	}
 	if (near * bump > 0.0) {
 		const float D = 1.0 / 256.0;
@@ -78,6 +85,6 @@ void fragment() {
 	METALLIC = metal;
 	SPECULAR = spec;
 	if (kind > 2.5 && kind < 3.5) BACKLIGHT = paint * 0.30;
-	EMISSION = paint * step(5.5, kind) * bulbs;
+	EMISSION = paint * step(5.5, kind) * step(kind, 6.5) * bulbs;
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(n, 0.0)).xyz);
 }

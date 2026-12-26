@@ -1,6 +1,6 @@
 extends Node
 ## Every way a race can end, on every venue: do bike, rider and camera stay on the drawn road?
-##   godot --headless --fixed-fps 60 --path . scenes/test_finish.tscn -- [venue=x] [tier=1]
+##   godot --headless --fixed-fps 60 --path . scenes/test_finish.tscn -- [venue=x] [tier=1] [bike=theni]
 ## Exits 1 if the bike or rider is ever more than 0.25 m off the drawn ground (while not in the air).
 
 const CASES: Array[String] = ["fast", "air", "busted", "busted_foot", "wrecked", "verge"]
@@ -20,6 +20,8 @@ func _ready() -> void:
 			only = a.trim_prefix("venue=")
 		elif a.begins_with("tier="):
 			tier = int(a.trim_prefix("tier="))
+		elif a.begins_with("bike="):
+			Save.current_bike = a.trim_prefix("bike=")
 	for v: String in Venues.ORDER:
 		if only == "" or only == v:
 			for c in CASES:

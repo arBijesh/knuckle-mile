@@ -12,6 +12,11 @@ function soft(img) { // lets the shadow on the ground run out before the picture
   const w = img.width, h = img.height, o = new OffscreenCanvas(w, h), q = o.getContext('2d'); q.drawImage(img, 0, 0); q.globalCompositeOperation = 'destination-in'; q.fillStyle = vgrad(q, h * .80, h, '#000', 'rgba(0,0,0,0)'); q.fillRect(0, 0, w, h);
   q.fillStyle = hgrad(q, 0, w, ...['rgba(0,0,0,0)', ...Array(12).fill('#000'), 'rgba(0,0,0,0)']); q.fillRect(0, 0, w, h); return o; }
 
+function firefly(c, x, y, size) { // the brand's own mark, seen from above in a box from -50 to 50: open wings, dark body, glowing tail
+  c.save(); c.translate(x, y); c.scale(size / 100, size / 100); c.fillStyle = rgrad(c, 0, 26, 40, 'rgba(226,246,96,.95)', 'rgba(214,232,74,.45)', 'rgba(214,232,74,0)'); c.fillRect(-46, -16, 92, 84);
+  for (const k of [-1, 1]) { c.save(); c.scale(k, 1); path(c, 'M3 -18 Q22 -46 45 -34 Q50 -14 30 2 Q16 10 4 4 Z', '#fff8e2', '#0a3d40', 2.4); path(c, 'M8 -13 Q26 -28 40 -28 M8 -8 Q24 -12 38 -16', null, '#8fb8b2', 2); path(c, 'M4 -33 Q10 -46 20 -48', null, '#fff8e2', 3); c.restore(); }
+  path(c, 'M0 -20 Q11 -18 11 4 Q11 14 9 18 L-9 18 Q-11 14 -11 4 Q-11 -18 0 -20 Z', '#0a3034', '#fff8e2', 2); disc(c, 0, -27, 8.5, '#0a3034'); path(c, 'M-9.4 18 L9.4 18 Q9 40 0 45 Q-9 40 -9.4 18 Z', '#ecff6a', '#fff8e2', 1.6); path(c, 'M-8.6 27 L8.6 27 M-7 35 L7 35', null, '#9db52a', 1.8); c.restore(); }
+
 const ADS = {
   ad_tyre(c, s, A) {
     c.fillStyle = rgrad(c, 500, 135, 480, '#3f8f9e', '#1b5468', '#0d2c3d'); c.fillRect(0, 0, 700, 300); const r = rng(4);
@@ -185,5 +190,32 @@ const KINDS = {
     for (const sx of [-1, 1]) { c.save(); c.translate(w / 2 + sx * (w / 2 - 21), h / 2); c.scale(sx, 1); for (const [a, r] of [[2.5, 15], [3.75, 15], [.2, 15], [-.6, 14], [.95, 14]]) { c.save(); c.rotate(a); path(c, `M0 0 Q${r * .6} -5 ${r} 0 Q${r * .6} 5 0 0`, '#3f9a4c', '#1d5a2c', .5); path(c, `M2 0 L${r - 2} 0`, null, '#bfe39a', .5); c.restore(); }
       for (let i = 0; i < 9; i++) { const a = i * TAU / 9; disc(c, Math.cos(a) * 6.6, Math.sin(a) * 6.6, 4.3, '#ffffff'); disc(c, Math.cos(a) * 6.3, Math.sin(a) * 6.3, 3.7, s.trim); } for (let i = 0; i < 7; i++) { const a = i * TAU / 7; disc(c, Math.cos(a) * 3.2, Math.sin(a) * 3.2, 2.2, tone(s.trim, .45)); } disc(c, 0, 0, 2.2, '#f6c31c'); c.restore(); }
     word(c, s.ta, { x: w / 2, y: h * .43, size: 25, max: w - 84, maxH: 20, w: 800, fill: s.ink, line: pale ? '#fff' : D, lineW: 1.1, deep: [1.1, 1.2, D] }); small(c, s.en, w / 2, h * .80, 7.4, s.ink, w - 96, 'center', { w: 800 });
+  },
+  fuel(c, w, h, s) { // the invented brand Minmini: teal and cream, a firefly with a green-yellow lamp
+    const id = s.id; c.fillStyle = s.ground; c.fillRect(0, 0, w, h);
+    if (id === 'fuel_name') {
+      c.fillStyle = '#0b5f63'; poly(c, [[0, 0], [96, 0], [76, h], [0, h]]); c.fill(); c.fillStyle = s.trim; poly(c, [[96, 0], [106, 0], [86, h], [76, h]]); c.fill(); firefly(c, 43, h / 2 + 1, 58);
+      word(c, s.ta, { x: 118, y: h * .52, size: 60, max: 210, maxH: 48, w: 800, align: 'left', fill: s.ink }); word(c, s.en, { x: 346, y: h * .52, size: 30, max: 104, w: 800, font: ANEK, stretch: 'expanded', align: 'left', fill: s.ink });
+      c.fillStyle = '#0b5f63'; c.fillRect(462, 12, 1.6, h - 24); word(c, s.tag_ta, { x: 530, y: h * .37, size: 24, max: 122, maxH: 20, w: 700, font: ANEK, fill: s.ink }); small(c, s.tag_en, 530, h * .74, 12, s.ink, 116);
+    } else if (id === 'fuel_brand') {
+      c.strokeStyle = s.trim; c.lineWidth = 2.4; rr(c, 5, 5, w - 10, h - 10, 7); c.stroke(); firefly(c, w / 2, 45, 74); word(c, s.ta, { x: w / 2, y: 97, size: 46, max: w - 34, maxH: 31, w: 800, fill: s.ink }); small(c, s.en, w / 2, 124, 13, s.trim, w - 60, 'center', { stretch: 'expanded' });
+    } else if (id === 'fuel_prices') {
+      c.fillStyle = s.ink; c.fillRect(0, 0, w, 47); word(c, s.ta, { x: w / 2, y: 19, size: 25, max: w - 20, maxH: 21, w: 800, fill: '#fff8e2' }); small(c, s.en, w / 2, 39, 8, '#d6e84a', w - 50);
+      s.rows.forEach(([a, p], i) => { const y = 52 + i * 52.5; c.fillStyle = i % 2 ? '#e6dfc6' : '#f8f3e2'; c.fillRect(5, y, w - 10, 48); word(c, a, { x: 13, y: y + 24, size: 24, max: 74, maxH: 21, w: 800, font: ANEK, align: 'left', fill: s.ink });
+        rr(c, 95, y + 6, 97, 36, 3); c.fillStyle = '#12100e'; c.fill(); const f = i < 2; word(c, (f ? '₹' : '') + p, { x: 143.5, y: y + 24, size: 26, max: 86, maxH: f ? 23 : 19, w: 700, font: ANEK, fill: f ? '#ff8a2a' : '#b9ee4a' }); });
+    } else if (id === 'fuel_pump') {
+      c.fillStyle = '#0b5f63'; c.fillRect(0, 0, w, 13); firefly(c, 7.5, 6.8, 12); word(c, s.ta, { x: w / 2 + 3, y: 6.8, size: 10, max: 46, maxH: 9, w: 800, font: ANEK, fill: '#fff8e2' });
+      [['₹', '510.00'], ['லிட்டர்', '5.00'], ['விலை', '102.00']].forEach(([a, p], i) => { const y = 15.5 + i * 12.6; rr(c, 27, y, 55, 10.8, 1); c.fillStyle = '#a9b795'; c.fill(); word(c, a, { x: 14.5, y: y + 5.4, size: 6.6, max: 20, maxH: 7, w: 700, font: ANEK, fill: s.ink }); word(c, p, { x: 79, y: y + 5.4, size: 9.6, w: 700, font: ANEK, stretch: 'expanded', align: 'right', fill: '#1b2314' }); });
+    } else if (id === 'fuel_air') {
+      c.strokeStyle = s.trim; c.lineWidth = 1.5; rr(c, 3, 3, w - 6, h - 6, 3); c.stroke(); lines(c, s.ta.split(' '), w / 2, [17, 36], 21, w - 16, 16.5, { w: 800, fill: s.ink }); small(c, s.en, w / 2, h - 9.5, 7.4, s.trim, w - 20);
+    } else if (id === 'fuel_office') {
+      c.fillStyle = s.trim; c.fillRect(0, h - 5, w, 2.6); word(c, s.ta, { x: 14, y: h * .45, size: 34, max: 318, maxH: 29, w: 800, align: 'left', fill: s.ink }); small(c, s.en, 416, h * .47, 12, s.trim, 146);
+    } else if (id === 'fuel_nosmoke') {
+      const x = w / 2, y = 26; disc(c, x, y, 21, s.trim); disc(c, x, y, 16.6, '#f8f6ee'); c.fillStyle = s.ink; c.fillRect(x - 12, y + 1.4, 17, 4.6); c.fillStyle = '#d9641e'; c.fillRect(x + 5.6, y + 1.4, 4.4, 4.6); path(c, `M${x + 8} ${y - 1} q-3 -3 0 -5.5 q3 -2.5 0 -5`, null, s.ink, 1.5); c.save(); c.translate(x, y); c.rotate(.78); c.fillStyle = s.trim; c.fillRect(-18, -2.1, 36, 4.2); c.restore();
+      lines(c, s.ta.split(' '), w / 2, [52.4, 60.6], 9, w - 7, 7.6, { w: 800, font: ANEK, fill: s.ink }); small(c, s.en, w / 2, h - 3.7, 4, s.trim, w - 12);
+    } else { // on the road before a station
+      c.strokeStyle = s.trim; c.lineWidth = 2.4; rr(c, 4, 4, w - 8, h - 8, 6); c.stroke(); rr(c, 12, 14, 48, 72, 4); c.fillStyle = '#f4f6f4'; c.fill(); c.save(); c.translate(36, 50); c.scale(.62, .62); c.fillStyle = '#14181c';
+      rr(c, -27, -40, 38, 78, 4); c.fill(); c.fillRect(-31, 36, 46, 7); c.fillStyle = '#f4f6f4'; rr(c, -21, -33, 26, 22, 2); c.fill(); path(c, 'M11 -4 L18 -4 Q23 -4 23 2 L23 22 Q23 29 28 29 Q33 29 33 22 L33 -14 L22 -28', null, '#14181c', 5); c.restore();
+      word(c, s.ta, { x: 108, y: 26, size: 26, max: 86, maxH: 19, w: 800, font: ANEK, fill: s.ink }); word(c, s.tag_ta, { x: 108, y: 56, size: 34, max: 84, maxH: 27, w: 800, font: ANEK, fill: s.ink }); small(c, s.en, 108, 84, 10, s.ink, 60); }
   },
 };

@@ -81,6 +81,20 @@ func _words() -> void:
 		wide = maxf(wide, row.get_combined_minimum_size().x)
 		row.free()
 	_check("longest garage row %.0f of 560 px" % wide, wide <= 560.0)
+	var page := GarageScreen.new()
+	add_child(page)
+	page.build()
+	var tall := 0.0
+	for c: Control in page.find_children("*", "MarginContainer", true, false):
+		tall = maxf(tall, c.get_combined_minimum_size().y)
+	_check("the garage page with %d bikes needs %.0f of 1080 px" % [Bikes.CATALOGUE.size(), tall], tall > 800.0 and tall <= 1080.0)
+	page.free()
+	_check("the cheapest bike is not the starter, and an unknown one is", Bikes.CATALOGUE[0]["id"] != Bikes.STARTER and Bikes.by_id("no such bike")["id"] == Bikes.STARTER)
+	for b in Bikes.CATALOGUE:
+		var look: Array = BikeVisual.LOOKS.get(b["id"], [])
+		_check("%s has a body, a pose and figures" % b["name"], not look.is_empty() and BikeVisual.STANCE.has(look[0]) and BikeVisual.GRIP_OUT.has(look[0])
+			and BikeVisual.HANG.has(look[0]) and BikeDamage.PIECES.has(look[0]) and EngineData.BIKES.has(b["id"])
+			and ("#" + String(look[1])) == b["color"])
 
 
 ## Contrast as the web guidelines count it: 4.5 for text, 3 for marks.

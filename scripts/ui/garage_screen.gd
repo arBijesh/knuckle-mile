@@ -20,12 +20,12 @@ func build() -> void:
 	frame("Garage", UIKit.NIGHT, true)
 	var cols := UIKit.hbox(36)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var list := UIKit.vbox(10)
+	var list := UIKit.vbox(8)
 	list.custom_minimum_size.x = 560
 	for b: Dictionary in Bikes.CATALOGUE:
 		var id := String(b["id"])
-		var row := RoadButton.make(String(b["name"]), _choose.bind(id), "", 27)
-		row.custom_minimum_size = Vector2(560, 72)
+		var row := RoadButton.make(Bikes.words(id, "name"), _choose.bind(id), "", 27)
+		row.custom_minimum_size = Vector2(560, 58)      # twelve rows fill the page; test_names checks that they fit
 		row.focus_entered.connect(_show.bind(id))
 		_rows[id] = row
 		list.add_child(row)

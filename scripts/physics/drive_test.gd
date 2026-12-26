@@ -30,8 +30,9 @@ func _ready() -> void:
 	for id: String in Bikes.ids():
 		_cruise(road, id)
 	_others(road)
-	for id: String in ["ditchdog", "suzhal"]:
+	for id: String in ["ditchdog", "suzhal", "kaalai", "kaapi"]:
 		_sound(road, id)
+	_revs_of_belt(road, "theni")
 	road.edge = 6.0
 	_verge(road)
 	_cost(road)
@@ -121,11 +122,13 @@ func _run(road: Node3D, id: String, last: Dictionary) -> Dictionary:
 	_check(p.drive_at(5, 16.7) < 0.5 * p.drive_at(1, 16.7), id + ": a high gear at low speed bogs")
 	b.free()
 	var strong := id in ["suzhal", "lightkeeper", "nightjar"]
+	var small := id in ["theni", "kaalai"]
+	var belt := bool(EngineData.BIKES[id].get("belt", false))
 	_check(absf(top / float(Bikes.by_id(id)["top_speed"]) - 1.0) < 0.012, id + ": top speed is the shop's")
-	_check(at[100] > (2.9 if strong else 3.1) and at[100] < (3.55 if strong else 7.0), id + ": 0-100 in a real range")
+	_check(at[100] > (2.9 if strong else 3.1) and at[100] < (3.55 if strong else (11.0 if small else 7.0)), id + ": 0-100 in a real range")
 	_check(stop > 36.0 and stop < 45.5, id + ": 100-0 in a real range")
 	_check(most < 12.0, id + ": no more pull than the front wheel allows")
-	_check(ups.size() == 5, id + ": five upshifts, no more")
+	_check(ups.size() == (0 if belt else 5), id + (": a belt never changes gear" if belt else ": five upshifts, no more"))
 	_check(last.is_empty() or mile < last["mile"], id + ": quicker over a quarter mile than the bike below it")
 	return {"mile": mile}
 
@@ -143,7 +146,9 @@ func _coast(road: Node3D, id: String) -> void:
 			b.step(DT)
 			n += 1
 		var a := (from - b.speed) / (n * DT)
-		if n > 20:
+		if b.chassis().belt:
+			_check(a > 1.0 and a < 2.4, id + ": engine braking through the belt")
+		elif n > 20:
 			_check(a > (1.8 if g == 2 else 1.2) and a < (3.3 if g == 2 else (2.8 if g == 3 else 1.9)), "%s: engine braking in gear %d" % [id, g])
 		out += "  gear %d -%.2f m/s2 (%.2f s)" % [g, a, n * DT]
 		b.free()
@@ -207,6 +212,29 @@ func _sound(road: Node3D, id: String) -> void:
 				var step := b.chassis().gear_top[gear - 2] / b.chassis().gear_top[gear - 1]
 				out += "  into %d: x%.2f (gears x%.2f)" % [gear, e.rpm / from, step]
 				_check(absf(e.rpm / from - step) < 0.06, "%s: the note into gear %d" % [id, gear])
+	print(out)
+	b.free()
+
+
+## Flat out the engine of a scooter runs up at once and then stays near its best revs while the speed grows.
+func _revs_of_belt(road: Node3D, id: String) -> void:
+	var b := _bike(road, id, 0.0)
+	b.throttle = 1.0
+	var out := "BELT  %-11s" % id
+	var low := 1.0e9
+	var high := 0.0
+	for i in 120 * 20:
+		b.step(DT)
+		if i % 240 == 119:
+			out += "  %.0f km/h %.0f rpm" % [b.speed * KMH, _rpm(b)]
+		if b.speed > 14.0:
+			low = minf(low, _rpm(b))
+			high = maxf(high, _rpm(b))
+	_check(low > 0.80 * b.chassis().limiter and high < 0.97 * b.chassis().limiter, id + ": the revs stay near the best while it gains speed")
+	b.throttle = 0.25
+	for i in 120 * 6:
+		b.step(DT)
+	out += "; rolling on a little gas %.0f km/h %.0f rpm" % [b.speed * KMH, _rpm(b)]
 	print(out)
 	b.free()
 

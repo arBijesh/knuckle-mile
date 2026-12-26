@@ -20,6 +20,10 @@
   "vehicles": [
    2048,
    1440
+  ],
+  "fuel": [
+   2048,
+   1536
   ]
  },
  "signs": {
@@ -2822,6 +2826,186 @@
    "venue": "",
    "ta": "/",
    "en": ""
+  },
+  "fuel_prices": {
+   "sheet": "fuel",
+   "px": [
+    8,
+    8,
+    660,
+    694
+   ],
+   "size": [
+    2,
+    2.1
+   ],
+   "kind": "fuel",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "இன்றைய விலை",
+   "en": "PRICE PER LITRE"
+  },
+  "fuel_brand": {
+   "sheet": "fuel",
+   "px": [
+    684,
+    8,
+    660,
+    462
+   ],
+   "size": [
+    2,
+    1.4
+   ],
+   "kind": "fuel",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "மின்மினி",
+   "en": "MINMINI"
+  },
+  "fuel_500": {
+   "sheet": "fuel",
+   "px": [
+    1360,
+    8,
+    528,
+    330
+   ],
+   "size": [
+    1.6,
+    1
+   ],
+   "kind": "fuel",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "பெட்ரோல்",
+   "en": "FUEL"
+  },
+  "fuel_100": {
+   "sheet": "fuel",
+   "px": [
+    8,
+    718,
+    528,
+    330
+   ],
+   "size": [
+    1.6,
+    1
+   ],
+   "kind": "fuel",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "பெட்ரோல்",
+   "en": "FUEL"
+  },
+  "fuel_nosmoke": {
+   "sheet": "fuel",
+   "px": [
+    552,
+    718,
+    198,
+    238
+   ],
+   "size": [
+    0.6,
+    0.72
+   ],
+   "kind": "fuel",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "புகை பிடிக்காதீர்",
+   "en": "NO SMOKING"
+  },
+  "fuel_name": {
+   "sheet": "fuel",
+   "px": [
+    8,
+    1064,
+    1980,
+    218
+   ],
+   "size": [
+    6,
+    0.66
+   ],
+   "kind": "fuel",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "மின்மினி",
+   "en": "MINMINI"
+  },
+  "fuel_air": {
+   "sheet": "fuel",
+   "px": [
+    766,
+    718,
+    298,
+    198
+   ],
+   "size": [
+    0.9,
+    0.6
+   ],
+   "kind": "fuel",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "காற்று இலவசம்",
+   "en": "FREE AIR"
+  },
+  "fuel_office": {
+   "sheet": "fuel",
+   "px": [
+    8,
+    1298,
+    1650,
+    182
+   ],
+   "size": [
+    5,
+    0.55
+   ],
+   "kind": "fuel",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "ஆயில் · காற்று · குடிநீர்",
+   "en": "OIL  ·  AIR  ·  DRINKING WATER"
+  },
+  "fuel_pump": {
+   "sheet": "fuel",
+   "px": [
+    1080,
+    718,
+    284,
+    178
+   ],
+   "size": [
+    0.86,
+    0.54
+   ],
+   "kind": "fuel",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "பெட்ரோல்",
+   "en": "LITRE"
   }
  }
 }

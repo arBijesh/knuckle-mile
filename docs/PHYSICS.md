@@ -21,6 +21,9 @@ Live riding is BikeBase.integrate() in scripts/bike/bike_base.gd, for the player
     drive = pull * torque_at(revs) / gear_top[gear], revs = speed / gear_top[gear] = share of the limiter. The torque
     is tuned by at most 3% so that top gear just meets air and rolling drag at the shop's top speed (tune);
     the first gears of the strong bikes are held by the front wheel (wheelie_a). The shop's "accel" is a rating only;
+  - the scooter (`"belt": true` in EngineData) has no gears: `BikeBase._belt()` moves the ratio between gear_top[0] and gear_top[5] so that
+    the revs stay near 90% of the limiter flat out and 46% on a closed throttle (RideParams.BELT_HIGH, BELT_LOW). `gear` stays 1, no
+    gear_changed is sent, so there is no cut, no click and no nod; the HUD shows "Auto";
   - change up at up_at (where the next gear pulls more, or 98.5% of the limiter), from 82% of that when riding along;
     down below 78% on the brakes or at full throttle, 55% rolling. Down is always under up, so a steady speed never hunts;
   - rpm01 is the true engine speed, 0 at idle and 1 at the limiter; BikeBase.rpm() gives turns a minute. Up: 0.12 s without

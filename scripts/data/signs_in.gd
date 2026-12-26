@@ -6,7 +6,7 @@ extends RefCounted
 ## Rules: Tamil and English only. No real maker, party, faith, film or police mark. Prices and names are invented.
 ## owner_checked stays false until a Tamil reader has approved the finished PICTURE, not only the typing.
 ##
-## kind    ad, wall, fascia, blade, tall, gantry, line, bend, stone, caution, wayside, welcome, tea, bus, tail, auto
+## kind    ad, wall, fascia, blade, tall, gantry, line, bend, stone, caution, wayside, welcome, tea, bus, tail, auto, fuel
 ## look    flex (printed sheet), tin (hand-painted steel), wall (paint on plaster, see-through), road (reflecting
 ##         road board), stone, lit (backlit acrylic), chalk, wood, led
 ## size    metres wide and high; ground, ink, trim are the paints
@@ -152,6 +152,17 @@ const WORDS: Array[Dictionary] = [
 
 	# ---- three-wheeler, back of the hood
 	{"id": "auto_smile", "kind": "label", "look": "tin", "size": [0.95, 0.17], "ta": "சிரித்துக்கொண்டே போ", "en": "", "meaning": "Go along smiling", "ground": "#f2c21f", "ink": "#1c5530", "trim": "#1c5530"},
+
+	# ---- fuel stations of the invented brand Minmini (firefly), with its own mark; which board hangs where is in roadside_stops.gd
+	{"id": "fuel_name", "kind": "fuel", "look": "lit", "size": [6.0, 0.66], "ta": "மின்மினி", "en": "MINMINI", "tag_ta": "பெட்ரோல் நிலையம்", "tag_en": "FUEL STATION", "meaning": "Firefly. Petrol station.", "ground": "#f3ecd6", "ink": "#0b5558", "trim": "#c9dc3a"},
+	{"id": "fuel_brand", "kind": "fuel", "look": "lit", "size": [2.0, 1.4], "ta": "மின்மினி", "en": "MINMINI", "meaning": "Firefly", "ground": "#0b5f63", "ink": "#fff8e2", "trim": "#d6e84a"},
+	{"id": "fuel_prices", "kind": "fuel", "look": "lit", "size": [2.0, 2.1], "ta": "இன்றைய விலை", "en": "PRICE PER LITRE", "rows": [["பெட்ரோல்", "102.00"], ["டீசல்", "94.00"], ["காற்று", "இலவசம்"]], "meaning": "Today's price. Petrol, diesel, air: free.", "ground": "#f3ecd6", "ink": "#0b5558", "trim": "#0b5558"},
+	{"id": "fuel_pump", "kind": "fuel", "look": "lit", "size": [0.86, 0.54], "ta": "பெட்ரோல்", "en": "LITRE", "meaning": "Petrol", "ground": "#f3ecd6", "ink": "#0b5558", "trim": "#c9dc3a"},
+	{"id": "fuel_air", "kind": "fuel", "look": "tin", "size": [0.9, 0.6], "ta": "காற்று இலவசம்", "en": "FREE AIR", "meaning": "Air is free", "ground": "#0b5f63", "ink": "#ffffff", "trim": "#d6e84a"},
+	{"id": "fuel_office", "kind": "fuel", "look": "tin", "size": [5.0, 0.55], "ta": "ஆயில் · காற்று · குடிநீர்", "en": "OIL  ·  AIR  ·  DRINKING WATER", "meaning": "Oil, air, drinking water", "ground": "#0b5f63", "ink": "#fff8e2", "trim": "#d6e84a"},
+	{"id": "fuel_nosmoke", "kind": "fuel", "look": "tin", "size": [0.6, 0.72], "ta": "புகை பிடிக்காதீர்", "en": "NO SMOKING", "meaning": "Do not smoke", "ground": "#f4f2ea", "ink": "#1a1a1c", "trim": "#c0261c"},
+	{"id": "fuel_500", "kind": "fuel", "look": "road", "size": [1.6, 1.0], "ta": "பெட்ரோல்", "en": "FUEL", "tag_ta": "500 மீ", "tag_en": "500 m", "meaning": "Petrol in 500 m", "ground": "#14508c", "ink": "#f4f6f4", "trim": "#f4f6f4"},
+	{"id": "fuel_100", "kind": "fuel", "look": "road", "size": [1.6, 1.0], "ta": "பெட்ரோல்", "en": "FUEL", "tag_ta": "100 மீ", "tag_en": "100 m", "meaning": "Petrol in 100 m", "ground": "#14508c", "ink": "#f4f6f4", "trim": "#f4f6f4"},
 ]
 
 ## Built from PLACES by all_words(), so a place name is typed once.

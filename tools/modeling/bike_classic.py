@@ -297,8 +297,8 @@ def tail(g):
     for s in (1, -1): indicator((s * .036, -.990, .588), (s, 0, 0), 'Body', .052, style='round', fwd=-1)
     pc = V((0, -1.078, .468)); pn = V((0, -.965, .262)).normalized(); r = V((1, 0, 0)); r = V((0, 0, 1)).cross(pn).normalized(); pu = pn.cross(r)
     plate(fillet([(-.026, -.096), (.026, -.096), (.040, -.04), (.034, .110), (-.034, .110)], .010), .005, (pc - pn * .010, r, pu), [], .0015, 1, 'metal_dark', 'Body', 1, 'plate hanger')
-    w, h = .200, .108; ol = fillet([(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)], .008); plate([p * 1.035 for p in ol], .006, (pc - pn * .0035, r, pu), [], .002, 2, 'plastic', 'Body', 1, 'plate frame'); plate(ol, .0022, (pc + pn * .0002, r, pu), [], .0006, 1, 'plate', 'Body', 2, 'plate')
-    text('KM 07 K', .042, (pc + pn * .0016 + pu * .026, r, pu), 'plastic', 'Body'); text('3508', .054, (pc + pn * .0016 - pu * .024, r, pu), 'plastic', 'Body'); [bolt(pc + r * s * .088 + pu * .042, pn, .0042) for s in (1, -1)]
+    w, h = .200, .100; ol = fillet([(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)], .008); plate([p * 1.035 for p in ol], .006, (pc - pn * .0035, r, pu), [], .002, 2, 'plastic', 'Body', 1, 'plate frame'); plate(ol, .0022, (pc + pn * .0002, r, pu), [], .0006, 1, 'plate', 'Body', 2, 'plate')
+    # the game puts the number on it, see scripts/data/number_plates.gd
     lathe([(0, .008), (.016, .006), (.019, 0)], pn, pc - pu * .076 - pn * .008, 20, 'light_brake', 'Body', 0)
     return lc
 

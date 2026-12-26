@@ -101,7 +101,7 @@ func _billboards() -> void:
 		var s: float = lerpf(170.0, _track.length - 120.0, (i + _rng.randf_range(0.25, 0.75)) / n)
 		var sg: float = 1.0 if i % 2 == 0 else -1.0
 		var tries: int = 0
-		while tries < 12 and ((gorge and not _track.is_drop(s, int(sg))) or _near_crossing(s, 16.0) or (_night and _sc._is_taken(s, sg * (_edge + 2.0)))):
+		while tries < 12 and ((gorge and not _track.is_drop(s, int(sg))) or _near_crossing(s, 16.0) or RoadsideStops.on_ground(_track, s, sg * (_edge + 2.0), 4.0) or (_night and _sc._is_taken(s, sg * (_edge + 2.0)))):
 			sg = -sg
 			s += 9.0
 			tries += 1
@@ -161,7 +161,7 @@ func _name_boards() -> void:
 	var i: int = 0
 	while s < _track.length - 250.0:
 		var tries: int = 0
-		while tries < 25 and (_near_crossing(s, 30.0) or absf(_track.curvature(s)) > 0.004 or _big_near(s, 40.0)):
+		while tries < 25 and (_near_crossing(s, 30.0) or absf(_track.curvature(s)) > 0.004 or _big_near(s, 40.0) or RoadsideStops.on_ground(_track, s, RoadTrack.KEEP * (_edge + 1.2), 12.0)):
 			s += 12.0
 			tries += 1
 		var sh := RoadShape.new()
@@ -196,6 +196,10 @@ func _small_boards() -> void:
 	_single(_painted(sh, "welcome_" + String(_venue["id"]), Vector3(0, 1.35, 0.015), _flood), _stand(from, side * (_edge + 2.4), turn), 320.0)
 	_track.add_obstacle(from, side * (_edge + 2.4), 0.5, "billboard", false)
 
+	for at: float in _track.stops: # told in good time where the next fuel is
+		for m: Array in [["sign_fuel_500", 500.0], ["sign_fuel_100", 100.0]]:
+			var x: float = side * (_edge + (0.9 if city else 1.5))
+			_small(m[0], _about(at - RoadsideStops.HALF - float(m[1]), x), x, turn, 320.0)
 	if bool(words.get("bends", false)):
 		var bends: Array[float] = _bends()
 		for i: int in bends.size():
@@ -213,10 +217,21 @@ func _small_boards() -> void:
 		s += 230.0 + 90.0 * (i % 3)
 
 
+## The place nearest to s where a board at x touches nothing solid, at most 50 m away: for boards that tell a distance.
+func _about(s: float, x: float) -> float:
+	for i: int in 41:
+		@warning_ignore("integer_division")
+		var at: float = s + (i + 1) / 2 * (2.5 if i % 2 == 1 else -2.5)
+		if not _near_crossing(at, 12.0) and not _track.obstacles_near(at, 4.0).any(func(o: Dictionary) -> bool:
+				return Vector2(float(o["s"]) - at, float(o["x"]) - x).length() < float(o["radius"]) + 0.95):
+			return at
+	return s
+
+
 ## The first place from s on where a board at x has room and is not behind something. Posts at the edge do not count.
 func _free(s: float, x: float) -> float:
 	for tries: int in 20:
-		if not _near_crossing(s, 16.0) and not _track.obstacles_near(s, 11.0).any(func(o: Dictionary) -> bool:
+		if not _near_crossing(s, 16.0) and not RoadsideStops.on_ground(_track, s, x, 1.0) and not _track.obstacles_near(s, 11.0).any(func(o: Dictionary) -> bool:
 				return absf(float(o["x"]) - x) < 2.0 and String(o["kind"]) != "marker_post"):
 			return s
 		s += 9.0

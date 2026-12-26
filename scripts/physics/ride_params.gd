@@ -19,7 +19,8 @@ const ROLL_WEIGHT := 1.35      ## times roll_tau
 const ROLL_RATE_USE := 0.80    ## share of the quickest roll
 const REAR_BRAKE := 4.2        ## m/s^2 from the rear brake alone
 const TOW := 0.14              ## share of the wind the best slipstream takes away
-const DEEPEST := {"standard": 48.0, "cruiser": 42.0, "tall": 48.0, "naked": 50.0, "big_naked": 50.0, "sport": 52.0, "tourer": 48.0, "classic": 46.0}   ## degrees
+const DEEPEST := {"standard": 48.0, "cruiser": 42.0, "tall": 48.0, "naked": 50.0, "big_naked": 50.0, "sport": 52.0, "tourer": 48.0, "classic": 46.0,
+	"light": 47.0, "cafe": 49.0, "scooter": 44.0}   ## degrees
 
 ## wheelbase, cg_h: m. cg_b: centre of gravity ahead of the rear tyre, m.
 ## lean: degrees before parts touch down. mu: dry tyre grip. roll: lean lag, 1 = 0.15 s.
@@ -43,14 +44,24 @@ const STYLES := {
 	# The short travel is what the mudguards of km_classic leave free.
 	"classic": {"wheelbase": 1.39, "cg_h": 0.62, "cg_b": 0.67, "lean": 40.0, "mu": 1.06,
 		"roll": 1.08, "rate": 140.0, "loose": 1.02, "travel_f": 0.100, "travel_r": 0.090, "hz": 2.1, "damp": 0.55},
+	# The same holds for these three: their tyres have room for 70% of the travel and little more.
+	"light": {"wheelbase": 1.36, "cg_h": 0.61, "cg_b": 0.64, "lean": 42.0, "mu": 1.05,
+		"roll": 0.88, "rate": 165.0, "loose": 1.05, "travel_f": 0.100, "travel_r": 0.090, "hz": 2.1, "damp": 0.55},
+	"cafe": {"wheelbase": 1.40, "cg_h": 0.61, "cg_b": 0.67, "lean": 43.5, "mu": 1.12,
+		"roll": 0.92, "rate": 165.0, "loose": 0.93, "travel_f": 0.100, "travel_r": 0.085, "hz": 2.35, "damp": 0.60},
+	"scooter": {"wheelbase": 1.32, "cg_h": 0.58, "cg_b": 0.58, "lean": 40.0, "mu": 1.02,
+		"roll": 0.86, "rate": 150.0, "loose": 0.96, "travel_f": 0.075, "travel_r": 0.075, "hz": 2.3, "damp": 0.55},
 }
 const STYLE_OF := {
+	"theni": "scooter", "kaalai": "light", "kaapi": "cafe",
 	"ditchdog": "classic", "plainsman": "classic", "pinwheel": "naked", "mudlark": "tall",
 	"hairpin": "sport", "bellwether": "cruiser", "lightkeeper": "tourer", "nightjar": "sport",
 }
 const TORQUE_STEPS := 50
 const WHEELS_KG := 10.0        ## what turning both wheels adds to the weight
 const LAUNCH_REVS := 0.55      ## of the limiter: where the clutch is held off the line on full throttle
+const BELT_LOW := 0.46         ## of the limiter: revs a belt drive holds on a closed throttle ..
+const BELT_HIGH := 0.90        ## .. and flat out, about where the engine is strongest
 const TUNE_MOST := 1.3         ## an engine is never made stronger than this to reach a top speed; the air gives way instead
 
 var style := "standard"
@@ -79,6 +90,7 @@ var gear_top := PackedFloat32Array()     ## m/s at the limiter in each gear
 var up_at := PackedFloat32Array()        ## m/s where the next gear begins to pull more, or just short of the limiter
 var spin_up := PackedFloat32Array()      ## share of the pull left after turning the engine and the wheels faster
 var torque := PackedFloat32Array()       ## share of the most torque, at even steps of the revs from 0 to 1
+var belt := false              ## no gears: gear_top[0] and gear_top[5] are the two ends of its range
 var pull := 1.0                ## most drive, m/s^2, times m/s: drive in a gear = pull * torque_at(revs) / gear_top
 var hold_low := 0.1            ## the same for engine braking on a closed throttle: at no revs ..
 var hold_high := 0.3           ## .. and at the limiter
@@ -137,6 +149,7 @@ func _drivetrain(d: Dictionary) -> void:
 	idle = float(d["idle"]) / limiter
 	red = float(d["red"]) / limiter
 	cda = d["cda"]
+	belt = bool(d.get("belt", false))
 	var turns := limiter * TAU / 60.0                        # rad/s at the limiter
 	var ratio: float = float(d["primary"]) * float(d["final"]) / float(d["tyre"]) * float(d["top"]) / top
 	var peak := 0.0

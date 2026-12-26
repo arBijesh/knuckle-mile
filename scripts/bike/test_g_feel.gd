@@ -1,6 +1,6 @@
 extends Node3D
 ## What the forces do to the picture, in numbers: launch, hard braking, a left-right flick and a crest.
-##   tools/heavy.sh timeout 200 godot --headless --path . scenes/test_g_feel.tscn -- [table]
+##   tools/heavy.sh timeout 200 godot --headless --path . scenes/test_g_feel.tscn -- [table] [bike=theni]
 ## Without "table" it also checks the limits below. Pitch and roll are against the road under the bike.
 
 const DT := 1.0 / 120.0
@@ -46,6 +46,14 @@ var _road: Road
 
 
 func _ready() -> void:
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("bike="):               # one bike: its table, and whether view, hands and feet keep to the limits
+			_launch(a.trim_prefix("bike="))
+			_brake(a.trim_prefix("bike="))
+			_forces(a.trim_prefix("bike="))
+			print("G FEEL: %s" % ("ok" if _bad == 0 else "%d FAULTS" % _bad))
+			get_tree().quit(1 if _bad > 0 else 0)
+			return
 	for id: String in ["ditchdog", "nightjar"]:
 		_launch(id)
 		_brake(id)
@@ -245,7 +253,7 @@ func _forces(id: String) -> Array:
 	_check(fast[0] < 20.0 and fast[1] < 100.0 and fast[2] < 16.0, "%s: it turns no faster than 20, 100 and 16 deg/s" % id)
 	_check(near > 3.2, "%s: the bike never comes nearer than 3.2 m" % id)
 	_check(step_most < 0.20, "%s: no jumps, largest step %.3f" % [id, step_most])
-	_check(nod > 0.3, "%s: gear changes are felt" % id)
+	_check(nod < 0.01 if b.chassis().belt else nod > (0.3 if b.chassis().power_kw > 25.0 else 0.15), "%s: gear changes are felt, and a belt has none" % id)
 	_check(off.x < 0.03 and off.y < 0.01, "%s: hands and feet stay on" % id)
 	_end(made)
 	return top

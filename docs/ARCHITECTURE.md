@@ -103,6 +103,23 @@ Autoloads: Save (cash, owned, current_bike, tier, results, grudges, settings), S
 - `Combat.threat` fires as a rival starts a blow at the player; `ThreatMark` in the HUD shows its side and lights up until it lands.
   `RIVAL_WINDUP` must be the same in combat.gd and bike_visual.gd. Check with `scenes/test_bonus.tscn`.
 
+## Fuel and pit stops (6.5), free roam only
+- `Race.fuel` (scripts/race/fuel.gd) is made only when `roaming`; in every race it is null, and gauge, burning, service and prices do not exist.
+- A free ride always starts with a full tank. The level is not saved; money for fuel, repair and tea goes through `Save.spend()`.
+- Burning follows the engine's work (`Fuel.burn`). "tank" (litres) and "kmpl" (at 80 km/h) in `Bikes.CATALOGUE` are optional; without
+  them weight and engine power give a figure. `THIRST` makes a tank of the starter last about 11 minutes of brisk riding.
+- `RoadTrack.stops` holds the middle of the two stations of a road (`RoadsideStops.find`, no random numbers). `BikeBase.forecourt`
+  is the paved ground past the verge there; Fuel sets it for the player alone, so in a race it stays 0 and nothing changes.
+- On the forecourt below 50 km/h the player is `protected`; officers who chase him stand down while he is served.
+- Buttons at the pump: punch fuel, kick repair, weapon tea. Check with `scenes/test_fuel.tscn` and autotest `pump=1`.
+- The station itself is there in races too. `RoadsideStops.build` puts it up last: one mesh (`tools/modeling/fuel_stop.py`, finish 7 of
+  road_kit.gdshader is its fresh paint), the concrete (`road_forecourt.gdshader`), one mesh of boards (sheet `signs_fuel_*`) and the tea stall.
+  `SIGNS` and `SOLID` repeat places from the model, so change both together.
+- Its ground is free for it alone: `RoadTrack._build_terrain_points` lays the land flat there, `Scenery._put` and `_group` leave out what would
+  stand on it, `RoadTrack.add_obstacle` drops the solid part. New scenery that goes through these keeps off by itself.
+- In the town the houses there are left out (`Town._lost`) and plastered walls close the gap to the next house.
+- Autotest `stations=1` takes pictures of both stations from fixed places and measures frames; `stops=0` is the same road without them.
+
 ## Input actions
 throttle W/Up/RT, brake S/Down/LT, rear_brake Space/RB, left A/Left, right D/Right, punch J/X-button, kick K/A-button,
 weapon L/B-button, look_back C/LB, pause Esc/Start.
@@ -121,9 +138,15 @@ Any controller works. `InputSetup.shake()` vibrates the one in use; the player c
 
 ## Vehicles of the Indian roads
 - `Traffic.KINDS` holds every vehicle, `TrafficMix.MIX` says how often each comes on a road. Only the kinds of the road are loaded.
-- `auto_passenger`, `lorry` and `bus_town` are our own. Their panels are empty in the model; `vehicle_signs.gd` lays plates and
-  painted words over them. The words need the sign sheet `assets/textures/signs/signs_vehicles_*` and `signs.json`.
+- `auto_passenger`, `lorry` and `bus_town` are our own. Their panels are empty in the model; `vehicle_signs.gd` lays plates
+  (numbers from `NumberPlates`, see BIKE_LOOKS.md) and painted words over them. The words need the sign sheet `assets/textures/signs/signs_vehicles_*` and `signs.json`.
 - `LorryLook.dress()` changes a lorry between its two paint sheets.
+- `hatch_small`, `saloon`, `taxi` and `truck_mini` (6.5) are our own as well: `tools/modeling/veh_small.py <hatch|saloon|mini> <lod> all`
+  writes the models (one baked material "Coat", glass and lamps). Their paint is baked white; `SmallCars.dress()` (small_cars.gd) gives
+  colour, roof and load, drawn by `veh_coat.gdshader`. `saloon` and `taxi` share the model `saloon_old`: use `SmallCars.model(kind)` for
+  file names. A new colour is a line in `SmallCars.PAINT`. White or yellow plates: `NumberPlates.PRIVATE`. After a new model: import, bake
+  the dents, `scenes/test_cars.tscn -- models`. The texture imports are set to compressed (compress/mode=2) by hand.
+- `Sfx.ENGINES` says which recording a vehicle's engine uses, and its pitch.
 - The other cars are bought models, turned into right-hand drive by `tools/modeling/mirror_vehicle.py`. Run it once on a fresh
   model, then import and bake the dents.
 - Code for trailers (`Trailer*` nodes) stays in `traffic.gd`, though no vehicle has one now.

@@ -217,7 +217,7 @@ func _against_scenery(b: BikeBase, dt: float) -> void:
 		return
 	# At the edge of the course: along the rail with sparks, else dirt flies.
 	var out: float = signf(b.x)
-	if b.state == BikeBase.State.RIDING and b.speed > 4.0 and absf(b.x) > track.half_width(b.s) + track.shoulder(b.s) - 0.05:
+	if b.state == BikeBase.State.RIDING and b.speed > 4.0 and absf(b.x) > track.half_width(b.s) + track.shoulder(b.s) - 0.05 + b.forecourt:
 		var f: Transform3D = track.sample(b.s)
 		var rail: bool = track.has_method("has_guardrail") and track.has_guardrail(b.s, int(out))
 		_puff(b, "scrape" if rail else "dust", f * Vector3(b.x + out * 0.3, 0.55 if rail else 0.05, 0.0), f.basis.x * -out, clampf(b.speed / 45.0, 0.2, 0.8))

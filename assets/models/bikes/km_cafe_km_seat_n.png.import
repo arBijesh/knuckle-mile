@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b7xxta6kpthjp"
-path="res://.godot/imported/traffic_plates.png-5c1c745f6ea405638dbe467ce2b3f259.ctex"
+uid="uid://bqmjju1dibbo0"
+path="res://.godot/imported/km_cafe_km_seat_n.png-f76929e0836c91a050996fc40fd778fd.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "756220b04c97ba43ea208752b9e60cfd"
 }
 
 [deps]
 
-source_file="res://assets/textures/traffic_plates.png"
-dest_files=["res://.godot/imported/traffic_plates.png-5c1c745f6ea405638dbe467ce2b3f259.ctex"]
+source_file="res://assets/models/bikes/km_cafe_km_seat_n.png"
+dest_files=["res://.godot/imported/km_cafe_km_seat_n.png-f76929e0836c91a050996fc40fd778fd.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

@@ -83,7 +83,7 @@ def build():
     box((.17, .26, .030), (0, -.760, .875), (-.10, 0, 0), 'plastic', 'Body', 2, .008); loft([[V((a, y, .905 + b)) for a, b in rrect(w, h, .008, 3)] for y, w, h in ((-.900, .120, .030), (-.925, .128, .030), (-.933, .114, .020))], 'light_brake', 'LightBrake', 2, True, 40, 'tail lamp'); box((.10, .08, .03), (0, -.868, .892), None, 'plastic', 'Body', 1, .006)
     arch('Body', g.yr, g.zr, .400, .092, 62, 150, 'plastic', .052, taper=(.80, .62), lod=1, name='hugger', pw=2.6, n=34)
     for s in (1, -1): tube([(s * .040, -.860, .875), (s * .040, -.950, .790), (s * .034, -1.020, .690), (s * .030, -1.040, .640)], .0085, 'plastic', 'Body', 1); indicator((s * .040, -.965, .772), (s, 0, 0), 'Body', fwd=-1); tube([(s * .040, -.985, .735), (s * .075, -1.02, .690), (s * .070, -1.040, .60)], .005, 'plastic', 'Body', 0)
-    number_plate((0, -1.052, .640), (0, -.95, .30), line1='KM 19 M', line2='6503')
+    number_plate((0, -1.052, .640), (0, -.95, .30))
     for s in (1, -1): heel_hanger(-.185, .420, s, .165, brake=s > 0); footpeg((s * .178, -.185, .420), s, L=.095); footpeg((s * .128, -.480, .560), s, L=.07); tube([(s * .100, -.420, .775), (s * .120, -.460, .650), (s * .128, -.480, .560)], .008, 'metal_dark', 'Body', 1, smooth_path=False)
     tube([(-.145, -.06, .300), (-.172, -.12, .270), (-.186, -.22, .275), (-.192, -.42, .310)], .0105, 'metal_dark', 'Body', 1); box((.034, .055, .008), (-.193, -.440, .312), None, 'metal_dark', 'Body', 1, .002)
     I = Matrix.Identity(4); F_ = g.pivot(.70); Tr = Matrix.Translation; q = RIDE; m = lambda t: Tr((-t[0], t[1], t[2]))

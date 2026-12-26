@@ -142,7 +142,7 @@ func _straight() -> void:
 			m.params.power_kw, t100, t160, t400, dry, damp, loose, top * KMH, _top(m, 0.05) * KMH, _top(m, -0.05) * KMH,
 			float(tow["speed"]) * KMH, m.params.top * KMH, rad_to_deg(nose), rad_to_deg(dive)])
 		_check(absf(top / m.params.top - 1.0) < 0.02, id + " top speed off the shop figure")
-		_check(t100 > 2.5 and t100 < 6.5, id + " 0-100 out of range")
+		_check(t100 > 2.5 and t100 < (6.5 if m.params.power_kw > 25.0 else 9.0), id + " 0-100 out of range")
 		_check(dry > 28.0 and dry < 48.0, id + " 100-0 out of range")
 		_check(damp > dry * 1.05 and loose > dry * 1.1, id + " surface order for braking")
 		_check(float(tow["speed"]) < m.params.top * 1.10, id + " tow too strong")
@@ -481,6 +481,7 @@ func _fuzz() -> void:
 	var names := Shop.ids()
 	var steps := 0
 	var most := {"speed": 0.0, "lateral_v": 0.0, "lean": 0.0, "h": 0.0, "slide": 0.0, "pitch": 0.0, "wobble": 0.0, "accel": 0.0}
+	var clean_h := 0.0
 	for id: String in names:
 		var m := _new(id, names.find(id) % 2 == 0)
 		var t := StubTrack.new()
@@ -490,6 +491,7 @@ func _fuzz() -> void:
 		var road := Road.new(t)
 		var st := Model.new_state()
 		var input := {"throttle": 1.0, "brake": 0.0, "steer": 0.0}
+		var fooled := false
 		for i in 15000:
 			if i % 7 == 0:
 				input = {"throttle": rng.randf_range(-1, 2), "brake": rng.randf_range(-1, 1.5) if rng.randf() < 0.4 else 0.0, "steer": rng.randf_range(-2, 2)}
@@ -504,7 +506,9 @@ func _fuzz() -> void:
 			if rng.randf() < 0.001: st["speed"] = rng.randf_range(0, 90)
 			if i % 3000 == 2999: st[["speed", "lean", "fork_v", "lateral_v"][rng.randi() % 4]] = bad[rng.randi() % 5]
 			var r := road.sample(st["s"], st["speed"])
-			if rng.randf() < 0.002: r[["curvature", "grade", "grade_rate"][rng.randi() % 3]] = bad[rng.randi() % 7]
+			if rng.randf() < 0.002:
+				r[["curvature", "grade", "grade_rate"][rng.randi() % 3]] = bad[rng.randi() % 7]
+				fooled = true
 			var dt: float = DT if rng.randf() < 0.95 else [0.0, NAN, 0.05, 3.0, -1.0, 1e-7][rng.randi() % 6]
 			st = m.step(st, input, r, m._source, dt)
 			steps += 1
@@ -514,12 +518,16 @@ func _fuzz() -> void:
 					fine = false
 			for key: String in most:
 				most[key] = maxf(most[key], absf(st[key]))
+			# A false slope in the middle of a jump throws the bike up at the full 20 m/s, so 20.4 m
+			# is the most it can reach. A jump that saw only the true road must stay low.
+			if not fooled: clean_h = maxf(clean_h, st["h"])
+			if not st["airborne"]: fooled = false
 			if not fine or absf(st["x"]) > 10.001 or st["h"] < 0.0 or st["speed"] < 0.0 or absf(st["lean"]) > 0.7855:
 				_check(false, "%s step %d: %s" % [id, i, st])
 				break
-	print("  %d steps, largest values: %s" % [steps, most])
+	print("  %d steps, largest values: %s, highest jump on a true road %.2f m" % [steps, most, clean_h])
 	_check(steps >= 100000, "ran every step")
-	_check(most["speed"] <= 130.0 and most["h"] < 7.0 and most["slide"] <= 0.41 and most["pitch"] < 0.6 and most["accel"] < 60.0, "runaway value")
+	_check(most["speed"] <= 130.0 and clean_h < 7.0 and most["h"] < 21.0 and most["slide"] <= 0.41 and most["pitch"] < 0.6 and most["accel"] < 60.0, "runaway value")
 
 
 func _cost() -> void:

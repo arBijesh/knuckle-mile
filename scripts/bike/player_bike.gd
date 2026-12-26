@@ -7,6 +7,7 @@ signal attack_requested(kind: String, side: int)
 var combat: Node
 var input_enabled := true      ## false during the countdown and in menus
 var look_back := false
+var hands_busy := false        ## stands at a pump: the buttons for blows choose there what he wants
 
 
 func _init() -> void:
@@ -44,7 +45,7 @@ func _read_input(dt: float) -> void:
 	# Keys ramp in so taps are small corrections; releasing or reversing is quicker.
 	var rate := 6.0 if absf(raw) > absf(steer) and raw * steer >= 0.0 else 10.0
 	steer = move_toward(steer, raw, rate * dt)
-	if not is_riding():
+	if not is_riding() or hands_busy:
 		return
 	if Input.is_action_just_pressed("punch"):
 		_attack("punch")

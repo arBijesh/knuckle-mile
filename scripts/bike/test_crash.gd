@@ -1,6 +1,6 @@
 extends Node3D
 ## How rider and bike move in a fall, measured from the drawn skeleton on a flat, straight road, with a real
-## traffic vehicle where one is hit.   godot --headless --path . scenes/test_crash.tscn [-- n=6]
+## traffic vehicle where one is hit.   godot --headless --path . scenes/test_crash.tscn [-- n=6] [bike=theni]
 ## apex, throw: highest point of the hips above the road, metres until he first lies on it (hips below 0.45 m).
 ## slide: metres on the ground; g: mean braking there. turn: fastest turn of the hips over 0.1 s, deg/s.
 ## bump: biggest loss of speed in one step after the hit, m/s. in car: seconds the hips (bike) are inside the vehicle.
@@ -11,6 +11,7 @@ const KINDS := ["low side", "kicked off", "crooked landing", "into a car", "into
 const WORST := ["turn", "bump", "b.turn", "in car", "bike in car", "car jerk"]
 
 var track: Node3D
+var only := ""
 
 
 func _ready() -> void:
@@ -18,6 +19,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("n="):
 			n = int(a.get_slice("=", 1))
+		elif a.begins_with("bike="):
+			only = a.get_slice("=", 1)
 	track = Bench.StubTrack.new()
 	track.flat = true
 	track.build()
@@ -46,7 +49,7 @@ func _ready() -> void:
 
 func _fall(kind: String, v: float, i: int) -> Dictionary:
 	var b := BikeBase.new()
-	b.setup(track, Bikes.by_id(["ditchdog", "plainsman", "mudlark", "hairpin"][i % 4]), "Kanakku Master", 200.0 + 3.7 * i, (2.0 + 0.3 * (i % 3)) * RoadTrack.KEEP)
+	b.setup(track, Bikes.by_id(only if only != "" else ["ditchdog", "plainsman", "mudlark", "hairpin"][i % 4]), "Kanakku Master", 200.0 + 3.7 * i, (2.0 + 0.3 * (i % 3)) * RoadTrack.KEEP)
 	add_child(b)
 	b.visual.set_process(false)
 	b.speed = v

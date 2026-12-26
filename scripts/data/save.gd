@@ -145,6 +145,20 @@ func repair_cost(race_tier: int, bike_health: float, prize: int) -> int:
 	return int(floor(minf(bill, REPAIR_CAP * basis)))
 
 
+## Whole repair at a fuel station in free roam: the same share of the bike's price, without a cap.
+func service_price(bike_health: float) -> int:
+	return ceili((1.0 - clampf(bike_health, 0.0, 100.0) / 100.0) * REPAIR_PRICE_SHARE * Bikes.price(current_bike))
+
+
+## Pays for something on the road. Never more than there is.
+func spend(amount: int) -> int:
+	var paid := clampi(amount, 0, cash)
+	if paid > 0:
+		cash -= paid
+		_commit()
+	return paid
+
+
 ## Call once when a race ends. Pays the prize, takes the fine and repairs, records the place, opens
 ## tiers and saves. result: {place, time, busted, wrecked, bike_health,
 ## bonus, takedowns, passes}, the last three optional. Returns the ledger that the

@@ -10,7 +10,8 @@ extends RefCounted
 
 const RIDER_MASS := 80.0
 const MASS := {   ## kg, laden
-	"auto_passenger": 550.0, "hatch": 900.0, "hatchback": 1050.0, "sedan": 1550.0, "wagon": 1600.0,
+	"auto_passenger": 550.0, "hatch_small": 860.0, "hatch": 900.0, "hatchback": 1050.0,
+	"saloon": 1200.0, "taxi": 1250.0, "truck_mini": 1450.0, "sedan": 1550.0, "wagon": 1600.0,
 	"suv": 2250.0, "pickup": 2300.0, "van": 2600.0, "van_panel": 2600.0, "truck_box": 6500.0,
 	"bus_town": 11500.0, "lorry": 12000.0, "bus": 13000.0, "bus_coach": 15500.0, "truck": 16000.0, "semi": 30000.0,
 }
