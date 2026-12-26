@@ -29,7 +29,7 @@ const TIER_BIKES: Array[Array] = [
 	["bellwether", "suzhal", "lightkeeper", "nightjar"],
 ]
 const TIER_SPEED: Array[float] = [52.0, 63.0, 73.0]  ## what a pace of 1.0 means, m/s
-const TIER_EASE: Array[float] = [0.975, 0.99, 1.0]  ## rivals go easier on a new career
+const TIER_EASE: Array[float] = [0.955, 0.965, 0.985]  ## rivals go easier on a new career, and leave room for a fall
 const PACE_HELP := 0.06
 const HELP_RANGE := 150.0
 const LANES := 13
