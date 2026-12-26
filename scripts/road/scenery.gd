@@ -29,11 +29,6 @@ const SCANS: Dictionary[String, Dictionary] = {
 ## Prepared models from assets/models/road, one list per variant; "card:" is a baked picture for the distance.
 const MODELS: Dictionary[String, Dictionary] = {
 	"fern": {"sets": [["fern_a"], ["fern_b"], ["fern_c"], ["fern_d"]], "ends": [], "shadow": -1},
-	"shack": {"sets": [["farmhouse"]], "ends": [], "shadow": 0},
-	"cabin": {"sets": [["log_cabin"]], "ends": [], "shadow": 0},
-	"house": {"sets": [["bungalow"], ["family_house"], ["farmhouse"]], "ends": [], "shadow": 0},
-	"windpump": {"sets": [["windmill"]], "ends": [], "shadow": 0},
-	"water_tower": {"sets": [["water_tower"]], "ends": [], "shadow": 0},
 	"grain_bin": {"sets": [["grain_bin"]], "ends": [], "shadow": 0},
 	"dead_trunk": {"sets": [["dead_trunk"]], "ends": [], "shadow": 0},
 	"barrier": {"sets": [["concrete_barrier"]], "ends": [], "shadow": 0},
@@ -69,6 +64,10 @@ var _grass_layouts: Array = [] ## [ring][layout][lod] -> MultiMesh
 var _grass_at: int = -100000
 var _swaying: Array[ShaderMaterial] = [] ## plants that need the wind clock
 var _clock: float = 0.0
+var _tea: Array = [] ## tea fields: [from, to, side] as Vector3
+var _tea_at: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()] ## left and right, one entry every 4 m: 1 in a field
+var _clear: Dictionary[int, Array] = {} ## ground kept free for a stall: s in steps of 16 m -> [s, x, radius] as Vector3
+var _count: Dictionary[String, int] = {} ## pieces placed of each kind, for test_road load=1
 
 
 ## Which side lamp number k stands on. The road, ground and wall shaders use the same rule.
@@ -107,8 +106,13 @@ func populate(track: RoadTrack) -> void:
 		_crossings._cross_streets()
 	_hardware._overheads()
 	_boards._billboards()
+	_mark_tea()
 	for prop: Dictionary in _venue["props"]:
-		if prop.has("line"):
+		if prop["kind"] == "tea":
+			IndiaPlants.tea_rows(track, _edge, prop, _tea, _put, _near_crossing)
+		elif prop.has("shore"):
+			_beach(prop)
+		elif prop.has("line"):
 			_line_up(prop)
 		else:
 			_scatter(prop)
@@ -138,6 +142,10 @@ func _variants(kind: String) -> Array:
 			out = _model_kind(RoadKit.MODELS[kind])
 		elif (_venue.get("models", {}) as Dictionary).has(kind):
 			out = _model_kind(_venue["models"][kind])
+		elif IndiaPlants.KINDS.has(kind):
+			out = IndiaPlants.variants(kind, (_venue.get("flora", {}) as Dictionary).get("tea" if kind.begins_with("tea") else kind.trim_suffix("_far"), [Color.WHITE, Color.WHITE]), _swaying)
+		elif IndiaProps.KINDS.has(kind):
+			out = IndiaProps.variants(kind, self, _prop_mat)
 		elif kind == "butte" or kind == "sea_stack":
 			out = _butte(kind)
 		else:
@@ -244,6 +252,7 @@ func _butte(kind: String) -> Array:
 ## Queues one instance. Batches become MultiMeshes in _flush(). Chunk length follows how early LODs change.
 func _put(kind: String, s: float, xf: Transform3D, tint: Color = Color.WHITE, reach: float = FAR) -> void:
 	if FIRS.has(kind):
+		_count[kind] = int(_count.get(kind, 0)) + 1
 		var gone: float = (xf.origin - _track.sample(s).origin).length() - _edge
 		var far: bool = kind == "conifer_far"
 		var cell := Vector3i(int(floorf(s / FIR_CELL)), int(gone > (160.0 if far else FIR_BAND)) + (2 if far else 0),
@@ -256,12 +265,13 @@ func _put(kind: String, s: float, xf: Transform3D, tint: Color = Color.WHITE, re
 	if not _variants(kind).is_empty():
 		var ends: Array = _variants(kind)[0]["ends"]
 		if not ends.is_empty():
-			size = 32.0 if float(ends[0]) < 35.0 else 64.0
+			size = 32.0 if float(ends[0]) < 35.0 or IndiaPlants.KINDS.has(kind) else 64.0
 	var key: String = "%s|%d|%d" % [kind, int(floorf(s / size)), int(reach)]
 	if not _batches.has(key):
 		var fresh_xf: Array[Transform3D] = []
 		var fresh_col: Array[Color] = []
 		_batches[key] = {"kind": kind, "reach": reach, "xf": fresh_xf, "col": fresh_col, "tags": {}}
+	_count[kind] = int(_count.get(kind, 0)) + 1
 	(_batches[key]["xf"] as Array).append(xf)
 	(_batches[key]["col"] as Array).append(tint)
 	_last_key = key
@@ -312,7 +322,7 @@ func _flush() -> void:
 		var cols: Array[Color] = b["col"]
 		var variants: Array = _variants(b["kind"])
 		var swaps: Array = variants[0]["ends"]
-		if not swaps.is_empty() and float(swaps[0]) < 35.0: # short chunks take one variant each, to save draw calls
+		if not swaps.is_empty() and (float(swaps[0]) < 35.0 or IndiaPlants.KINDS.has(b["kind"])): # short chunks take one variant each, to save draw calls
 			variants = [variants[absi(hash(key)) % variants.size()]]
 		var nv: int = variants.size()
 		for vi: int in nv:
@@ -326,17 +336,12 @@ func _flush() -> void:
 				n += 1
 			origin /= n
 			var buf := PackedFloat32Array()
-			buf.resize(n * 20)
-			var o: int = 0
 			for i: int in range(vi, xfs.size(), nv):
 				var t: Transform3D = xfs[i]
 				var p: Vector3 = t.origin - origin
 				var c: Color = cols[i] if v["tinted"] else Color.WHITE
-				var row: Array[float] = [t.basis.x.x, t.basis.y.x, t.basis.z.x, p.x, t.basis.x.y, t.basis.y.y, t.basis.z.y, p.y,
-						t.basis.x.z, t.basis.y.z, t.basis.z.z, p.z, c.r, c.g, c.b, 1.0, _rng.randf(), _rng.randf(), 0.0, 0.0]
-				for q: int in 20:
-					buf[o + q] = row[q]
-				o += 20
+				buf.append_array(PackedFloat32Array([t.basis.x.x, t.basis.y.x, t.basis.z.x, p.x, t.basis.x.y, t.basis.y.y, t.basis.z.y, p.y,
+						t.basis.x.z, t.basis.y.z, t.basis.z.z, p.z, c.r, c.g, c.b, 1.0, _rng.randf(), _rng.randf(), 0.0, 0.0]))
 			var lods: Array = v["lods"]
 			var ends: Array = v["ends"]
 			var cast: int = int(v["shadow"])
@@ -536,6 +541,7 @@ func _scatter(p: Dictionary) -> void:
 	var faces_road: bool = bool(p.get("faces_road", false))
 	var bias: float = float(p.get("bias", 1.0)) # above 1 gathers props towards the road
 	var skirt: String = p.get("skirt", "")
+	var in_tea: float = float(p.get("in_tea", 1.0))
 	var sea: float = float(_venue.get("sea_level", -1.0e6))
 	var low: float = float(p.get("above_sea", 2.6))
 	var s0: float = _track.min_s() + 20.0
@@ -548,7 +554,11 @@ func _scatter(p: Dictionary) -> void:
 			continue
 		if dd < 1.0 and _track.has_guardrail(s, int(sg)):
 			continue
+		if in_tea < 1.0 and _tea_field(s, sg) and _rng.randf() >= in_tea:
+			continue
 		var x: float = sg * (_edge + dd)
+		if not _clear.is_empty() and dd < 40.0 and _is_taken(s, x):
+			continue
 		var gp: Vector3 = _track.ground_point(s, x)
 		if gp.y < sea + low:
 			continue
@@ -570,6 +580,8 @@ func _scatter(p: Dictionary) -> void:
 		if lean > 0.0:
 			b = Basis(Quaternion(Vector3.UP, Vector3.UP.lerp(up, lean).normalized())) * b
 		_put(kind, s, Transform3D(b, gp - Vector3.UP * sink * k), (tint[0] as Color).lerp(tint[1] as Color, _rng.randf()), reach)
+		if p.has("clear"):
+			(_clear.get_or_add(int(floorf(s / 16.0)), []) as Array).append(Vector3(s, x, float(p["clear"])))
 		if radius > 0.0 and bool(p.get("breakable", false)):
 			_tag_last(s, x)
 		if skirt != "" and k > (float(sc[0]) + float(sc[1])) * 0.5: # smaller growth seats big shrubs in the ground
@@ -580,6 +592,58 @@ func _scatter(p: Dictionary) -> void:
 		# stones a wheel can roll over are not obstacles
 		if radius > 0.0 and dd - radius * k < SOLID_REACH and (kind != "rock" or k > 0.35):
 			_track.add_obstacle(s, x, radius * k, kind, bool(p.get("breakable", false)))
+
+
+## Lays out the tea fields of the road before anything is placed, so that other plants can keep out of them.
+func _mark_tea() -> void:
+	for prop: Dictionary in _venue["props"]:
+		if prop["kind"] == "tea":
+			_tea = IndiaPlants.tea_fields(_track, prop)
+	for e: int in 2:
+		_tea_at[e].resize(0 if _tea.is_empty() else int((_track.max_s() - _track.min_s()) / 4.0) + 2)
+	for f: Vector3 in _tea:
+		for i: int in range(int((f.x - _track.min_s()) / 4.0), int((f.y - _track.min_s()) / 4.0) + 1):
+			_tea_at[int(f.z > 0.0)][i] = 1
+
+
+func _tea_field(s: float, side: float) -> bool:
+	var row: PackedByteArray = _tea_at[int(side > 0.0)]
+	return not row.is_empty() and row[clampi(int((s - _track.min_s()) / 4.0), 0, row.size() - 1)] == 1
+
+
+func _is_taken(s: float, x: float) -> bool:
+	for k: int in 3:
+		for c: Vector3 in _clear.get(int(floorf(s / 16.0)) - 1 + k, []):
+			if Vector2(c.x - s, c.y - x).length() < c.z:
+				return true
+	return false
+
+
+## Boats drawn up on the sand, prow to the sea: "shore" = [lowest, highest] metres above the water,
+## "every" = [metres between groups min, max], "group" = [boats min, max], "gap" = metres from boat to boat.
+func _beach(p: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new() # its own, so the rest stays where it is
+	rng.seed = _track.track_seed + 6121
+	var sg: float = float(p["side"])
+	var sea: float = float(_venue["sea_level"])
+	var s: float = _track.min_s() + 60.0
+	while s < _track.max_s() - 80.0:
+		for i: int in rng.randi_range(p["group"][0], p["group"][1]):
+			s += float(p["gap"]) * rng.randf_range(0.85, 1.5)
+			var want: float = sea + rng.randf_range(p["shore"][0], p["shore"][1])
+			var d: float = float(p["d"][0])
+			while d < float(p["d"][1]) and _track.ground_point(s, sg * (_edge + d)).y > want:
+				d += 1.5
+			var x: float = sg * (_edge + d)
+			var gp: Vector3 = _track.ground_point(s, x)
+			if d >= float(p["d"][1]) or gp.y < sea + 0.3:
+				continue
+			var out: Vector3 = _track.ground_point(s, x + sg * 3.0) - _track.ground_point(s, x - sg * 3.0)
+			var z: Vector3 = out.rotated(Vector3.UP, rng.randf_range(-0.35, 0.35)).normalized()
+			var b := Basis(Vector3.UP.cross(z).normalized(), z.cross(Vector3.UP.cross(z)).normalized(), z)
+			b = b * Basis(Vector3.BACK, rng.randf_range(-0.16, 0.16)) * Basis.from_scale(Vector3.ONE * rng.randf_range(p["scale"][0], p["scale"][1]))
+			_put(p["kind"], s, Transform3D(b, gp - Vector3.UP * 0.12), Color.WHITE.darkened(rng.randf() * 0.25), float(p.get("range", FAR)))
+		s += rng.randf_range(p["every"][0], p["every"][1])
 
 
 ## Runs of pieces end to end (fences, barriers, cliff faces): "line" = [piece length, run length min, max, gap min, max].

@@ -71,3 +71,13 @@ empty horizons. Stand-ins must never appear in a finished screen; use a photo-li
 - `tools/modeling/road_kit_in.py` (Blender) and `road_kit_pack.gd` make the kit in `assets/models/road/kit_*.res`; one shader,
   `road_kit.gdshader`, draws it all. `scripts/data/road_kit.gd` says which road uses what.
 - Horizon ridge and bounce light per road: "lighting" in the road file, laid over `Graphics.LIGHTING`.
+
+## Plants and props of the four country roads
+- `scripts/road/india_plants.gd`: coconut palms (coast), palmyra (gorge), tea rows (hills), made by `tools/modeling/palms_tea.py`.
+  Near mesh to 42 m, light mesh to 115 m, then one flat picture of four sides (`plant_far`). Colours come from "flora".
+- Tea: `tea_fields()` lays out the fields first; other props say with "in_tea" (0..1) how many of them may stand in one.
+  Rows get wider and clumps longer away from the road, so a 60 m deep field stays near 43,000 clumps.
+- `scripts/road/india_props.gd`: boats, tea stall, salt heaps, boulder stacks and hills (only `rockA`, the one scan that is
+  closed all round).
+- "shore" in a props entry draws things up on the beach; "clear" keeps other plants off the ground of a stall.
+- Before adding to a road, compare `scenes/test_road.tscn -- load=1`: pieces per kind, triangles and calls ahead of a rider.

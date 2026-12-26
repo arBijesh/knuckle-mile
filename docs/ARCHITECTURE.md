@@ -35,6 +35,7 @@ A road:    scripts/road/road_track.gd, scenery.gd (placing, batching, plants), r
            town.gd (the city); road_part.gd and road_shape.gd are their shared base and mesh builder.
            Data: scripts/data/venues.gd and one file per road in scripts/data/roads/; road_words.gd (all words on boards),
            road_kit.gd (extra roadside pieces), traffic_mix.gd (which vehicles on which road).
+           india_plants.gd (palms, tea) and india_props.gd (boats, stall, salt, boulders) are asked by kind.
            Proof that a change left a road as it was: scenes/test_road.tscn -- hash=1 before and after.
 B riding:  scripts/bike/bike_base.gd, player_bike.gd, bike_visual.gd, chase_camera.gd
 C combat:  scripts/combat/combat.gd, crash.gd, scripts/ai/rival.gd, traffic.gd, police.gd

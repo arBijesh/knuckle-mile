@@ -2,6 +2,7 @@ extends Node3D
 ## Renders venues to PNG and measures them, then quits.
 ## godot --path . res://scenes/test_road.tscn -- venues=saltpan,cutter tag=v1 shots=900,2600 len=5000 fps=1 gfx=high
 ## check=1 runs geometry checks only and works headless. hash=1 prints a fingerprint of everything on the road (headless too).
+## load=1 lists how many of each kind stand there and what a rider has ahead in triangles and draw calls (headless too).
 
 var _track: RoadTrack = null
 var _cam: Camera3D = null
@@ -45,6 +46,9 @@ func _run() -> void:
 		if _args.has("hash"):
 			_print_hash(id)
 			continue
+		if _args.has("load"):
+			_print_load(id)
+			continue
 		_check(id)
 		if _args.has("check"):
 			continue
@@ -57,6 +61,36 @@ func _run() -> void:
 		if _args.has("fps"):
 			await _ride(id)
 	get_tree().quit()
+
+
+## Counts what Scenery has in range ahead of a rider, before the camera or the ground hides any of it.
+func _print_load(id: String) -> void:
+	print("  placed %s: %s" % [id, _track.scenery._count])
+	var tris: Dictionary[String, float] = {}
+	var calls: Dictionary[String, float] = {}
+	const STOPS := 12
+	for i: int in STOPS:
+		var t: Transform3D = _track.sample(_track.length * (i + 0.5) / STOPS)
+		for c: Node in _track.scenery.get_children():
+			var g := c as GeometryInstance3D
+			var to: Vector3 = g.position - t.origin
+			if to.dot(-t.basis.z) < -20.0 or to.length() < g.visibility_range_begin or (g.visibility_range_end > 0.0 and to.length() > g.visibility_range_end):
+				continue
+			var mm: MultiMesh = (g as MultiMeshInstance3D).multimesh if g is MultiMeshInstance3D else null
+			var mesh: Mesh = mm.mesh if mm != null else ((g as MeshInstance3D).mesh if g is MeshInstance3D else null)
+			if mesh == null or mesh.get_surface_count() == 0:
+				continue
+			var mat := mesh.surface_get_material(0) as ShaderMaterial
+			var key: String = mat.shader.resource_path.get_file().get_basename() if mat != null else "other"
+			if g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+				key = "shadow only"
+			tris[key] = tris.get(key, 0.0) + mesh.get_faces().size() / 3.0 * (mm.instance_count if mm != null else 1) / STOPS
+			calls[key] = calls.get(key, 0.0) + float(mesh.get_surface_count()) / STOPS
+	var line := PackedStringArray()
+	for key: String in tris:
+		line.append("%s %d k / %d" % [key, roundi(tris[key] / 1000.0), roundi(calls[key])])
+	print("  ahead %s: %d k triangles, %d calls (%s)" % [id, roundi(tris.values().reduce(func(a: float, b: float) -> float: return a + b) / 1000.0),
+			roundi(calls.values().reduce(func(a: float, b: float) -> float: return a + b)), ", ".join(line)])
 
 
 ## Compare this output before and after a change that must not alter a road.
