@@ -1013,6 +1013,8 @@ func _posts(mesh: Mesh, xfs: Array[Transform3D], reach: float) -> void:
 	var o: Vector3 = xfs[0].origin
 	for i: int in xfs.size():
 		mm.set_instance_transform(i, Transform3D(xfs[i].basis, xfs[i].origin - o))
+	if RoadFingerprint.on:
+		mm.set_meta(&"placed", xfs)
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.position = o
@@ -1568,6 +1570,8 @@ func _group(mesh: Mesh, list: Array) -> MultiMeshInstance3D:
 		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - origin))
 		mm.set_instance_color(i, list[i][1])
 		mm.set_instance_custom_data(i, list[i][2])
+	if RoadFingerprint.on:
+		mm.set_meta(&"placed", list)
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.position = origin

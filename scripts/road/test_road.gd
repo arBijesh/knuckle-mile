@@ -1,7 +1,7 @@
 extends Node3D
 ## Renders venues to PNG and measures them, then quits.
 ## godot --path . res://scenes/test_road.tscn -- venues=saltpan,cutter tag=v1 shots=900,2600 len=5000 fps=1 gfx=high
-## check=1 runs geometry checks only and works headless.
+## check=1 runs geometry checks only and works headless. hash=1 prints a fingerprint of everything on the road (headless too).
 
 var _track: RoadTrack = null
 var _cam: Camera3D = null
@@ -21,6 +21,7 @@ func _run() -> void:
 	if _args.has("venues"):
 		ids.assign(Array(_args["venues"].split(",")))
 	var length: float = float(_args.get("len", "5000"))
+	RoadFingerprint.on = _args.has("hash")
 	_cam = Camera3D.new()
 	_cam.fov = 75.0
 	_cam.far = 4000.0
@@ -41,6 +42,9 @@ func _run() -> void:
 		_vp.add_child(_track)
 		_track.build(Venues.get_venue(id), length, int(_args.get("seed", str(Venues.seed_for(id)))))
 		print("%s: built in %d ms, %d nodes, %d crests, %d crossings" % [id, _track.build_ms, _track.scenery.get_child_count(), _track.crests.size(), _track.crossings.size()])
+		if _args.has("hash"):
+			_print_hash(id)
+			continue
 		_check(id)
 		if _args.has("check"):
 			continue
@@ -53,6 +57,20 @@ func _run() -> void:
 		if _args.has("fps"):
 			await _ride(id)
 	get_tree().quit()
+
+
+## Compare this output before and after a change that must not alter a road.
+func _print_hash(id: String) -> void:
+	var f: Dictionary = RoadFingerprint.of(_track)
+	for key: String in f:
+		print("  hash %s %s: %s" % [id, key, f[key]])
+	var cars := Traffic.new()
+	cars.visuals_enabled = false
+	add_child(cars)
+	cars.setup(_track, [] as Array[BikeBase], 2, 4242)
+	var list: Array = cars.vehicles.map(func(v: Traffic.Vehicle) -> Array: return [v.kind, v.s, v.x, v.dir, v.paint, v.mass_kg, v.across])
+	print("  hash %s traffic: %d %s" % [id, list.size(), var_to_str(list).md5_text()])
+	cars.queue_free()
 
 
 func _place(s: float, height: float = 1.75, x: float = 1.5) -> void:
