@@ -392,8 +392,8 @@ func _choose_lane(want_x: float, v: float) -> Array:
 					cost += 40.0
 				continue
 			var gap: float = absf(c - o.x)
-			if ds < 2.2 and gap < 1.1:
-				cost += 7.0 * (1.1 - gap)
+			if ds < 2.2 and gap < 1.4:
+				cost += 7.0 * (1.4 - gap)
 			elif gap < 1.0 and speed > o.speed + 0.5:
 				var t: float = (ds - 2.0) / (speed - o.speed)
 				if t < 3.2:

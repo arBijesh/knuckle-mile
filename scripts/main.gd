@@ -247,7 +247,7 @@ func _autotest(args: PackedStringArray) -> void:
 	# A test window is rarely in front, and test races must never touch the player's own save.
 	_testing = true
 	Save.path = "user://autotest_save.json"
-	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0", "bike": ""}
+	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0", "bike": "", "clean": "0"}
 	for a in args:
 		if a.contains("="):
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
@@ -265,6 +265,7 @@ func _autotest(args: PackedStringArray) -> void:
 	if float(opt["left"]) > 0.0:
 		race.player.s = race.track.length - float(opt["left"])
 	_keep_3d = opt["keep3d"] == "1"
+	ui.visible = opt["clean"] != "1"       # pictures without the meters
 	if opt["menus"] == "1":
 		await _check_roam_menus()
 	# break=wreck or break=bust: free roam must put the player back on the road by itself.

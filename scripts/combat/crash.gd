@@ -20,6 +20,8 @@ const HARD_LANDING := 25.0      ## fall speed in m/s that gives full landing eff
 ## A straight landing is always survivable. Sideways motion and wobble are what throw a rider.
 const CROOKED_LANDING := 15.0
 const VAULT := 2.3              ## metres; over anything lower a rider is thrown, against anything taller he stops
+const BARS := 0.80              ## metres between two upright bikes whose bars just touch
+const LEANING := 0.65           ## metres more, at most, when one leans over into the other
 const SHOVE_CREDIT := 3.0       ## seconds a shove counts toward a takedown
 
 var track: Node3D
@@ -264,7 +266,7 @@ func _against_bikes(dt: float) -> void:
 			continue
 		for j: int in range(i + 1, bikes.size()):
 			var b: BikeBase = bikes[j]
-			if absf(a.s - b.s) > 2.0 or absf(a.x - b.x) > 0.85 or not up(b) or b.protected:
+			if absf(a.s - b.s) > 2.0 or absf(a.x - b.x) > BARS + LEANING or not up(b) or b.protected:
 				continue
 			if absf(a.h - b.h) > 1.1:
 				continue
@@ -300,18 +302,22 @@ func _pair(a: BikeBase, b: BikeBase, dt: float) -> void:
 		if ds > 1.45:
 			return
 	# Bar to bar: push apart, the lighter bike further.
-	var pen: float = 0.72 - absf(dx)
+	# A rider hanging into the bend needs the room of his body, not of his wheels.
+	var dir: float = signf(dx) if dx != 0.0 else 1.0
+	var over: float = clampf((sin(a.lean) - sin(b.lean)) * dir * 0.95, 0.0, LEANING)
+	var pen: float = BARS + over - absf(dx)
 	if pen <= 0.0:
 		return
-	var dir: float = signf(dx) if dx != 0.0 else 1.0
-	var rate: float = minf(pen, 4.0 * dt)
+	var hard: float = clampf((BARS - absf(dx)) / 0.10, 0.0, 1.0)       # shoulders give, bars do not
+	var rate: float = minf(pen, lerpf(2.2, 4.0, hard) * dt)
 	a.x -= dir * rate * mb / (ma + mb)
 	b.x += dir * rate * ma / (ma + mb)
 	var toward: float = (a.lateral_v - b.lateral_v) * dir
 	if toward > 0.0:
-		a.lateral_v -= dir * toward * 1.2 * mb / (ma + mb)
-		b.lateral_v += dir * toward * 1.2 * ma / (ma + mb)
-		if toward > 1.5:
+		var back: float = lerpf(0.5, 1.2, hard)
+		a.lateral_v -= dir * toward * back * mb / (ma + mb)
+		b.lateral_v += dir * toward * back * ma / (ma + mb)
+		if toward > 1.5 and hard > 0.0:
 			_puff(a, "scrape", pos, Vector3.UP, clampf(toward / 6.0, 0.1, 1.0))
 
 
