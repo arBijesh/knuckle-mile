@@ -166,7 +166,8 @@ func _foot(block: Array, stand: Transform3D, mid: float, sg: float, box: AABB, o
 		var kind: int = 2 if i == stairs else own.randi() % 2
 		@warning_ignore("integer_division")
 		var trade: int = _trades(own, last) / 100
-		var data := Color(fposmod(here, float(_venue["lamps"]["every"]) * 2.0), sg, own.randf(), trade * 111.0)
+		var seed_part: float = (floorf(own.randf() * 24.0) * 4.0 + shops.size() % 4 + 0.5) / 97.0 # closed neighbours never carry the same board
+		var data := Color(fposmod(here, float(_venue["lamps"]["every"]) * 2.0), sg, seed_part, trade * 111.0)
 		(fronts.get_or_add("front|%d|%d" % [kind, int(floorf(mid / 128.0))], []) as Array).append([at, block[1], data])
 		shops.append([at, data, trade, here, 2])
 

@@ -48,7 +48,7 @@ void fragment() {
 		c = mix(c, mix(wash.gbr, vec3(0.40, 0.36, 0.30), 0.6) * 0.7, smoothstep(0.68, 0.74, nB.b) * 0.7); // an older coat
 		// rain has run down from the roof edges and off the ledges
 		float fine = texture(noise_tex, vec2((lp.x + lp.z) * 1.4, lp.y * 0.06) - ins.z).r, where = texture(noise_tex, vec2(lp.x * 0.06, 0.3) + ins.z * 5.0).b;
-		float wet = smoothstep(0.46, 0.74, drip * 0.72 + fine * 0.28 + (part > 0.5 ? 0.05 : 0.0)) * smoothstep(0.36, 0.60, where) * step(abs(n.y), 0.5);
+		float wet = smoothstep(0.43, 0.70, drip * 0.72 + fine * 0.28 + (part > 0.5 ? 0.05 : 0.0)) * smoothstep(0.30, 0.54, where) * step(abs(n.y), 0.5);
 		c = mix(c, c * 0.35 + vec3(0.018, 0.019, 0.016), wet * (lp.y > 3.8 ? 0.85 : 0.45));
 	} else if (part < 2.5) {
 		c = wood * mix(0.75, 1.2, nB.g) * (lp.y > 4.0 && u.x < 0.5 ? 1.6 : 1.0);

@@ -55,7 +55,7 @@ void fragment() {
 		float run = texture(noise_tex, vec2(along * 0.34, lp.y * 0.016) + ins.z).g, fine = texture(noise_tex, vec2(along * 1.3, lp.y * 0.045) - ins.z).r;
 		float where = texture(noise_tex, vec2(along * 0.045, 0.3) + ins.z * 5.0).b; // only parts of a wall stay wet
 		float from_top = exp((lp.y - high) * 0.42), from_sill = 1.0 - fract((4.25 - lp.y) / 3.0);
-		float wet = smoothstep(0.46, 0.74, run * 0.72 + fine * 0.28 + from_top * 0.20) * smoothstep(0.36, 0.60, where + from_top * 0.12);
+		float wet = smoothstep(0.43, 0.70, run * 0.72 + fine * 0.28 + from_top * 0.20) * smoothstep(0.30, 0.54, where + from_top * 0.12);
 		c = mix(c, c * 0.35 + vec3(0.018, 0.019, 0.016), wet * clamp(from_top + from_sill * 0.45, 0.0, 1.0) * 0.85 * step(abs(n.y), 0.5));
 	}
 	c *= mix(0.80, 1.10, nB.r) * mix(0.50, 1.0, smoothstep(0.0, 1.6, lp.y));
