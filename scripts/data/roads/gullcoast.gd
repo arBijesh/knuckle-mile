@@ -1,11 +1,11 @@
 extends RefCounted
-## Gull Coast. What the fields mean is written at the top of scripts/data/venues.gd.
+## Neithal Karai. What the fields mean is written at the top of scripts/data/venues.gd.
 
 
 static func data() -> Dictionary:
 	return {
-		"id": "gullcoast", "name": "Gull Coast",
-		"blurb": "Fast sweepers above the water, last light in your eyes.",
+		"id": "gullcoast", "name": "Neithal Karai",
+		"blurb": "Fast sweepers above the water, first light in your eyes.",
 		"terrain": "coast", "night": false, "sea_level": 0.0, # set by RoadTrack: just below the lowest point of the road
 		"road": {
 			"straight": [70.0, 230.0], "radius": [170.0, 380.0], "angle_deg": [28.0, 72.0],

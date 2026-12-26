@@ -15,13 +15,13 @@ static func make(id: String, p_tier: int) -> VenueCard:
 	c.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	c.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	c.custom_minimum_size = Vector2(300, 380)
+	c.custom_minimum_size = Vector2(300, 414)
 	var art := RoadView.make(id)
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	art.offset_left = 8
 	art.offset_top = 8
 	art.offset_right = -8
-	art.offset_bottom = -132
+	art.offset_bottom = -166
 	c.add_child(art)
 	c.focus_entered.connect(func() -> void: c.queue_redraw(); UIKit.sound(c, "ui_move"))
 	c.focus_exited.connect(c.queue_redraw)
@@ -37,7 +37,8 @@ func _draw() -> void:
 	var ink := UIKit.INK if on else UIKit.BONE
 	var f := UIKit.font("display")
 	var g := UIKit.font("body")
-	draw_string(f, Vector2(22, size.y - 82), VenueInfo.title(venue), HORIZONTAL_ALIGNMENT_LEFT, size.x - 40, 34, ink)
+	draw_string(f, Vector2(22, size.y - 116), VenueInfo.title(venue), HORIZONTAL_ALIGNMENT_LEFT, size.x - 40, 34, ink)
+	draw_string(g, Vector2(22, size.y - 78), VenueInfo.tamil(venue), HORIZONTAL_ALIGNMENT_LEFT, size.x - 40, 26, ink)
 	if roam:
 		draw_string(g, Vector2(22, size.y - 34), "%d km, open" % Save.TIER_LENGTH_KM[-1], HORIZONTAL_ALIGNMENT_LEFT, size.x - 40, 24,
 			ink if on else UIKit.MUTED)

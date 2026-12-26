@@ -57,7 +57,6 @@ var _last_key: String = ""
 var _firs: Dictionary[Vector3i, Array] = {} ## cell along the road, band, side -> [kind, transform]
 var _breakables: Dictionary[String, Array] = {} ## road position -> [[MultiMesh, index, foot], ...]
 var _falling: Array[Array] = [] ## [MultiMesh, index, foot, how it stood, axis, up, seconds]
-var _font: Font = null
 var _clump := FastNoiseLite.new()
 var _grass_nodes: Array[MultiMeshInstance3D] = []
 var _grass_layouts: Array = [] ## [ring][layout][lod] -> MultiMesh
@@ -83,7 +82,6 @@ func populate(track: RoadTrack) -> void:
 	_clump.seed = track.track_seed + 17
 	_clump.frequency = 1.0
 	_clump.fractal_octaves = 2
-	_font = RoadAssets.font()
 	_prop_mat = RoadAssets.shader_material("road_prop")
 
 	_boards = RoadBoards.new(self)
@@ -106,6 +104,7 @@ func populate(track: RoadTrack) -> void:
 		_crossings._cross_streets()
 	_hardware._overheads()
 	_boards._billboards()
+	_boards._name_boards()
 	_mark_tea()
 	for prop: Dictionary in _venue["props"]:
 		if prop["kind"] == "tea":
@@ -152,7 +151,7 @@ func _variants(kind: String) -> Array:
 			var sh := RoadShape.new()
 			if not (_hardware.shape(sh, kind) or _boards.shape(sh, kind) or _crossings.shape(sh, kind) or _town.shape(sh, kind)):
 				push_warning("Scenery: unknown prop '%s'" % kind)
-			out = [{"lods": [sh.mesh(_prop_mat)], "ends": [], "shadow": 0, "tinted": true}]
+			out = [{"lods": [_boards.face(sh.mesh(_prop_mat), kind)], "ends": [], "shadow": 0, "tinted": true}]
 		if out.is_empty():
 			push_warning("Scenery: no model for '%s', leaving it out" % kind)
 		_kinds[kind] = out

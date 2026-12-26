@@ -439,9 +439,7 @@ func _tick_close_pass() -> void:
 func _open_road() -> void:
 	player.s = ROAM_START
 	player.place()
-	for l: Label3D in track.find_children("*", "Label3D", true, false):
-		if l.text == "FINISH" and l.get_parent() is MeshInstance3D:
-			(l.get_parent() as MeshInstance3D).visible = false
+	RoadSigns.hide_finish(get_tree())
 	var road: Variant = track.get("_road_mat")
 	if road is ShaderMaterial:
 		(road as ShaderMaterial).set_shader_parameter("finish_s", -100000.0)

@@ -4,7 +4,9 @@ shader_type spatial;
 // INSTANCE_CUSTOM = (road distance modulo two lamp spacings, side, seed, one digit per shop).
 render_mode specular_schlick_ggx;
 #include "res://assets/shaders/road_town.gdshaderinc"
-uniform sampler2D sign_tex : repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D sign_tex : source_color, repeat_disable, filter_linear_mipmap_anisotropic; // sheet of painted shop boards
+uniform sampler2D sign_surf : hint_default_white, repeat_disable, filter_linear_mipmap_anisotropic;
+uniform vec4 names[20]; // where a board lies on the sheet: two for each trade, then four for closed shops
 uniform float gap = 4.2;
 varying vec3 lp;
 varying vec3 ln;
@@ -60,18 +62,15 @@ void fragment() {
 		c = mix(c, vec3(0.19, 0.15, 0.11), smoothstep(0.66, 0.72, texture(noise_tex, UV * 0.8 + ins.z).b) * smoothstep(0.5, 0.62, nB.b) * 0.3 * step(-0.01, lp.z)); // chipped paint
 		rough = 0.42;
 	} else if (part < 3.5) { // name board
-		float name = kind.y * 2.0 + step(0.5, h.x);
-		float small = mix(1.0, 1.35, fract(h.x * 7.0)); // not every painter wrote as large
-		vec2 q = (UV - 0.5) * small + 0.5;
-		float text = texture(sign_tex, vec2(q.x, (name + 1.0 - clamp(q.y, 0.03, 0.97)) / 16.0)).r;
-		vec3 ink = dot(wood, vec3(0.333)) > 0.12 ? vec3(0.035, 0.03, 0.028) : mix(vec3(0.72, 0.66, 0.52), vec3(0.62, 0.40, 0.10), step(0.6, u.y));
-		vec2 rim = abs(UV - 0.5) * vec2(4.86, 0.6);
-		float line = smoothstep(2.355, 2.365, max(rim.x, rim.y + 2.105)) * (1.0 - smoothstep(2.375, 2.385, max(rim.x, rim.y + 2.105)));
-		c = mix(wood * mix(0.8, 1.15, nB.g), ink, max(text, line));
-		rough = 0.45;
-		// open shops light their boards: either from the small lamps above, or the letters themselves
+		int name = int(kind.y) + (h.x < 0.5 ? 0 : 8);
+		if (state > 7.5) name = 16 + int(mod(floor(ins.z * 97.0) + unit, 4.0));
+		vec2 q = names[name].xy + names[name].zw * vec2(UV.x, 1.0 - UV.y);
+		vec4 face = texture(sign_surf, q);
+		c = texture(sign_tex, q).rgb;
+		rough = face.z;
+		// open shops light their boards: painted ones from the small lamps above, plastic ones from inside
 		float pools = 0.35 + 0.65 * pow(0.5 + 0.5 * cos((UV.x * 4.86 + 0.32 - 1.1) / 1.65 * 6.2832), 2.0);
-		glow = open * (c * warm * 2.6 * pools * mix(0.5, 1.0, UV.y) + step(0.72, h.y) * text * mix(warm, vec3(0.75, 0.9, 1.0), step(0.86, h.y)) * 1.1);
+		glow = open * c * mix(warm * 0.9 * pools * mix(0.5, 1.0, UV.y), c * 1.3, face.a);
 	} else if (part < 4.5) { // awning
 		vec3 dye = pick(h.x, vec3(0.13, 0.018, 0.015), vec3(0.014, 0.060, 0.036), vec3(0.016, 0.034, 0.085), vec3(0.17, 0.145, 0.10));
 		float stripe = step(0.45, u.y) * step(0.5, fract(UV.x / 0.6109));

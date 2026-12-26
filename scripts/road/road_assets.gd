@@ -172,15 +172,6 @@ static func shader_material(shader_name: String) -> ShaderMaterial:
 	return m
 
 
-static func font() -> Font:
-	for path: String in _scan("res://assets/fonts"):
-		if path.get_extension().to_lower() in ["ttf", "otf"]:
-			var f: Font = ResourceLoader.load(path) as Font
-			if f != null:
-				return f
-	return ThemeDB.fallback_font
-
-
 ## A prepared model from assets/models/road (built by road_cache.gd), or null. Plants and rocks come without materials.
 static func model(id: String) -> Mesh:
 	return _mesh_at("res://assets/models/road/%s.res" % id)

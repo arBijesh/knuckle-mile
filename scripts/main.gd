@@ -247,7 +247,7 @@ func _autotest(args: PackedStringArray) -> void:
 	# A test window is rarely in front, and test races must never touch the player's own save.
 	_testing = true
 	Save.path = "user://autotest_save.json"
-	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0", "bike": "", "clean": "0"}
+	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0", "bike": "", "clean": "0", "pages": "0"}
 	for a in args:
 		if a.contains("="):
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
@@ -255,6 +255,8 @@ func _autotest(args: PackedStringArray) -> void:
 	var hands: bool = opt["hands"] == "1"
 	if Bikes.has(opt["bike"]):
 		Save.current_bike = opt["bike"]
+	if opt["pages"] == "1":
+		await _shoot_pages(opt["shots"])
 	if opt["roam"] == "1":
 		await start_roam(opt["venue"], not hands)
 	else:
@@ -327,6 +329,19 @@ func _autotest(args: PackedStringArray) -> void:
 	print("AUTOTEST t=%.1f s=%.0f place=%d speed=%.0f km/h state=%d frames=%d median=%.1f ms p99=%.1f ms" % [race.time, race.player.s,
 		race.place_of(race.player), race.player.speed * 3.6, race.player.state, frames.size(), frames[frames.size() / 2], frames[int(frames.size() * 0.99)]])
 	_quit()
+
+
+## pages=1: pictures of the menus before the drive, to see that words and prices fit and every letter is there.
+func _shoot_pages(dir: String) -> void:
+	var pages: Dictionary[String, Callable] = {"venues": ui.show_venues, "roads": ui.show_roads, "garage": ui.show_garage,
+		"results": ui.show_results.bind({"venue": "pinehollow", "tier": 2, "place": 2, "prize": 2400, "fine": 300, "cash_after": 30000, "time": 251.3, "qualified": true})}
+	for id: String in pages:
+		pages[id].call()
+		await get_tree().create_timer(1.2).timeout
+		if dir != "" and DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/page_%s.png" % [dir, id])
+	print("AUTOTEST pages: %s" % ", ".join(pages.keys()))
 
 
 ## Steers toward the right-hand lane with key presses and throws a punch now and then.

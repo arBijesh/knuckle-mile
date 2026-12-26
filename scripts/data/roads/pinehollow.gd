@@ -1,10 +1,10 @@
 extends RefCounted
-## Pine Hollow. What the fields mean is written at the top of scripts/data/venues.gd.
+## Mugilmalai Ghat. What the fields mean is written at the top of scripts/data/venues.gd.
 
 
 static func data() -> Dictionary:
 	return {
-		"id": "pinehollow", "name": "Pine Hollow",
+		"id": "pinehollow", "name": "Mugilmalai Ghat",
 		"blurb": "The hills throw you. The trees catch you.",
 		"terrain": "forest", "night": false,
 		"road": {

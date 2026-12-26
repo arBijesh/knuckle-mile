@@ -1,19 +1,19 @@
 class_name VenueInfo
 extends RefCounted
-## Menu copy for the five venues. Road data lives in scripts/data/venues.gd.
+## Menu copy for the five venues; the Tamil names are those of SignsIn.PLACES. Road data lives in scripts/data/venues.gd.
 
 const ORDER: Array[String] = ["saltpan", "cutter", "pinehollow", "gullcoast", "ironside"]
 const INFO := {
-	"saltpan": {"name": "Saltpan Flats", "road": "Long straights, blind crests",
+	"saltpan": {"name": "Venpaalai", "ta": "வெண்பாலை", "road": "Long straights, blind crests",
 		"text": "Nothing to hit out here except each other. Watch the rises: you cannot see what is coming over them."},
-	"cutter": {"name": "Cutter's Gorge", "road": "Tight bends, rock walls",
+	"cutter": {"name": "Semparai Ghat", "ta": "செம்பாறை", "road": "Tight bends, rock walls",
 		"text": "The road was cut by hand and it shows. Brake early, then put someone into the wall."},
-	"pinehollow": {"name": "Pine Hollow", "road": "Rolling hills, jumps",
-		"text": "Up, over and into the trees. Land straight or land badly."},
-	"gullcoast": {"name": "Gull Coast", "road": "Fast, sweeping curves",
+	"pinehollow": {"name": "Mugilmalai Ghat", "ta": "முகில்மலை", "road": "Rolling hills, jumps",
+		"text": "Up into the clouds and over the top. Land straight or land badly."},
+	"gullcoast": {"name": "Neithal Karai", "ta": "நெய்தல் கரை", "road": "Fast, sweeping curves",
 		"text": "Sea on one side, traffic on the other. The long bends reward whoever lifts last."},
-	"ironside": {"name": "Ironside", "road": "Crossings, heavy traffic",
-		"text": "Night shift at the foundries. Every crossing is a coin toss, and the law knows the short cuts."},
+	"ironside": {"name": "Allangadi", "ta": "அல்லங்காடி", "road": "Crossings, heavy traffic",
+		"text": "The night market never closes. Every crossing is a coin toss, and the law knows the short cuts."},
 }
 
 
@@ -23,6 +23,10 @@ static func of(id: String) -> Dictionary:
 
 static func title(id: String) -> String:
 	return String(of(id)["name"])
+
+
+static func tamil(id: String) -> String:
+	return String(of(id)["ta"])
 
 
 ## In-game photograph for a venue, or null if none has been captured yet.

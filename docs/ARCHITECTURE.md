@@ -5,17 +5,17 @@ original to this project. Do not add names, characters, dialogue, track layouts,
 other game, and no real manufacturer or police-force marks.
 
 ## Premise
-The Mile is an illegal circuit run on public backroads of the fictional state of Calder. Finish in the
+The Mile is an illegal circuit run on public backroads of the fictional Five Lands. Finish in the
 top 4 to qualify and get paid. Riders hit each other; everybody remembers it.
 
 ## Venues (5, each with its own look and road character)
 | id | name | look | road |
 |---|---|---|---|
-| saltpan | Saltpan Flats | desert, golden hour | long straights, crests |
-| cutter | Cutter's Gorge | red rock canyon, midday | tight bends, cliffs |
-| pinehollow | Pine Hollow | forest, overcast | rolling hills, jumps |
-| gullcoast | Gull Coast | seaside, dusk | sweeping curves |
-| ironside | Ironside | industrial city, night | crossings, dense traffic |
+| saltpan | Venpaalai | desert, golden hour | long straights, crests |
+| cutter | Semparai Ghat | red rock canyon, midday | tight bends, cliffs |
+| pinehollow | Mugilmalai Ghat | forest, overcast | rolling hills, jumps |
+| gullcoast | Neithal Karai | seaside, dusk | sweeping curves |
+| ironside | Allangadi | industrial city, night | crossings, dense traffic |
 
 Three tiers. Each tier runs all 5 venues; top 4 in every venue opens the next tier.
 Tier lengths 5 / 7 / 9 km; tier raises rival pace, traffic and police.
@@ -31,12 +31,14 @@ visual forward is -Z. Units: metres, seconds, m/s, radians.
 
 ## Files and owners (one writer per file)
 A road:    scripts/road/road_track.gd, scenery.gd (placing, batching, plants), road_hardware.gd (posts, edge walls, poles, lamps, stones,
-           frames over the road), road_boards.gd (boards and billboards), road_crossings.gd (side streets, signals),
+           frames over the road), road_boards.gd (all boards beside and over the road), road_crossings.gd (side streets, signals),
            town.gd (the city); road_part.gd and road_shape.gd are their shared base and mesh builder.
-           Data: scripts/data/venues.gd and one file per road in scripts/data/roads/; road_words.gd (all words on boards),
+           Data: scripts/data/venues.gd and one file per road in scripts/data/roads/; road_words.gd (which board stands where),
+           signs_in.gd (every word on them; painted into assets/textures/signs by tools/signs, shown by road_signs.gd),
            road_kit.gd (extra roadside pieces), traffic_mix.gd (which vehicles on which road).
            india_plants.gd (palms, tea) and india_props.gd (boats, stall, salt, boulders) are asked by kind.
            Proof that a change left a road as it was: scenes/test_road.tscn -- hash=1 before and after.
+           Boards, Tamil letters and prices: scenes/test_signs.tscn. Pictures of the menus: autotest pages=1.
 B riding:  scripts/bike/bike_base.gd, player_bike.gd, bike_visual.gd, chase_camera.gd
 C combat:  scripts/combat/combat.gd, crash.gd, scripts/ai/rival.gd, traffic.gd, police.gd
 D audio:   scripts/audio/sfx.gd, engine_audio.gd, music.gd

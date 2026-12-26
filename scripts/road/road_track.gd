@@ -19,6 +19,7 @@ const MAX_GRADE := 0.10
 const SEA_BELOW := 3.0          ## metres of dry land the lowest point of the road keeps above the sea
 const RUMBLE := 4.9             ## length of one group of white bars painted across the road
 const START_LINE_S := 30.0      ## grid forms up on s = 0..26, just behind the line
+const KEEP := -1.0              ## side of the road (sign of x) that traffic going with the race keeps to: -1 left, 1 right
 const OBSTACLE_BUCKET := 25.0
 const REAL_LAMPS := 6
 
