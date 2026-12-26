@@ -15,22 +15,23 @@ static func data() -> Dictionary:
 		},
 		"shoulder": 4.0, "guardrail": false,
 		"surface": {
-			"asphalt": Color(0.42, 0.40, 0.385), "shoulder": Color(0.63, 0.53, 0.42),
+			"asphalt": Color(0.42, 0.40, 0.385), "shoulder": Color(0.54, 0.46, 0.375),
 			"centre": Color(0.84, 0.62, 0.18), "edge": Color(0.82, 0.80, 0.75),
-			"wear": 0.9, "wet": 0.0, "paved_shoulder": 0.0,
+			"wear": 0.9, "wet": 0.0, "paved_shoulder": 0.0, "creep": 0.8,
 		},
 		"ground": {
-			"a": Color(0.64, 0.51, 0.37), "b": Color(0.73, 0.61, 0.46), "rock": Color(0.54, 0.38, 0.28),
+			"a": Color(0.75, 0.74, 0.72), "b": Color(0.47, 0.385, 0.30), "rock": Color(0.52, 0.44, 0.36), # a = salt, b = mud
 			"stone": Color(0.64, 0.55, 0.45), "scrub": Color(0.36, 0.33, 0.23),
-			"edge": Color(0.62, 0.52, 0.41), "strata": 0.6, "mix_b": 0.55, "stones": 0.45, "cover": 0.45,
-			"tex_a": "sand", "tex_b": "dirt",
+			"edge": Color(0.52, 0.44, 0.36), "strata": 0.0, "mix_b": 0.55, "stones": 0.0, "cover": 0.0, "salt": 1.0,
+			"tex_a": "dirt", "tex_b": "sand",
 		},
 		"sun": {"azimuth": -34.0, "elevation": 13.0, "color": Color(1.0, 0.80, 0.58), "energy": 2.6},
 		"ambient": 0.8,
+		"lighting": {"ground": Color(0.46, 0.44, 0.41), "ridge": {"height": 0.004, "mesa": 0.0, "haze": 0.92, "albedo": Color(0.30, 0.27, 0.24)}}, # over Graphics.LIGHTING
 		"sky": {
 			"top": Color(0.24, 0.40, 0.64), "mid": Color(0.60, 0.65, 0.70), "horizon": Color(0.93, 0.79, 0.62),
 			"cloud": Color(0.98, 0.88, 0.78), "cloud_cover": 0.36, "ridge": Color(0.52, 0.44, 0.45),
-			"ridge_height": 0.040, "ridge_mesa": 1.0, "stars": 0.0, "glow": Color(1.0, 0.72, 0.42),
+			"ridge_height": 0.004, "ridge_mesa": 0.0, "stars": 0.0, "glow": Color(1.0, 0.72, 0.42),
 		},
 		"fog": {"color": Color(0.85, 0.72, 0.58), "density": 0.0006, "sun_scatter": 0.25, "aerial": 0.4},
 		"exposure": 1.0,

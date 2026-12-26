@@ -17,7 +17,7 @@ static func data() -> Dictionary:
 		"surface": {
 			"asphalt": Color(0.38, 0.37, 0.365), "shoulder": Color(0.52, 0.40, 0.32),
 			"centre": Color(0.85, 0.64, 0.20), "edge": Color(0.86, 0.85, 0.82),
-			"wear": 0.7, "wet": 0.0, "paved_shoulder": 0.25,
+			"wear": 0.7, "wet": 0.0, "paved_shoulder": 0.25, "creep": 0.7,
 		},
 		"ground": {
 			"a": Color(0.56, 0.38, 0.28), "b": Color(0.65, 0.49, 0.37), "rock": Color(0.57, 0.35, 0.25),
@@ -34,7 +34,7 @@ static func data() -> Dictionary:
 		},
 		"fog": {"color": Color(0.74, 0.74, 0.75), "density": 0.0007, "sun_scatter": 0.05, "aerial": 0.4},
 		"exposure": 0.9,
-		"overhead": "timber_bridge", "overhead_every": [820.0, 1200.0],
+		"overhead": "stone_arch", "overhead_every": [820.0, 1200.0],
 		"flora": {
 			"silver_bush": [Color(0.80, 0.90, 0.62), Color(1.00, 0.92, 0.66)],
 			"bush": [Color(0.70, 0.80, 0.50), Color(0.95, 0.88, 0.58)],

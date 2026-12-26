@@ -6,7 +6,7 @@ static func data() -> Dictionary:
 	return {
 		"id": "gullcoast", "name": "Gull Coast",
 		"blurb": "Fast sweepers above the water, last light in your eyes.",
-		"terrain": "coast", "night": false, "sea_level": -17.0,
+		"terrain": "coast", "night": false, "sea_level": 0.0, # set by RoadTrack: just below the lowest point of the road
 		"road": {
 			"straight": [70.0, 230.0], "radius": [170.0, 380.0], "angle_deg": [28.0, 72.0],
 			"heading_limit_deg": 50.0, "s_curve_chance": 0.45,
@@ -15,22 +15,24 @@ static func data() -> Dictionary:
 		},
 		"shoulder": 2.4, "guardrail": true,
 		"surface": {
-			"asphalt": Color(0.375, 0.37, 0.375), "shoulder": Color(0.49, 0.46, 0.42),
+			"asphalt": Color(0.375, 0.37, 0.375), "shoulder": Color(0.56, 0.49, 0.40),
 			"centre": Color(0.85, 0.63, 0.20), "edge": Color(0.86, 0.85, 0.83),
-			"wear": 0.6, "wet": 0.0, "paved_shoulder": 0.4,
+			"wear": 0.6, "wet": 0.0, "paved_shoulder": 0.4, "creep": 0.6,
 		},
 		"ground": {
-			"a": Color(0.52, 0.44, 0.30), "b": Color(0.43, 0.38, 0.25), "rock": Color(0.42, 0.39, 0.37),
-			"stone": Color(0.47, 0.43, 0.37), "scrub": Color(0.27, 0.27, 0.17),
-			"edge": Color(0.49, 0.45, 0.39), "strata": 0.6, "mix_b": 0.45, "stones": 0.45, "cover": 1.0, "beach": Color(0.62, 0.58, 0.51),
+			"a": Color(0.44, 0.42, 0.24), "b": Color(0.35, 0.40, 0.19), "rock": Color(0.42, 0.39, 0.37),
+			"stone": Color(0.47, 0.43, 0.37), "scrub": Color(0.20, 0.26, 0.13),
+			"edge": Color(0.56, 0.49, 0.40), "strata": 0.6, "mix_b": 0.62, "stones": 0.10, "cover": 0.6, "beach": Color(0.72, 0.655, 0.54),
+			"fields": 1.0, "crop": Color(0.40, 0.52, 0.18),
 			"tex_a": "drygrass", "tex_b": "grass",
 		},
 		"sun": {"azimuth": 44.0, "elevation": 9.5, "color": Color(1.0, 0.70, 0.49), "energy": 2.2},
 		"ambient": 1.0,
+		"lighting": {"ground": Color(0.12, 0.14, 0.07), "ridge": {"height": 0.007, "mesa": 0.0, "haze": 0.88, "albedo": Color(0.05, 0.07, 0.045)}}, # over Graphics.LIGHTING
 		"sky": {
 			"top": Color(0.24, 0.30, 0.47), "mid": Color(0.58, 0.51, 0.58), "horizon": Color(0.95, 0.68, 0.50),
 			"cloud": Color(0.90, 0.64, 0.58), "cloud_cover": 0.46, "ridge": Color(0.42, 0.37, 0.44),
-			"ridge_height": 0.022, "ridge_mesa": 0.0, "stars": 0.08, "glow": Color(1.0, 0.56, 0.32),
+			"ridge_height": 0.006, "ridge_mesa": 0.0, "stars": 0.08, "glow": Color(1.0, 0.56, 0.32),
 		},
 		"fog": {"color": Color(0.74, 0.58, 0.54), "density": 0.0007, "sun_scatter": 0.25, "aerial": 0.4},
 		"exposure": 1.1,

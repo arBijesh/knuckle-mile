@@ -249,7 +249,7 @@ static func card(file: String, size: float) -> Mesh:
 # ---------------------------------------------------------------- generated textures
 
 const RGB_NOISE: Array[String] = ["road_surface", "road_ground", "road_grass", "road_facade", "road_leaf", "road_leaf_cut", "road_scan",
-		"road_steel", "road_wire", "road_sea"]
+		"road_steel", "road_wire", "road_sea", "road_kit"]
 
 ## Three independent tiling noises in one texture.
 static func noise_rgb() -> Texture2D:

@@ -15,6 +15,8 @@ uniform vec3 centre_col : source_color = vec3(0.7, 0.5, 0.1);
 uniform vec3 edge_col : source_color = vec3(0.8);
 uniform vec3 grv_mean = vec3(0.2);
 uniform float town = 0.0; // 1 = kerb and paving slabs instead of gravel
+uniform float creep = 0.0; // how far soil and dust lie over the edge of the tarmac
+uniform float shop_glow = 0.0; // coloured shop fronts mirrored in a wet town road
 uniform float start_s = 30.0;
 uniform float finish_s = 5000.0;
 uniform vec4 tails[12]; // lamps of bikes and cars: metres right, metres along, height, strength (+ red, - white)
@@ -143,12 +145,20 @@ void fragment() {
 	rough = mix(rough, 0.62, max(white, yellow));
 
 	float on_road = 1.0 - step(half_w - 0.45, ax);
+	// group of white bars across the road, from the mesh: UV2 = (metres past its start, 1 beside a group)
+	float bars = 0.0;
+	if (UV2.y > 0.995 && UV2.x > -0.5 && UV2.x < 5.4) {
+		float m = mod(UV2.x + 0.3, 0.9);
+		bars = band(m, 0.45, 0.15, aas) * step(0.0, UV2.x + 0.3) * step(UV2.x + 0.3, 5.4);
+		bars = mix(bars, 0.33, smoothstep(0.30, 0.80, aas)) * on_road * ok;
+		col = mix(col, edge_col * 0.85 * dirt, bars * 0.92);
+	}
 	float line = band(ds, start_s, 0.30, aas) * on_road * ok;
 	col = mix(col, edge_col * 0.85 * dirt, line);
 	float chk = mod(floor(x / 0.6) + floor((ds - finish_s) / 0.6), 2.0);
 	float fin = band(ds, finish_s, 1.2, aas) * on_road * ok;
 	col = mix(col, mix(vec3(0.02), edge_col * 0.85, chk), fin);
-	float paint = clamp(max(white, yellow) + line + fin, 0.0, 1.0);
+	float paint = clamp(max(white, yellow) + bars + line + fin, 0.0, 1.0);
 
 	// pavement breaks up into gravel; blown grit along the edge
 	// a slow wander plus small broken bites; lengths that share no common repeat, or the edge reads as saw teeth
@@ -163,8 +173,8 @@ void fragment() {
 	}
 	float to_g = height_mix(smoothstep(brk - 0.10, brk + 0.10, ax), h, g.a, 3.0);
 	vec3 gcol = mix(vec3(dot(g.rgb / grv_mean, vec3(0.333))), g.rgb / grv_mean, 0.8) * shoulder_col * mix(0.72, 1.18, nB.g);
-	float grit = smoothstep(half_w - 1.1, half_w + 0.2, ax + (nB.r - 0.5) * 1.5) * smoothstep(0.42, 0.66, nD.b * 0.6 + nC.g * 0.55) * (1.0 - to_g) * (1.0 - town);
-	col = mix(col, shoulder_col * mix(0.7, 1.2, nD.r), grit * 0.62);
+	float grit = smoothstep(half_w - 1.1 - creep * 0.9, half_w + 0.2, ax + (nB.r - 0.5) * (1.5 + creep * 1.6)) * smoothstep(0.42 - creep * 0.12, 0.66 - creep * 0.10, nD.b * 0.6 + nC.g * 0.55) * (1.0 - to_g) * (1.0 - town);
+	col = mix(col, shoulder_col * mix(0.7, 1.2, nD.r), grit * (0.62 + 0.22 * creep));
 	rough = mix(rough, 0.95, grit);
 	// town: granite kerb, then paving slabs with stains and open joints
 	float slab = 0.0;
@@ -177,7 +187,11 @@ void fragment() {
 	vec3 pave = shoulder_col * mix(0.72, 1.12, slab) * mix(0.62, 1.2, nC.g) * mix(0.55, 1.45, clamp(fl * 3.0, 0.0, 1.0)) * (1.0 - joint * 0.7);
 	pave *= 1.0 - smoothstep(0.62, 0.70, nB.r * 0.6 + nC.b * 0.42) * 0.45;
 	float kerb = band(ax, half_w + 0.12, 0.12, aax);
-	pave = mix(pave, shoulder_col * 1.15 * mix(0.55, 1.1, nD.r) * (1.0 - band(mod(s, 1.0), 0.0, 0.008, aas) * 0.7), kerb);
+	// kerb stones of half a metre, black and white in turn; far off they melt into one grey
+	float bw = mix(smoothstep(-aas, aas, 0.25 - abs(mod(UV.y, 1.0) - 0.5)), 0.5, smoothstep(0.22, 0.55, aas));
+	float worn = smoothstep(0.50, 0.72, nD.r * 0.6 + nC.b * 0.5);
+	vec3 stone = mix(mix(vec3(0.022), vec3(0.62, 0.61, 0.57), bw), vec3(0.20, 0.19, 0.175), worn * 0.7) * mix(0.62, 1.05, nD.g);
+	pave = mix(pave, stone * (1.0 - band(mod(UV.y + 0.25, 0.5), 0.25, 0.008, aas) * 0.6 * (1.0 - smoothstep(0.05, 0.2, aas))), kerb);
 	float over = smoothstep(half_w - aax, half_w + aax, ax);
 	gcol = pave;
 	to_g = over;
@@ -222,6 +236,18 @@ void fragment() {
 			street += glint(vec3(side * (lamp_x - 2.0) - x, 8.1, k * lamp_every - UV.y), V, m, a, 0.30);
 		}
 		vec3 lit = lamp_col * lamp_energy * street * 2.8;
+		if (shop_glow > 0.0) {
+			// the mirrored ray meets the shop fronts 4.2 m behind the pavement edge; every front has its own light
+			vec3 R = reflect(-V, normalize(m * vec3(1.6, 1.0, 1.6)));
+			float side = R.x < 0.0 ? -1.0 : 1.0, d = (lamp_x + 4.2 - side * x) / max(abs(R.x), 0.04);
+			float along = (UV.y + R.z * d) / 5.6 + side * 31.0, up = R.y * d, id = floor(along), e = abs(fract(along) - 0.5);
+			float soft = 0.16 + d * a * 0.04;
+			vec3 tint = 0.55 + 0.45 * cos(TAU * (hash1(id) + vec3(0.02, 0.36, 0.62)));
+			tint = mix(vec3(1.0, 0.72, 0.38), tint, 0.45) * smoothstep(0.45, 1.0, hash1(id + 5.3)); // about half are shut or dim
+			float lum = smoothstep(0.5, 0.5 - soft * 2.0, e) * smoothstep(-0.2, 0.7, up) * (1.0 - smoothstep(2.6, 4.4 + d * a, up));
+			float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(V, m), 0.0, 1.0), 5.0);
+			lit += tint * lum * fr * shop_glow * (1.0 - smoothstep(30.0, 90.0, d)) * (1.0 - smoothstep(half_w - 0.5, half_w + 2.5, ax));
+		}
 		for (int i = 0; i < tail_count; i++) {
 			vec3 L = vec3(tails[i].x - x, tails[i].z, tails[i].y - UV.y);
 			if (L.z > 0.1) lit += (tails[i].w > 0.0 ? vec3(1.0, 0.035, 0.015) * tails[i].w * 0.20 : vec3(1.0, 0.92, 0.80) * -tails[i].w * 3.0) * glint(L, V, m, a, 0.10);
