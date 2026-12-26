@@ -42,7 +42,6 @@ const ALIASES := {
 const PASS_PEAK := {
 	"car_pass_1": 3.05, "car_pass_2": 3.75, "car_pass_3_accel": 4.3, "truck_pass_1": 4.7, "truck_pass_2": 4.95,
 }
-const FEMALE_RIDERS: Array[String] = ["Sister Voltage", "Lacey Quill", "Big Tamsin", "Juno Rask"]
 ## Seconds of near silence to skip at the start of a recording.
 const SKIP := {"gear_shift_clunk": 0.15}
 ## Extra sounds that go with an id. "min_db": only when the call itself is at least this loud.
@@ -365,9 +364,8 @@ func whoosh(pos: Vector3, closing_speed: float, volume_db: float = 0.0) -> void:
 
 ## Pain grunt in a voice that fits the rider, each with a steady pitch of their own.
 func grunt(rider: Node3D, volume_db: float = -3.0) -> void:
-	var rider_name: String = str(rider.get("rider_name"))
-	var id: String = "grunt_female" if rider_name in FEMALE_RIDERS else "grunt_male"
-	play(id, rider.global_position, volume_db, 0.94 + 0.12 * float(absi(rider_name.hash()) % 100) / 100.0)
+	var who: Dictionary = Rival.person(str(rider.get("rider_name")))
+	play("grunt_" + str(who.get("grunt", who["body"])), rider.global_position, volume_db, float(who["voice"]))
 
 
 ## Plays a recorded pass-by each time a vehicle is about to go past the player. Call once per race.

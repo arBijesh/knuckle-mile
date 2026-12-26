@@ -32,7 +32,7 @@ void fragment() {
 	ALBEDO = mix(base, base * 0.12, smoothstep(0.0, 1.0, up));
 }
 """
-const HAZE := Color(0.15, 0.163, 0.172)
+const HAZE := Color(0.162, 0.150, 0.196)
 const MODEL_DIR := "res://assets/models/bikes"
 const BIKE_PATH := "res://scripts/bike/bike_base.gd"
 
@@ -60,7 +60,7 @@ func _ready() -> void:
 	add_child(_view)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.006, 0.007, 0.008)
+	env.background_color = Color(0.007, 0.006, 0.010)
 	var sky := Sky.new()
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = Shader.new()
@@ -123,7 +123,7 @@ func _floor() -> void:
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(40, 40)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.022, 0.024, 0.026)
+	mat.albedo_color = Color(0.024, 0.022, 0.030)
 	mat.metallic = 0.0
 	mat.metallic_specular = 0.75
 	mat.roughness = 0.13

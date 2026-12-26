@@ -1,17 +1,18 @@
 class_name UIKit
 extends RefCounted
-## Shared look for every Knuckle Mile screen: near-black slate, bone type, one road-paint accent.
+## Shared look for every Knuckle Mile screen: night indigo, cream type, one turmeric accent. Warnings are lotus pink, never red
+## beside yellow beside red.
 
-const NIGHT := Color("0d1113")
-const PANEL := Color("171d20")
-const PANEL_HI := Color("232c30")
-const LINE := Color("4d5a5f")
-const BONE := Color("f1ece1")
-const MUTED := Color("aab4b5")
-const PAINT := Color("ffb92e")
-const CORAL := Color("ff8a75")
-const MINT := Color("8fdcb8")
-const INK := Color("0d1113")
+const NIGHT := Color("141129")
+const PANEL := Color("201c3d")
+const PANEL_HI := Color("2b274a")
+const LINE := Color("615b80")
+const BONE := Color("f7ecd3")
+const MUTED := Color("bdb3a8")
+const PAINT := Color("f0ac1f")
+const CORAL := Color("ff8fa3")
+const MINT := Color("a3d9a0")
+const INK := Color("141129")
 
 const RUPEES := 40              ## shown for each unit of money in the save and the price lists
 

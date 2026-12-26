@@ -17,6 +17,12 @@ const TURN_SPEED := 2.6         ## m/s round a half circle of TURN_RADIUS
 const TURN_RADIUS := 1.5
 const SIREN_LEAD := 4.5         ## seconds of siren before an officer may make contact
 const PROFILE := {"name": "Highway Patrol", "pace": 1.0, "aggression": 0.8, "skill": 0.9, "weapon": "", "likes": "kick"}
+## Everybody gets a turn: see setup().
+const CREW: Array[Dictionary] = [
+	{"name": "Inspector Malar", "body": "female", "voice": 0.99},
+	{"name": "Sub-Inspector Farida", "body": "female", "voice": 1.05},
+	{"name": "Constable Arul", "body": "male", "voice": 1.0},
+]
 const STATS := {"id": "patrol", "name": "Patrol", "engine": "four", "accel": 11.0, "brake": 13.0,
 	"handling": 1.12, "toughness": 1.25, "mass": 215.0, "top_speed": 60.0,
 	"color": "16305a"}      ## patrol navy; BikeVisual pairs it with cream
@@ -141,7 +147,7 @@ func setup(new_track: Node3D, all_bikes: Array[BikeBase], new_player: BikeBase, 
 		var st: Dictionary = STATS.duplicate()
 		st["top_speed"] = float(player.stats.get("top_speed", 52.8)) * 1.15
 		var at: float = track.length * (0.22 + 0.62 * (i + rng.randf_range(0.15, 0.75)) / n)
-		o.setup(track, st, "Officer %d" % (i + 1), at, (track.half_width(at) + 1.0) * RoadTrack.KEEP)
+		o.setup(track, st, CREW[(race_number + i) % CREW.size()]["name"], at, (track.half_width(at) + 1.0) * RoadTrack.KEEP)
 		o.setup_ai(PROFILE, tier, 0.0, rng.randi())
 		o.top = st["top_speed"]
 		o.max_chase = 35.0 + 12.0 * tier

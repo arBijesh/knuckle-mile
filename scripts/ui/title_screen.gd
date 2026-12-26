@@ -11,7 +11,7 @@ func build() -> void:
 	move_child(stage, 0)
 	stage.show_bike(Save.current_bike)
 	body.add_child(MileLogo.make(118))
-	body.add_child(UIKit.label("Eight riders. Three tiers. One bad road after another.", 28, UIKit.MUTED))
+	body.add_child(UIKit.label("The Five Lands Run. Eight riders, three tiers, one bad road after another.", 28, UIKit.MUTED))
 	body.add_child(UIKit.spacer(0, 0, true))
 	var menu := UIKit.vbox(8)
 	menu.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

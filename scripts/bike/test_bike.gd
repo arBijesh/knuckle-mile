@@ -769,7 +769,7 @@ func _damage() -> void:
 		var b := BikeBase.new()
 		b.auto_remount = true
 		add_child(b)
-		b.setup(road, Bikes.by_id("ditchdog" if id == "fallback" else id), "Hollis Crane", 400.0, 2.0)
+		b.setup(road, Bikes.by_id("ditchdog" if id == "fallback" else id), "Kanakku Master", 400.0, 2.0)
 		b.visual.set_process(false)
 		var d: BikeDamage = b.visual.damage
 		var built := Time.get_ticks_msec() - t0
@@ -892,7 +892,7 @@ func _one_crash(road: RoadTrack, rng: RandomNumberGenerator, rider: String, i: i
 	var id: String = ["ditchdog", "plainsman", "mudlark", "hairpin"][i % 4]
 	var limit: float = road.half_width(0.0) + road.shoulder(0.0)
 	var v := rng.randf_range(6.0, 75.0)
-	b.setup(road, Bikes.by_id(id), {"male": "Hollis Crane", "female": "Juno Rask"}.get(rider, ""), rng.randf_range(60.0, 2900.0), rng.randf_range(-limit, limit))
+	b.setup(road, Bikes.by_id(id), {"male": "Kanakku Master", "female": "Idi Yazhini"}.get(rider, ""), rng.randf_range(60.0, 2900.0), rng.randf_range(-limit, limit))
 	add_child(b)
 	b.visual.set_process(false)
 	b.speed = v
@@ -1222,7 +1222,7 @@ func _shots() -> void:
 		for d: float in [12.0, 20.0, 60.0]:
 			await _snap("lod_%02dm" % int(d), _view(player, Vector3(0.7 * d, 1.0, -0.7 * d), Vector3(0, 0.7, 0), 90.0 / d * 1.6))
 		var twin := BikeBase.new()
-		twin.setup(track, Bikes.by_id("bellwether"), "Dutch Marrow", player.s + 40.0, 1.0)
+		twin.setup(track, Bikes.by_id("bellwether"), "Lorry Mani", player.s + 40.0, 1.0)
 		twin.speed = 25.0
 		add_child(twin)
 		_advance(twin, 1.0, 0.5)
@@ -1233,7 +1233,7 @@ func _shots() -> void:
 		for i in Bikes.ids().size():
 			var id: String = Bikes.ids()[i]
 			var b := BikeBase.new()
-			b.setup(track, Bikes.by_id(id), ["Hollis Crane", "Juno Rask"][i % 2], 300.0 + 30.0 * i, 1.0)
+			b.setup(track, Bikes.by_id(id), ["Kanakku Master", "Idi Yazhini"][i % 2], 300.0 + 30.0 * i, 1.0)
 			b.speed = 22.0
 			add_child(b)
 			_advance(b, 0.8, 0.5)

@@ -5,7 +5,7 @@ original to this project. Do not add names, characters, dialogue, track layouts,
 other game, and no real manufacturer or police-force marks.
 
 ## Premise
-The Mile is an illegal circuit run on public backroads of the fictional Five Lands. Finish in the
+The Five Lands Run is an illegal circuit on public backroads of the invented Five Lands. Finish in the
 top 4 to qualify and get paid. Riders hit each other; everybody remembers it.
 
 ## Venues (5, each with its own look and road character)
@@ -21,8 +21,11 @@ Three tiers. Each tier runs all 5 venues; top 4 in every venue opens the next ti
 Tier lengths 5 / 7 / 9 km; tier raises rival pace, traffic and police.
 
 ## Rivals (8 a race including player's 7 opponents)
-Dutch Marrow, Sister Voltage, Pike Odom, Lacey Quill, Big Tamsin, Hollis Crane, Juno Rask.
+Lorry Mani, Current Kala, Soda Kathir, Nila Vaani, Periya Ponni, Kanakku Master, Idi Yazhini.
 Each has pace, aggression, weapon preference, grudge toward the player (0..1, saved).
+`Rival.ROSTER` also holds "body" (male or female: figure and voice) and "voice" (pitch); `Rival.person(name)` finds them, for the
+officers in `Police.CREW` and the player too. A new name needs an entry there, one in `BikeVisual.LIVERIES`, and the old name in
+`Save.OLD_RIDERS`, so that saved grudges follow. Check with `scenes/test_names.tscn`.
 
 ## Coordinates
 Road-relative kinematics. `s` = metres along road, `x` = metres right of centre line, `h` = height above

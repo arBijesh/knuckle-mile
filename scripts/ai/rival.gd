@@ -7,22 +7,26 @@ signal taunt(rival: Rival, line: String)
 signal grudge_changed(rival: Rival, value: float)
 
 ## skill 0..1 trims mistakes, late braking and planning distance.
+## body picks the figure and the voice, voice is the pitch of that voice. Never guess them from the name.
 const ROSTER: Array[Dictionary] = [
-	{"name": "Dutch Marrow", "pace": 0.963, "aggression": 0.70, "skill": 0.72, "weapon": "pipe", "likes": "weapon",
-		"lines": ["I had this lane before you had a licence.", "Mind the ditch. It minds you.", "That one was on the house."]},
-	{"name": "Sister Voltage", "pace": 0.972, "aggression": 0.45, "skill": 0.90, "weapon": "", "likes": "kick",
-		"lines": ["Say something nice to the gravel.", "You blinked first.", "Forgiven. Not forgotten."]},
-	{"name": "Pike Odom", "pace": 0.960, "aggression": 0.90, "skill": 0.55, "weapon": "chain", "likes": "weapon",
-		"lines": ["Hold still, this is delicate work.", "I came for the money. You are extra.", "Your mirror's loose. So are you."]},
-	{"name": "Lacey Quill", "pace": 0.963, "aggression": 0.35, "skill": 0.88, "weapon": "", "likes": "punch",
-		"lines": ["I keep a list. You just moved up it.", "Neat trick. Do it slower next time.", "I'll send flowers to the bike."]},
-	{"name": "Big Tamsin", "pace": 0.962, "aggression": 0.75, "skill": 0.68, "weapon": "", "likes": "kick",
-		"lines": ["Road's wide. I'm wider.", "Lean on me. Go on.", "Was that you, or a bug?"]},
-	{"name": "Hollis Crane", "pace": 0.966, "aggression": 0.25, "skill": 0.94, "weapon": "", "likes": "punch",
-		"lines": ["Statistically, you should be braking.", "I did warn you. Quietly.", "Eyes on the road, friend."]},
-	{"name": "Juno Rask", "pace": 0.965, "aggression": 0.60, "skill": 0.78, "weapon": "", "likes": "punch",
-		"lines": ["Race you to the hospital!", "Ha! Again, again!", "You ride like it's a rental."]},
+	{"name": "Lorry Mani", "body": "male", "voice": 1.023, "pace": 0.963, "aggression": 0.70, "skill": 0.72, "weapon": "pipe", "likes": "weapon",
+		"lines": ["Sound horn, thambi. Then move over.", "I have parked bigger things than you.", "No hurry. The ditch is open all day."]},
+	{"name": "Current Kala", "body": "female", "voice": 0.956, "pace": 0.972, "aggression": 0.45, "skill": 0.90, "weapon": "", "likes": "kick",
+		"lines": ["Power cut! That was your turn.", "Mind the loose wire.", "I charge by the unit."]},
+	{"name": "Soda Kathir", "body": "male", "voice": 1.023, "pace": 0.960, "aggression": 0.90, "skill": 0.55, "weapon": "chain", "likes": "weapon",
+		"lines": ["Shake well before falling.", "One goli soda, extra fizz, on you.", "Your mirror is loose, machan. So are you."]},
+	{"name": "Nila Vaani", "body": "female", "voice": 1.058, "pace": 0.963, "aggression": 0.35, "skill": 0.88, "weapon": "", "likes": "punch",
+		"lines": ["You are listening to Nila. Do stay down.", "I keep a list. You just moved up it.", "Nice try, nanba. Slower next time."]},
+	{"name": "Periya Ponni", "body": "female", "voice": 0.958, "pace": 0.962, "aggression": 0.75, "skill": 0.68, "weapon": "", "likes": "kick",
+		"lines": ["Road is wide. I am wider.", "Lean on me, kanna. Go on.", "Was that you, or a kosu?"]},
+	{"name": "Kanakku Master", "body": "male", "voice": 0.941, "pace": 0.966, "aggression": 0.25, "skill": 0.94, "weapon": "", "likes": "punch",
+		"lines": ["Homework: learn to brake.", "Kanakku sariya? You still owe me one.", "Eyes on the road. I am cutting marks."]},
+	{"name": "Idi Yazhini", "body": "female", "voice": 1.034, "pace": 0.965, "aggression": 0.60, "skill": 0.78, "weapon": "", "likes": "punch",
+		"lines": ["Idi means thunder. You were told.", "Ha! Innum onnu! One more!", "You ride like it is your uncle's bike."]},
 ]
+## The player wears the same suit as ever; "grunt" gives him another voice than the body's.
+const PLAYER := {"name": "You", "body": "female", "grunt": "male", "voice": 1.058}
+const NOBODY := {"name": "", "body": "male", "voice": 1.0}
 const TIER_BIKES: Array[Array] = [
 	["plainsman", "pinwheel", "ditchdog"],
 	["mudlark", "hairpin", "bellwether"],
@@ -94,6 +98,14 @@ var _missed: Dictionary = {}     # vehicle id -> true when read late
 var _dodge: float = 0.0          # seconds left leaning away from a swing
 var _dodge_dir: float = 0.0
 var _judged: BikeBase            # the swing already reacted to
+
+
+## Who a rider or officer is by the name on screen: body, voice and, where it differs, grunt.
+static func person(rider: String) -> Dictionary:
+	for p: Dictionary in ROSTER + Police.CREW + ([PLAYER] as Array[Dictionary]):
+		if p["name"] == rider:
+			return p
+	return NOBODY
 
 
 ## Bike stats for one of the riders, by tier.

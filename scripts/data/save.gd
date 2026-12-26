@@ -36,6 +36,17 @@ const CHOICES := {
 	"frame_rate": ["vsync", "60", "120", "uncapped"],
 }
 
+## Riders of saves from before 6.4, and what they are called now.
+const OLD_RIDERS := {
+	"Dutch Marrow": "Lorry Mani",
+	"Sister Voltage": "Current Kala",
+	"Pike Odom": "Soda Kathir",
+	"Lacey Quill": "Nila Vaani",
+	"Big Tamsin": "Periya Ponni",
+	"Hollis Crane": "Kanakku Master",
+	"Juno Rask": "Idi Yazhini",
+}
+
 var path := "user://knuckle_mile_save.json"
 var cash: int = START_CASH
 var owned: Array[String] = [Bikes.STARTER]
@@ -379,8 +390,11 @@ func _apply(d: Dictionary) -> void:
 		tier += 1
 	grudges = {}
 	if d.get("grudges") is Dictionary:
-		for k: Variant in d["grudges"]:
-			grudges[str(k)] = clampf(_num(d["grudges"][k], 0.0), 0.0, 1.0)
+		var kept: Dictionary = d["grudges"]
+		for k: Variant in kept:
+			var who := str(OLD_RIDERS.get(str(k), k))
+			if who == str(k) or not kept.has(who):      # a value under the new name is the later one
+				grudges[who] = clampf(_num(kept[k], 0.0), 0.0, 1.0)
 	settings = DEFAULT_SETTINGS.duplicate()
 	if d.get("settings") is Dictionary:
 		for k: String in DEFAULT_SETTINGS:

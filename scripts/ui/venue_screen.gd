@@ -19,7 +19,7 @@ func build() -> void:
 		return
 	if not Save.tier_open(tier):
 		tier = Save.tier
-	frame("The season", UIKit.NIGHT, true)
+	frame("The Five Lands Run", UIKit.NIGHT, true)
 	var tabs := UIKit.hbox(20)
 	for t in range(1, Save.TIERS + 1):
 		var state := "%d of 5 done" % Save.qualified_count(t) if Save.tier_open(t) else "locked"
@@ -105,7 +105,7 @@ func set_tier(t: int) -> void:
 		_progress.text = "Finish in the top 4 at every tier %d venue to open this tier." % (tier - 1)
 	elif done == 5:
 		_progress.text = "All five done. " + ("Tier %d is open." % (tier + 1) if tier < Save.TIERS \
-				else "You have beaten the Mile.")
+				else "The Five Lands Run is yours.")
 	else:
 		_progress.text = "%d of 5 venues qualified. Finish in the top 4 to qualify." % done
 	var focused := get_viewport().gui_get_focus_owner() if is_inside_tree() else null

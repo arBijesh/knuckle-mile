@@ -2,14 +2,14 @@
 
 An original motorcycle combat racing game for Mac, made with [Godot 4](https://godotengine.org). You line up against seven rivals on open roads, dodge traffic, stay ahead of the police and settle arguments with fists, boots and whatever you can grab.
 
-![The pack at Gull Coast at sunset](docs/media/gullcoast.jpg)
+![The pack at Neithal Karai, the coast road](docs/media/gullcoast.jpg)
 
 > **Version 0.6.3, still being improved.** The whole game can be played from start to finish. Each version is one step in this repository's history.
 
 ## Features
 
-- Five venues: Saltpan, Cutter, Pinehollow, Gull Coast and Ironside (a wet city at night)
-- Seven rivals with their own styles, who remember what you did to them
+- One season, the Five Lands Run, on five roads: Venpaalai (white desert), Semparai Ghat (red rock), Mugilmalai Ghat (hills in cloud), Neithal Karai (coast) and Allangadi (a wet city at night)
+- Seven rivals with their own styles, from Lorry Mani to Idi Yazhini, who remember what you did to them
 - Punches, kicks and weapons you can snatch from other riders
 - Two-way traffic, and motorcycle police who can arrest you
 - Free roam on all five roads: no countdown, no places, no finish line
@@ -19,12 +19,12 @@ An original motorcycle combat racing game for Mac, made with [Godot 4](https://g
 - Crashes that leave their mark: bent bars, scraped tanks, dented cars, hanging truck bumpers and broken lamps
 - After a fall the rider gets up where he landed, lifts the bike and rides on
 - Pay for takedowns and close passes, slipstreaming, and a warning before a rival swings
-- Prize money, repairs and nine invented bikes in the garage
+- Prize money, repairs and nine invented bikes from two invented makers, Karuvel and Ottam, in the garage; prices in rupees
 - Easy, Normal and Hard; adjustable steering help; keyboard and gamepad, with vibration you can turn off
 
-![A red-rock canyon road at Cutter](docs/media/cutter.jpg)
+![The red-rock road of Semparai Ghat](docs/media/cutter.jpg)
 
-![The night streets of Ironside](docs/media/ironside.jpg)
+![The night streets of Allangadi](docs/media/ironside.jpg)
 
 ![The bikes and a rider](docs/media/bikes.jpg)
 
