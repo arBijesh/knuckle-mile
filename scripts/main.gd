@@ -247,12 +247,14 @@ func _autotest(args: PackedStringArray) -> void:
 	# A test window is rarely in front, and test races must never touch the player's own save.
 	_testing = true
 	Save.path = "user://autotest_save.json"
-	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0"}
+	var opt := {"venue": "gullcoast", "tier": "1", "seconds": "30", "shots": "", "every": "5", "hands": "0", "left": "0", "keep3d": "0", "roam": "0", "break": "", "menus": "0", "bike": ""}
 	for a in args:
 		if a.contains("="):
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	# hands=1 rides the real player bike through the input map instead of the autopilot.
 	var hands: bool = opt["hands"] == "1"
+	if Bikes.has(opt["bike"]):
+		Save.current_bike = opt["bike"]
 	if opt["roam"] == "1":
 		await start_roam(opt["venue"], not hands)
 	else:

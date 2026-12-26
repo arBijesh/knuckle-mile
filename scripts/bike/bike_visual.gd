@@ -243,7 +243,7 @@ func set_headlight(on: bool) -> void:
 		_spot = SpotLight3D.new()
 		_spot.spot_range = 70.0
 		_spot.spot_angle = 26.0
-		_spot.light_energy = 9.0
+		_spot.spot_attenuation = 0.6             # as bright far ahead, softer close by: a white truck must not bleach
 		_spot.light_color = Color(1.0, 0.95, 0.86)
 		_spot.position = Vector3(0, 0.86, -0.90)
 		_spot.rotation.x = -0.05
@@ -265,7 +265,7 @@ func set_headlight(on: bool) -> void:
 		_sprung.add_child(_spot)
 	# Rivals ride on in the dark; the player keeps a weak beam, or a night race could not be finished.
 	_spot.visible = on and (not damage.lamp_broken or bike.is_player)
-	_spot.light_energy = 3.5 if damage.lamp_broken else 9.0
+	_spot.light_energy = (0.85 if damage.lamp_broken else 2.2) * (1.0 if bike.is_player else 0.6)
 	for pool: SpotLight3D in _spot.get_children():
 		pool.light_energy = 5.0 if damage.lamp_broken else 26.0
 	if _node.has("LightHead"):
