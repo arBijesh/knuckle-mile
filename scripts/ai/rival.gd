@@ -64,7 +64,7 @@ var may_fight: bool = true
 
 var _rng := RandomNumberGenerator.new()
 var _resent: Dictionary = {}     # BikeBase -> 0..1
-var _aim_x: float = 2.5
+var _aim_x: float = 2.5 * RoadTrack.KEEP
 var _aim_v: float = 40.0
 var _think_wait: float = 0.0
 var _lead: float = 0.0           # metres beside his line that he steers for, see _feel()
@@ -231,8 +231,8 @@ func _racing_line() -> float:
 	var hw: float = track.half_width(s)
 	var here: float = track.curvature(s + speed * 0.5)
 	var later: float = track.curvature(s + speed * 2.6)
-	var x_line: float = hw * 0.42 + _bias + here * 330.0 - later * 110.0
-	return clampf(x_line, 0.7, hw - 0.8)
+	var x_line: float = (hw * 0.42 + _bias) * RoadTrack.KEEP + here * 330.0 - later * 110.0
+	return clampf(x_line * RoadTrack.KEEP, 0.7, hw - 0.8) * RoadTrack.KEEP
 
 
 func _pick_target() -> void:
@@ -273,13 +273,15 @@ func _pick_target() -> void:
 
 ## Stay on the side that shoves the other rider toward trouble.
 func _fight_side(o: BikeBase) -> float:
-	var side: float = signf(x - o.x) if absf(x - o.x) > 0.4 else (1.0 if o.x < 2.5 else -1.0)
+	# Counted from the centre line toward the edge of our own half, whichever half that is.
+	var out: float = o.x * RoadTrack.KEEP
+	var side: float = signf(x - o.x) * RoadTrack.KEEP if absf(x - o.x) > 0.4 else (1.0 if out < 2.5 else -1.0)
 	var hw: float = track.half_width(s)
-	if o.x + side * 1.3 > hw - 0.5:
+	if out + side * 1.3 > hw - 0.5:
 		side = -1.0
-	elif o.x + side * 1.3 < 0.5 and o.x < 1.5:
+	elif out + side * 1.3 < 0.5 and out < 1.5:
 		side = 1.0
-	return side
+	return side * RoadTrack.KEEP
 
 
 func _attack_reach() -> float:
@@ -322,10 +324,11 @@ func _choose_lane(want_x: float, v: float) -> Array:
 	if hidden > 0.0005 and sqrt(8.0 * (hw + 3.0) / hidden) < (speed + 21.0) * 2.4:
 		blind = true
 	for i: int in LANES + 1:
-		var c: float = want_x if i == LANES else lerpf(-hw + 0.7, hw - 0.6, i / float(LANES - 1))
+		var c: float = want_x if i == LANES else _place(i, hw)
 		var cost: float = absf(c - want_x) * 0.55 + absf(c - _aim_x) * 0.25
-		if c < 0.4:
-			cost += 2.2 + (0.4 - c) * 0.35 + (9.0 if blind else 0.0) + tight * (1.5 + 0.8 * (0.4 - c))
+		var wrong: float = 0.4 - c * RoadTrack.KEEP      # metres into the half of those who come the other way
+		if wrong > 0.0:
+			cost += 2.2 + wrong * 0.35 + (9.0 if blind else 0.0) + tight * (1.5 + 0.8 * wrong)
 		var v_here: float = v
 		for q: int in cars.size():
 			var car: Traffic.Vehicle = cars[q]
@@ -367,7 +370,7 @@ func _choose_lane(want_x: float, v: float) -> Array:
 					v_here = minf(v_here, limit)
 					if car.dir < 0:
 						cost += 30.0 * near + 10.0
-			if car.dir < 0 and c < car_x:
+			if car.dir < 0 and (c - car_x) * RoadTrack.KEEP < 0.0:
 				cost += 25.0           # never round the wrong side of somebody coming
 			# Is there time to get across before reaching it?
 			if (x - car_x) * (c - car_x) < 0.0 or absf(x - car_x) < car.half_wid + 0.5:
@@ -416,7 +419,7 @@ func _choose_lane(want_x: float, v: float) -> Array:
 				i = m
 		if _costs[i] == INF:
 			break
-		var c: float = want_x if i == LANES else lerpf(-hw + 0.7, hw - 0.6, i / float(LANES - 1))
+		var c: float = want_x if i == LANES else _place(i, hw)
 		var clear_v: float = _clear_speed(c, cars, stop)
 		if clear_v == INF:
 			return [c, _speeds[i]]
@@ -424,11 +427,16 @@ func _choose_lane(want_x: float, v: float) -> Array:
 			best = i
 			best_v = clear_v
 		for m: int in LANES + 1:      # the places right beside it are no better
-			if absf((want_x if m == LANES else lerpf(-hw + 0.7, hw - 0.6, m / float(LANES - 1))) - c) < 0.95:
+			if absf((want_x if m == LANES else _place(m, hw)) - c) < 0.95:
 				_costs[m] = INF
 		_costs[i] = INF
 	# No open gap: he slows down behind them.
-	return [want_x if best == LANES else lerpf(-hw + 0.7, hw - 0.6, best / float(LANES - 1)), minf(_speeds[best], best_v)]
+	return [want_x if best == LANES else _place(best, hw), minf(_speeds[best], best_v)]
+
+
+## Place number i across the road, from the far edge of the wrong half to the edge of our own.
+func _place(i: int, hw: float) -> float:
+	return lerpf(-hw + 0.7, hw - 0.6, i / float(LANES - 1)) * RoadTrack.KEEP
 
 
 ## INF when the way to c passes every vehicle with some air, else the speed that lets him stay behind the first in the way.
@@ -518,7 +526,8 @@ func _dodge_swings(dt: float) -> void:
 		if _rng.randf() < 0.18 + 0.34 * skill:
 			_dodge_dir = signf(x - near.x)
 			var to: float = x + _dodge_dir * 1.6
-			if to < track.half_width(s) - 0.4 and to > -track.half_width(s) + 0.5 and _free_beside(to):
+			var out: float = to * RoadTrack.KEEP
+			if out < track.half_width(s) - 0.4 and out > -track.half_width(s) + 0.5 and _free_beside(to):
 				_dodge = 0.35
 
 
@@ -568,7 +577,8 @@ func _use_controls(dt: float) -> void:
 		throttle = 0.6
 		brake = 0.0
 		if absf(_aim_x - x) < 0.5:
-			steer = 1.0 if x < 0.0 else (-1.0 if x > track.half_width(s) - 1.0 else signf(3.0 - x))
+			var out: float = x * RoadTrack.KEEP
+			steer = (1.0 if out < 0.0 else (-1.0 if out > track.half_width(s) - 1.0 else signf(3.0 - out))) * RoadTrack.KEEP
 	if _stuck > 0.0 and _stuck < dt * 1.5:
 		_think_wait = 0.0
 
@@ -709,7 +719,7 @@ func _on_was_hit(from: BikeBase, _kind: String, damage: float) -> void:
 		grudge_changed.emit(self, grudge)
 	# A blow takes both hands' worth of attention: no steering plan for a moment.
 	_daze = maxf(_daze, 0.25 + damage * 0.03)
-	_aim_x = clampf(x + lateral_v * 0.45, -track.half_width(s) + 0.5, track.half_width(s) + 0.4)
+	_aim_x = clampf((x + lateral_v * 0.45) * RoadTrack.KEEP, -track.half_width(s) + 0.5, track.half_width(s) + 0.4) * RoadTrack.KEEP
 	# Hit back, unless too shaken or too calm for it.
 	if target == null and health > 30.0 and _rng.randf() < 0.12 + aggression * 0.4:
 		target = from

@@ -54,11 +54,12 @@ class Officer extends Rival:
 			# Pull up next to the fallen rider instead of riding over them.
 			var gap: float = player.rider_s - s - 4.0
 			_aim_v = clampf(sqrt(maxf(0.0, 2.0 * 8.0 * gap)), 0.0, _aim_v) if gap > 0.0 else 0.0
-			_aim_x = clampf(player.rider_x + (1.6 if player.rider_x < 1.0 else -1.6), -5.0, 5.0)
+			var out: float = player.rider_x * RoadTrack.KEEP
+			_aim_x = clampf(out + (1.6 if out < 1.0 else -1.6), -5.0, 5.0) * RoadTrack.KEEP
 		elif duty == Duty.CHASING and player.speed < 8.0 and absf(player.s - s) < 25.0:
 			_aim_v = minf(_aim_v, maxf(0.0, player.speed + (player.s - s) * 0.4))
 		elif duty == Duty.STANDING_DOWN:
-			_aim_x = track.half_width(s) - 0.6
+			_aim_x = (track.half_width(s) - 0.6) * RoadTrack.KEEP
 
 	## After riding past a fallen player an officer rides a half circle and comes back.
 	func step(dt: float) -> void:
@@ -76,7 +77,7 @@ class Officer extends Rival:
 			speed = move_toward(speed, want, (5.0 if want > speed else 7.0) * dt)
 			if turned == 1.0 and (to == 1.0 or speed > TURN_SPEED):
 				s -= speed * dt
-				x = move_toward(x, clampf(player.rider_x, -5.0, 5.0) + 1.5, minf(2.5, speed * 0.2) * dt)
+				x = move_toward(x, clampf(player.rider_x, -5.0, 5.0) + 1.5 * RoadTrack.KEEP, minf(2.5, speed * 0.2) * dt)
 			elif speed <= TURN_SPEED:
 				turned = move_toward(turned, to, speed * dt / (PI * TURN_RADIUS))
 				s += cos(PI * turned) * speed * dt
@@ -140,7 +141,7 @@ func setup(new_track: Node3D, all_bikes: Array[BikeBase], new_player: BikeBase, 
 		var st: Dictionary = STATS.duplicate()
 		st["top_speed"] = float(player.stats.get("top_speed", 52.8)) * 1.15
 		var at: float = track.length * (0.22 + 0.62 * (i + rng.randf_range(0.15, 0.75)) / n)
-		o.setup(track, st, "Officer %d" % (i + 1), at, track.half_width(at) + 1.0)
+		o.setup(track, st, "Officer %d" % (i + 1), at, (track.half_width(at) + 1.0) * RoadTrack.KEEP)
 		o.setup_ai(PROFILE, tier, 0.0, rng.randi())
 		o.top = st["top_speed"]
 		o.max_chase = 35.0 + 12.0 * tier
@@ -294,7 +295,7 @@ func start_over() -> void:
 		o.visible = fits
 		o.post_s = at
 		o.s = at if fits else -400.0
-		o.x = track.half_width(at) + 1.0
+		o.x = (track.half_width(at) + 1.0) * RoadTrack.KEEP
 		o.flash(0.0, false)
 		o.place()
 		if traffic_ref != null:

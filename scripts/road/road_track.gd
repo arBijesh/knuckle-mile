@@ -18,6 +18,8 @@ const CREST_FLANK := 72.0       ## metres over which the climb to a crest begins
 const MAX_GRADE := 0.10
 const START_LINE_S := 30.0      ## grid forms up on s = 0..26, just behind the line
 const OBSTACLE_BUCKET := 25.0
+## The side everybody drives on, seen from the start line: -1.0 left, 1.0 right. Every lane, post and board reads it.
+const KEEP := -1.0
 const REAL_LAMPS := 6
 
 var length: float = 0.0

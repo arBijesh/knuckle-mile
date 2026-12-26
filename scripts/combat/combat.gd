@@ -93,7 +93,7 @@ func add_bike(b: BikeBase) -> void:
 func scatter_pickups(length_m: float, rng: RandomNumberGenerator, gap: float = 900.0) -> void:
 	var s: float = 500.0
 	while s < length_m - 500.0:
-		_spawn_pickup("pipe" if rng.randf() < 0.55 else "chain", s, rng.randf_range(0.8, 4.8), null)
+		_spawn_pickup("pipe" if rng.randf() < 0.55 else "chain", s, rng.randf_range(0.8, 4.8) * RoadTrack.KEEP, null)
 		s += gap * rng.randf_range(0.75, 1.25)
 
 
@@ -144,11 +144,11 @@ func try_attack(attacker: BikeBase, kind: String, side: int = 0) -> bool:
 	if target == null:
 		target = _nearest(attacker, side, 3.4, 5.0)
 	if side == 0:
-		side = 1
+		side = int(RoadTrack.KEEP)       # nobody near: toward the edge of the road
 		if target != null:
 			side = 1 if target.x >= attacker.x else -1
-		elif attacker.steer < -0.1:
-			side = -1
+		elif absf(attacker.steer) > 0.1:
+			side = 1 if attacker.steer > 0.0 else -1
 	if target != null and target.is_player and not attacker.is_player \
 			and attackers_on(target) >= MAX_ON_PLAYER:
 		return false

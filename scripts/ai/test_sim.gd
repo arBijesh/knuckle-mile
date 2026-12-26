@@ -2,6 +2,9 @@ extends Node
 ## Headless race simulation with an autopilot player.
 ##   godot --headless --path . res://scenes/test_sim.tscn -- seeds=5 tier=1 race=3 venue=all stub=0
 ## first=20 starts at another seed. why=1 tells what a rider did before he hit a vehicle.
+## The SIDES lines tell who keeps to which side of the road. fair=1 ends with exit code 1 when fewer than 95% of the vehicles
+## that go with the race are on RoadTrack.KEEP's side, or rivals spend 15% of their riding or more across the centre line.
+## stub=1 flip=1 mirrors the made-up road: with RoadTrack.KEEP turned as well, a race must come out the same up to the first fall.
 ## lone=1 lets every rival ride alone; with guess=1 it checks Rival._ride_ahead() against the real bike.
 
 const DT := 1.0 / 120.0
@@ -13,7 +16,7 @@ class StubTrack extends Node3D:
 	var _g: PackedFloat32Array = []
 	var _t: Array[Transform3D] = []
 	var _posts: Array[Dictionary] = []
-	func make(length_m: float, seed_value: int) -> void:
+	func make(length_m: float, seed_value: int, flip: float = 1.0) -> void:
 		length = length_m
 		var r := RandomNumberGenerator.new()
 		r.seed = seed_value
@@ -24,7 +27,7 @@ class StubTrack extends Node3D:
 		for i: int in int(length / 5.0) + 60:
 			var at: float = i * 5.0
 			var bend: float = sin(at / 170.0 + p1) * sin(at / 410.0 + p2)
-			_k.append(signf(bend) * pow(absf(bend), 2.0) * 0.012)
+			_k.append(signf(bend) * pow(absf(bend), 2.0) * 0.012 * flip)
 			_g.append(0.06 * sin(at / 95.0 + p2) * sin(at / 300.0))
 			yaw -= _k[i] * 5.0
 			var fwd: Vector3 = Vector3(-sin(yaw), _g[i], -cos(yaw)).normalized()
@@ -35,7 +38,7 @@ class StubTrack extends Node3D:
 			for side: int in [-1, 1]:
 				_posts.append({"s": s, "x": side * 7.4, "radius": 0.08, "kind": "post", "breakable": true})
 			if r.randf() < 0.5:
-				_posts.append({"s": s + 7.0, "x": (8.6 if r.randf() < 0.5 else -8.6), "radius": 0.35, "kind": "pole", "breakable": false})
+				_posts.append({"s": s + 7.0, "x": (8.6 if r.randf() < 0.5 else -8.6) * flip, "radius": 0.35, "kind": "pole", "breakable": false})
 			s += 16.0
 	func _at(a: PackedFloat32Array, s: float) -> float:
 		var f: float = clampf(s / 5.0, 0.0, a.size() - 1.01)
@@ -88,7 +91,7 @@ func _ready() -> void:
 		for v: Dictionary in _venues():
 			rows.append(_race(v, 1000 + (i + int(args["first"])) * 37))
 	_summary(rows)
-	get_tree().quit()
+	get_tree().quit(1 if args.get("fair", "0") == "1" and not _sides_fair(rows) else 0)
 
 
 ## Hits every traffic model at the front, rear and flanks and checks where the metal moved.
@@ -400,7 +403,7 @@ func _venues() -> Array:
 func _track(venue: Dictionary, length_m: float, seed_value: int) -> Node3D:
 	if venue["id"] == "stub":
 		var t := StubTrack.new()
-		t.make(length_m, seed_value)
+		t.make(length_m, seed_value, -1.0 if args.has("flip") else 1.0)
 		add_child(t)
 		return t
 	# A venue is always the same road, so it is built once and shared by every seed.
@@ -435,7 +438,7 @@ func _race(venue: Dictionary, seed_value: int) -> Dictionary:
 		world.add_child(r)
 		var st: Dictionary = Bikes.by_id(["ditchdog", "mudlark", "lightkeeper"][tier - 1]) if i == 7 else Rival.bike_for(i, tier)
 		var who: Dictionary = {"name": "PLAYER", "pace": float(args["ppace"]), "aggression": 0.5, "skill": float(args["pskill"]), "likes": "punch"} if i == 7 else Rival.ROSTER[i]
-		r.setup(track, st, who["name"], 34.0 - (i / 2) * 6.0, 1.6 if i % 2 == 0 else 4.4)
+		r.setup(track, st, who["name"], 34.0 - (i / 2) * 6.0, (1.6 if i % 2 == 0 else 4.4) * RoadTrack.KEEP)
 		if i < 7:
 			r.difficulty = args["diff"]
 		r.setup_ai(who, tier, 0.2, seed_value * 10 + i)
@@ -474,6 +477,15 @@ func _race(venue: Dictionary, seed_value: int) -> Dictionary:
 			b.crashed.connect(func(c: String) -> void:
 				if c == "traffic":
 					_explain(b as Rival, trail[b], traffic))
+	var sides: Dictionary = {"with": 0, "with_ok": 0, "against": 0, "against_ok": 0, "ride": 0.0, "wrong": 0.0, "me": 0.0, "me_wrong": 0.0,
+			"head_on": 0, "me_head_on": 0, "same_way": 0, "crossing": 0}
+	for b: BikeBase in bikes + Array(police.officers):
+		b.crashed.connect(func(c: String) -> void:
+			if c == "traffic":
+				var car: Traffic.Vehicle = _touching(b, traffic)
+				if car != null:
+					var how: String = "crossing" if car.across != 0 else ("same_way" if car.dir > 0 else ("me_head_on" if b.is_player else "head_on"))
+					sides[how] += 1)
 	var times: Dictionary = {}
 	var slow: Dictionary = {}
 	var worst: float = 0.0
@@ -496,6 +508,11 @@ func _race(venue: Dictionary, seed_value: int) -> Dictionary:
 			var idle: bool = b.state == BikeBase.State.RIDING and b.speed < 3.0 and time > 3.0
 			slow[b] = float(slow.get(b, 0.0)) + DT if idle else 0.0
 			worst = maxf(worst, slow[b])
+			if b.state == BikeBase.State.RIDING or b.state == BikeBase.State.AIRBORNE:
+				var way: String = "me" if b.is_player else "ride"
+				sides[way] += DT
+				if b.x * RoadTrack.KEEP < 0.0:
+					sides["me_wrong" if b.is_player else "wrong"] += DT
 		police.tick(DT)
 		traffic.tick(DT)
 		crashes.tick(DT)
@@ -504,6 +521,11 @@ func _race(venue: Dictionary, seed_value: int) -> Dictionary:
 			for b: BikeBase in bikes:
 				_note(b as Rival, trail[b], traffic)
 		if steps % 60 == 0:
+			for v: Traffic.Vehicle in traffic.vehicles:
+				if v.across == 0:
+					var way: String = "with" if v.dir > 0 else "against"
+					sides[way] += 1
+					sides[way + "_ok"] += 1 if v.x * RoadTrack.KEEP * v.dir > 0.0 else 0
 			var order: Array = bikes.duplicate()
 			order.sort_custom(func(a: BikeBase, b: BikeBase) -> bool: return a.s > b.s)
 			if order[0] != leader and time > 8.0 and times.is_empty():
@@ -522,12 +544,13 @@ func _race(venue: Dictionary, seed_value: int) -> Dictionary:
 	var out: Dictionary = {"times": times, "sorted": sorted, "place": place,
 		"crashes": crashes.stats["crashes"], "causes": crashes.stats["causes"], "takedowns": crashes.stats["takedowns"],
 		"hits": hits, "on_player": on_player[0], "landed": combat.stats["hits"],
-		"busts": busts[0], "lead": lead_changes, "stuck": worst, "dnf": bikes.size() - times.size()}
+		"sides": sides, "busts": busts[0], "lead": lead_changes, "stuck": worst, "dnf": bikes.size() - times.size()}
 	print("%-10s seed %d win %.1f 4th %.1f last %.1f player P%d crashes %d hits %d/%d takedowns %d steals %d pickups %d bust %d lead %d mid %.0fm still %.1fs near %.0f%% dnf %d %.2fms" % [
 		venue["id"], seed_value, sorted[0] if sorted.size() > 0 else 0.0, sorted[3] if sorted.size() > 3 else 0.0,
 		sorted[-1] if sorted.size() > 0 else 0.0, place, _total(crashes.stats["crashes"]), combat.stats["hits"], combat.stats["swings"],
 		crashes.stats["takedowns"], combat.stats["steals"], combat.stats["pickups"], busts[0], lead_changes, spread_mid, worst,
 		100.0 * close / float(times.get("PLAYER", time)), out["dnf"], ms])
+	print("   SIDES ", _sides_line(sides))
 	var falls: Array = crashes.stats["landings"].map(func(l: Vector2) -> float: return l.x)
 	var sums: Array = crashes.stats["landings"].map(func(l: Vector2) -> float: return l.x + l.y)
 	falls.sort()
@@ -541,6 +564,34 @@ func _race(venue: Dictionary, seed_value: int) -> Dictionary:
 		remove_child(track)
 		track.free()
 	return out
+
+
+## The vehicle a rider has just run into.
+func _touching(b: BikeBase, traffic: Traffic) -> Traffic.Vehicle:
+	var best: Traffic.Vehicle = null
+	for v: Traffic.Vehicle in traffic.between(b.s - 1.5, b.s + 1.5):
+		if best == null or absf(v.x - b.x) < absf(best.x - b.x):
+			best = v
+	return best
+
+
+func _sides_line(d: Dictionary) -> String:
+	return "own side: vehicles with the race %.1f%%, against it %.1f%% | across the centre: rivals %.1f%%, player's bike %.1f%% | into oncoming: rivals and patrol %d, player %d; same way %d, crossing %d" % [
+		100.0 * d["with_ok"] / maxf(1.0, d["with"]), 100.0 * d["against_ok"] / maxf(1.0, d["against"]), 100.0 * d["wrong"] / maxf(0.1, d["ride"]),
+		100.0 * d["me_wrong"] / maxf(0.1, d["me"]), d["head_on"], d["me_head_on"], d["same_way"], d["crossing"]]
+
+
+func _sides_sum(rows: Array[Dictionary]) -> Dictionary:
+	var all: Dictionary = {}
+	for r: Dictionary in rows:
+		for k: String in r["sides"]:
+			all[k] = all.get(k, 0) + r["sides"][k]
+	return all
+
+
+func _sides_fair(rows: Array[Dictionary]) -> bool:
+	var d: Dictionary = _sides_sum(rows)
+	return d["with_ok"] >= 0.95 * d["with"] and d["wrong"] < 0.15 * d["ride"]
 
 
 ## Lap time of each rival alone, and how much of the road he used.
@@ -564,7 +615,7 @@ func _lone() -> void:
 			var r := Rival.new()
 			r.make_visual = false
 			add_child(r)
-			r.setup(track, Rival.bike_for(i, tier), Rival.ROSTER[i]["name"], 5.0, 3.0)
+			r.setup(track, Rival.bike_for(i, tier), Rival.ROSTER[i]["name"], 5.0, 3.0 * RoadTrack.KEEP)
 			r.use_help = false
 			r.setup_ai(Rival.ROSTER[i], tier, 0.0, 100 + i)
 			var all: Array[BikeBase] = [r]
@@ -730,6 +781,7 @@ func _summary(rows: Array[Dictionary]) -> void:
 			mean += f / maxf(1.0, t.size())
 		print("  %-16s mean %.1fs wins %d crashes %.2f hits %.1f" % [k, mean, per[k]["wins"], per[k]["crashes"] / n, per[k]["hits"] / n])
 	print("  causes: ", causes)
+	print("  SIDES ", _sides_line(_sides_sum(rows)))
 
 
 func _row(per: Dictionary, k: String) -> Dictionary:

@@ -505,11 +505,11 @@ func _shots() -> void:
 		if k == "scrape" and st > 0.25:
 			Fx.scrape_mark(p, n, v, 0.6, st))
 	var s: float = float(args.get("s", "700"))
-	var x: float = spec.get("x", 1.7)
+	var x: float = spec["x"] if spec.has("x") else 1.7 * RoadTrack.KEEP
 	var post: Dictionary = {}
 	if spec.has("post"):
 		for o: Dictionary in track.obstacles_near(s, 200.0):
-			if bool(o["breakable"]) and float(o["x"]) > 0.0:
+			if bool(o["breakable"]) and float(o["x"]) * RoadTrack.KEEP > 0.0:
 				post = o
 		s = float(post["s"]) - 12.0
 		x = float(post["x"]) - 0.1
@@ -533,7 +533,7 @@ func _shots() -> void:
 		v.mass_kg = Traffic.KINDS[v.kind]["mass"]
 		v.dir = spec["dir"]
 		v.lane = 0
-		v.x = x - float(spec["dx"])
+		v.x = x - float(spec["dx"]) * RoadTrack.KEEP
 		v.s = s + v.half_len + float(spec["gap"]) + 1.0
 		v.speed = spec["car_v"]
 		v.cruise = v.speed
@@ -617,7 +617,7 @@ func _race() -> void:
 		var r := Rival.new()
 		r.make_visual = false
 		add_child(r)
-		r.setup(track, Rival.bike_for(i % 7, 2), Rival.ROSTER[i % 7]["name"] + ("" if i < 7 else " 2"), 34.0 - floorf(i / 2.0) * 6.0, 1.6 if i % 2 == 0 else 4.4)
+		r.setup(track, Rival.bike_for(i % 7, 2), Rival.ROSTER[i % 7]["name"] + ("" if i < 7 else " 2"), 34.0 - floorf(i / 2.0) * 6.0, (1.6 if i % 2 == 0 else 4.4) * RoadTrack.KEEP)
 		r.setup_ai(Rival.ROSTER[i % 7], 2, 0.4, 50 + i)
 		bikes.append(r)
 	traffic.setup(track, bikes, 2, int(args["seed"]))

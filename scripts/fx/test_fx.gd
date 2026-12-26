@@ -267,7 +267,7 @@ func _shot(kind: String, file: String) -> void:
 			b.throttle = 0.4
 			if moving:
 				b.step(dt)
-				b.x = 1.5 if k == 0 else 3.6
+				b.x = (1.5 if k == 0 else 3.6) * RoadTrack.KEEP
 			else:
 				b.s = _home + 9.0 * k
 				b.step(0.0001)
@@ -279,7 +279,7 @@ func _shot(kind: String, file: String) -> void:
 			Fx.skid(1, t * Vector3(b.x, 0, 0.7), t.basis.y, 0.15, 0.9)
 			Fx.spawn(&"smoke", t * Vector3(b.x, 0.08, 0.8), t.basis.y, 0.5, vel)
 			if i % 3 == 0:
-				Fx.spawn(&"dust", _track.sample(b.s + 6.0) * Vector3(7.5, 0.1, 0), t.basis.y, 0.8, vel * 0.5)
+				Fx.spawn(&"dust", _track.sample(b.s + 6.0) * Vector3(7.5 * RoadTrack.KEEP, 0.1, 0), t.basis.y, 0.8, vel * 0.5)
 			if i >= 80 and i % 5 == 0:
 				Fx.spawn(&"impact", t * Vector3(b.x + 0.8, 0.35, -1.6), (t.basis.y + t.basis.x * 0.4).normalized(), 1.0, vel)
 		await get_tree().process_frame
@@ -344,14 +344,14 @@ func _ride(frames: int) -> Dictionary:
 		for k: int in _bikes.size():
 			_bikes[k].speed = 50.0
 			_bikes[k].step(1.0 / 60.0)
-			_bikes[k].x = 1.5 if k == 0 else 3.6
+			_bikes[k].x = (1.5 if k == 0 else 3.6) * RoadTrack.KEEP
 		_bikes[1].s = _bikes[0].s + 9.0
 		_frame("speed")
 		var t: Transform3D = _track.sample(_bikes[0].s)
 		if i % 2 == 0:
-			Fx.spawn(&"smoke", t * Vector3(1.5, 0.1, 0.8), Vector3.UP, 0.5, -t.basis.z * 50.0)
+			Fx.spawn(&"smoke", t * Vector3(1.5 * RoadTrack.KEEP, 0.1, 0.8), Vector3.UP, 0.5, -t.basis.z * 50.0)
 		if i % 40 == 0:
-			Fx.spawn(&"crash", t * Vector3(2.4, 0.3, -2.0), Vector3.UP, 1.0, -t.basis.z * 50.0)
+			Fx.spawn(&"crash", t * Vector3(2.4 * RoadTrack.KEEP, 0.3, -2.0), Vector3.UP, 1.0, -t.basis.z * 50.0)
 		await get_tree().process_frame
 		var now: int = Time.get_ticks_usec()
 		wall.append((now - last) / 1000.0)

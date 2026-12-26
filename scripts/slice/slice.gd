@@ -10,7 +10,7 @@ const LIGHT := {
 	"fog_scatter": 0.07, "fog_height": -10.0, "fog_height_density": 0.0022, "wetness": 0.0, "glow": 0.10, "sun_size": 0.6,
 }
 const SUN_EL := 9.5
-## kind, s offset from the bike, lane x, speed m/s
+## kind, s offset from the bike, metres into its lane (below 0 the other half), speed m/s
 const CARS: Array = [["sedan", 34.0, 1.55, 24.0], ["pickup_work", 78.0, 4.4, 21.0], ["suv", 58.0, -1.6, -23.0],
 	["hatchback", 128.0, -1.7, -24.0], ["semi_van", 175.0, 4.4, 20.0], ["muscle_wagon", 215.0, -4.4, -22.0]]
 
@@ -75,7 +75,7 @@ func _add_bike() -> void:
 	bike = BikeBase.new()
 	var stats: Dictionary = Bikes.by_id("bellwether")
 	add_child(bike)
-	bike.setup(track, stats, "", VIEW["chase"], 2.1)
+	bike.setup(track, stats, "", VIEW["chase"], 2.1 * RoadTrack.KEEP)
 	bike.speed = 31.0
 	bike.set_physics_process(false)
 	cam = ChaseCamera.new()
@@ -113,9 +113,9 @@ func _place_all(s: float, t: float = 0.0) -> void:
 		var c: Array = n.get_meta(&"plan")
 		var xf: Transform3D = track.sample(s + float(c[1]) + float(c[3]) * t)
 		if float(c[3]) < 0.0:
-			xf = xf * Transform3D(Basis(Vector3.UP, PI), Vector3(float(c[2]), 0.0, 0.0))
+			xf = xf * Transform3D(Basis(Vector3.UP, PI), Vector3(float(c[2]) * RoadTrack.KEEP, 0.0, 0.0))
 		else:
-			xf = xf * Transform3D(Basis.IDENTITY, Vector3(float(c[2]), 0.0, 0.0))
+			xf = xf * Transform3D(Basis.IDENTITY, Vector3(float(c[2]) * RoadTrack.KEEP, 0.0, 0.0))
 		n.global_transform = xf
 
 
@@ -175,8 +175,8 @@ func _frame(v: String) -> Camera3D:
 			at = track.sample(bike.s + 7.0) * Vector3(4.0, 0.9, 0.0)
 		"bike":
 			c.fov = 32.0
-			c.global_position = f * Vector3(-1.9, 1.15, 3.9)
-			at = f * Vector3(2.15, 0.78, -0.1)
+			c.global_position = f * Vector3(2.1 * RoadTrack.KEEP - 4.0, 1.15, 3.9)
+			at = f * Vector3(2.1 * RoadTrack.KEEP + 0.05, 0.78, -0.1)
 		"sea":
 			c.fov = 50.0
 			c.global_position = track.ground_point(bike.s, 13.0) + Vector3.UP * 2.0

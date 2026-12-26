@@ -4,7 +4,7 @@ extends RoadPart
 ## the overhead boards. The words are in scripts/data/road_words.gd; shop signs of the city are in town.gd.
 
 const LINE_WIDE := 9.6 ## start and finish board
-const OVERHEAD_X := 2.6 ## middle of an overhead board, over the lanes that go with the race
+const OVERHEAD_X := 2.6 * RoadTrack.KEEP ## middle of an overhead board, over the lanes that go with the race
 
 
 ## The bend sign, for Scenery._variants(). False for any other kind.

@@ -9,9 +9,10 @@ func shape(sh: RoadShape, kind: String) -> bool:
 	match kind:
 		"signal":
 			sh.tube(Vector3(0, -0.1, 0), Vector3(0, 6.0, 0), 0.11, 0.08, 10, steel, 0.4)
-			sh.tube(Vector3(0, 5.8, 0), Vector3(-4.2, 6.1, 0), 0.06, 0.05, 8, steel, 0.4)
-			for x: float in [-4.0, -0.35]:
-				var y: float = 5.9 if x < -1.0 else 3.4
+			var over: float = -RoadTrack.KEEP          # the arm reaches in over the lanes it is for
+			sh.tube(Vector3(0, 5.8, 0), Vector3(4.2 * over, 6.1, 0), 0.06, 0.05, 8, steel, 0.4)
+			for x: float in [4.0 * over, 0.35 * over]:
+				var y: float = 5.9 if absf(x) > 1.0 else 3.4
 				sh.box(Vector3(x, y, 0), Vector3(0.36, 1.05, 0.28), Color(0.10, 0.10, 0.10))
 				sh.box(Vector3(x, y - 0.33, 0.15), Vector3(0.2, 0.2, 0.02), Color(0.15, 1.0, 0.55), 4.0)
 				sh.box(Vector3(x, y, 0.15), Vector3(0.2, 0.2, 0.02), Color(0.20, 0.13, 0.04))
@@ -38,8 +39,8 @@ func _cross_streets() -> void:
 				if sg < 0.0:
 					q.reverse()
 				sh.quad(q[0], q[1], q[2], q[3], col)
-			# signals on the far-right corner for each direction of travel
-			var x: float = sg * (_edge + 0.2)
+			# signals on the far corner of its own side for each direction of travel
+			var x: float = sg * (_edge + 0.2) * RoadTrack.KEEP
 			var ss: float = c + sg * 7.0
 			_put("signal", ss, _stand(ss, x, 0.0 if sg > 0.0 else PI), Color.WHITE, 700.0)
 			_track.add_obstacle(ss, x, 0.15, "signal", false)

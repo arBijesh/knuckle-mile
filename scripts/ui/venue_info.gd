@@ -11,7 +11,7 @@ const INFO := {
 	"pinehollow": {"name": "Pine Hollow", "road": "Rolling hills, jumps",
 		"text": "Up, over and into the trees. Land straight or land badly."},
 	"gullcoast": {"name": "Gull Coast", "road": "Fast, sweeping curves",
-		"text": "Sea on one side, traffic on the other. The long bends reward whoever lifts last."},
+		"text": "The sea lies beyond the oncoming lanes. The long bends reward whoever lifts last."},
 	"ironside": {"name": "Ironside", "road": "Crossings, heavy traffic",
 		"text": "Night shift at the foundries. Every crossing is a coin toss, and the law knows the short cuts."},
 }
