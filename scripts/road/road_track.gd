@@ -17,6 +17,7 @@ const MIN_RADIUS := 45.0
 const CREST_FLANK := 72.0       ## metres over which the climb to a crest begins and the fall after it ends
 const MAX_GRADE := 0.10
 const START_LINE_S := 30.0      ## grid forms up on s = 0..26, just behind the line
+const KEEP := -1.0              ## side of the road (sign of x) that traffic going with the race keeps to: -1 left, 1 right
 const OBSTACLE_BUCKET := 25.0
 const REAL_LAMPS := 6
 

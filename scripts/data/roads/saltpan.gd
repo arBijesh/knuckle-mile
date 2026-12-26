@@ -1,10 +1,10 @@
 extends RefCounted
-## Saltpan Flats. What the fields mean is written at the top of scripts/data/venues.gd.
+## Venpaalai. What the fields mean is written at the top of scripts/data/venues.gd.
 
 
 static func data() -> Dictionary:
 	return {
-		"id": "saltpan", "name": "Saltpan Flats",
+		"id": "saltpan", "name": "Venpaalai",
 		"blurb": "Long straights, blind crests, and nothing to hide behind.",
 		"terrain": "flats", "night": false,
 		"road": {

@@ -176,7 +176,13 @@ func _shop_rows(gap: float) -> Array[ArrayMesh]:
 	var glass: ShaderMaterial = _lamp_lit(RoadAssets.shader_material("road_shop_glass"), gap)
 	for m: ShaderMaterial in [solid, glass]:
 		m.set_shader_parameter("noise_tex", RoadAssets.noise_rgb())
-	solid.set_shader_parameter("sign_tex", _town_tex("shop_signs"))
+	solid.set_shader_parameter("sign_tex", load(RoadSigns.ROOT + "signs_shops_color.webp"))
+	solid.set_shader_parameter("sign_surf", load(RoadSigns.ROOT + "signs_shops_surf.png"))
+	var names := PackedVector4Array()
+	for id: String in RoadWords.TRADES.map(func(t: Array) -> String: return t[0]) + RoadWords.TRADES.map(func(t: Array) -> String: return t[1]) + RoadWords.CLOSED:
+		var r: Rect2 = RoadSigns.uv_of(id)
+		names.append(Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
+	solid.set_shader_parameter("names", names)
 	for t: String in ["room", "show", "flat"]:
 		glass.set_shader_parameter(t + "_tex", _town_tex("shop_%ss" % t))
 	var rows: Array[ArrayMesh] = []
@@ -245,48 +251,52 @@ func _shop_life(shops: Array, meshes: Array[ArrayMesh], rg: RandomNumberGenerato
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Backlit signs standing out from the walls: small ones over shops, tall ones on a few apartment blocks.
+## Backlit signs standing out from the walls: small ones over open shops, tall ones on a few apartment blocks.
 func _street_signs(groups: Dictionary[String, Array], stock: Array) -> void:
 	var rg := RandomNumberGenerator.new() # a stream of its own, so nothing else in the town moves
 	rg.seed = _track.track_seed + 5
-	var glows: Array[Color] = [Color(0.72, 0.10, 0.08), Color(0.08, 0.34, 0.62), Color(0.05, 0.45, 0.33), Color(0.80, 0.46, 0.10), Color(0.62, 0.12, 0.38)]
-	var last: Dictionary[String, String] = {}
+	var dark := Color(0.10, 0.10, 0.11)
+	var last: int = 0
+	var cells: Dictionary[int, Array] = {} # 64 m of street -> [boards, their frames, middle]
 	for key: String in groups:
 		var box: AABB = stock[int(key.get_slice("|", 0))][1]
 		var shops: bool = stock[int(key.get_slice("|", 0))][3] == "storefronts"
 		if box.size.y < 10.0 and not shops:
 			continue
 		for b: Array in groups[key]:
-			if rg.randf() > (0.8 if shops else 0.16):
+			if rg.randf() > (0.95 if shops else 0.16):
 				continue
-			var words: Array[String] = RoadWords.SHOP_SIGNS if shops else RoadWords.TALL_SIGNS
-			var word: String = words[rg.randi() % words.size()]
-			var place: int = rg.randi() % 3
-			if shops:
-				word = words[int((b[2] as Color).a / [1, 10, 100][place]) % 10]
-			elif last.get(str(shops), "") == word:
-				word = words[(words.find(word) + 1) % words.size()]
-			last[str(shops)] = word
-			var tall: float = 0.62 if shops else word.length() * 0.62 + 0.4
-			var wide: float = 1.7 if shops else 0.85
-			var col: Color = glows[rg.randi() % glows.size()]
-			var sh := RoadShape.new()
-			var mid := Vector3(0.0, 0.0, wide * 0.5 + 0.18)
-			sh.box(mid, Vector3(0.20, tall + 0.10, wide + 0.10), Color(0.10, 0.10, 0.11))
-			for sg: float in [-1.0, 1.0]:
-				sh.box(mid + Vector3(sg * 0.10, 0, 0), Vector3(0.02, tall, wide), col, 0.9)
-				sh.box(Vector3(0, sg * tall * 0.36, 0.1), Vector3(0.05, 0.05, 0.4), Color(0.10, 0.10, 0.11))
 			var at := Vector3(rg.randf_range(-0.3, 0.3) * box.size.x, 0, 0)
+			var id: String = ""
 			if shops:
+				var place: int = rg.randi() % 3
+				var trade: int = int((b[2] as Color).a / [1, 10, 100][place]) % 10
+				if trade > 7: # closed
+					continue
+				id = RoadWords.TRADES[trade][2]
 				at.x = (place - 1) * Shopfront.UNIT + Shopfront.UNIT * 0.5 - 0.35
-			at += Vector3(0, 4.45 if shops else 4.6 + tall * 0.5, 0.0 if shops else box.end.z - 0.35)
-			var mi: MeshInstance3D = _single(sh.mesh(_prop_mat), (b[0] as Transform3D) * Transform3D(Basis.IDENTITY, at), 320.0, false)
+			else:
+				last = (last + 1 + rg.randi() % (RoadWords.TALL.size() - 1)) % RoadWords.TALL.size()
+				id = RoadWords.TALL[last]
+			var size: Vector2 = RoadSigns.size_of(id)
+			at += Vector3(0, 4.45 if shops else 4.6 + size.y * 0.5, size.x * 0.5 + 0.18 + (0.0 if shops else box.end.z - 0.35))
+			var mid: Transform3D = (b[0] as Transform3D) * Transform3D(Basis.IDENTITY, at)
+			var cell: int = int(key.get_slice("|", 1))
+			if not cells.has(cell):
+				cells[cell] = [RoadSigns.Batch.new(), [], mid.origin]
+			(cells[cell][1] as Array).append([mid * Transform3D(Basis.from_scale(Vector3(0.20, size.y + 0.10, size.x + 0.10)), Vector3.ZERO), dark, Color.BLACK])
+			var near := Transform3D(mid.basis, mid.origin - cells[cell][2])
 			for sg: float in [-1.0, 1.0]:
-				var l: Label3D = _sc._boards._label(mi, word, mid + Vector3(sg * 0.13, 0, 0), 0.52, wide - 0.2 if shops else 9.0, Color(1.0, 0.96, 0.86), 220.0)
-				l.rotation.y = sg * PI * 0.5
-				if not shops:
-					l.text = "\n".join(word.split(""))
-					l.line_spacing = -34.0
+				(cells[cell][0] as RoadSigns.Batch).add(id, near * Transform3D(Basis(Vector3.UP, sg * PI * 0.5), Vector3(sg * 0.11, 0, 0)), 1.1 if shops else 0.8)
+				(cells[cell][1] as Array).append([mid * Transform3D(Basis.from_scale(Vector3(0.05, 0.05, 0.4)), Vector3(0, sg * size.y * 0.36, -size.x * 0.5 - 0.08)), dark, Color.BLACK])
+	var bar := RoadShape.new()
+	bar.box(Vector3.ZERO, Vector3.ONE, Color.WHITE)
+	var frame: ArrayMesh = bar.mesh(_prop_mat)
+	for cell: int in cells:
+		_single((cells[cell][0] as RoadSigns.Batch).mesh(), Transform3D(Basis.IDENTITY, cells[cell][2]), 360.0, false)
+		var mi: MultiMeshInstance3D = _group(frame, cells[cell][1])
+		mi.visibility_range_end = 200.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _skyline() -> void:

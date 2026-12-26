@@ -10,7 +10,6 @@ var _venue: Dictionary = {}
 var _rng: RandomNumberGenerator = null
 var _edge: float = 8.0
 var _prop_mat: ShaderMaterial = null
-var _font: Font = null
 var _clump: FastNoiseLite = null
 
 
@@ -21,7 +20,6 @@ func _init(sc: Scenery) -> void:
 	_rng = sc._rng
 	_edge = sc._edge
 	_prop_mat = sc._prop_mat
-	_font = sc._font
 	_clump = sc._clump
 
 

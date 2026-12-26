@@ -297,7 +297,7 @@ func hide_countdown() -> void:
 
 
 ## One short line under the road strip. A new message replaces the old one, but money just earned stays
-## readable for a moment. money: dollars, shown large in yellow after the text.
+## readable for a moment. money: prize money, shown large in yellow after the text.
 func message(text: String, seconds: float = 2.5, money: int = 0) -> void:
 	if _money_hold > 0.0 and money < _money_shown and seconds < 3.0:
 		return

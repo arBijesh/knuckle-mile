@@ -114,7 +114,7 @@ func set_tier(t: int) -> void:
 
 
 func _describe(id: String) -> void:
-	_name.text = VenueInfo.title(id)
+	_name.text = "%s   %s" % [VenueInfo.title(id), VenueInfo.tamil(id)]
 	_text.text = String(VenueInfo.of(id)["text"])
 	var best := Save.result_for(id, tier)
 	_facts.text = "%s.  %d km.  %s to win.  Best: %s" % [VenueInfo.of(id)["road"], Save.TIER_LENGTH_KM[tier - 1],

@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://hu0kh846rfom"
+
+[deps]
+
+files=["res://licenses/fonts.title.translation", "res://licenses/fonts.author.translation", "res://licenses/fonts.source.translation", "res://licenses/fonts.licence.translation", "res://licenses/fonts.changes.translation"]
+
+source_file="res://licenses/fonts.csv"
+dest_files=["res://licenses/fonts.title.translation", "res://licenses/fonts.author.translation", "res://licenses/fonts.source.translation", "res://licenses/fonts.licence.translation", "res://licenses/fonts.changes.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

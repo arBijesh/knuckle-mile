@@ -51,10 +51,10 @@ func build() -> void:
 	first_focus = done
 
 
-## Notices that must travel with every copy: the engine, its libraries and the two fonts.
+## Notices that must travel with every copy: the engine, its libraries and the fonts.
 static func notices() -> Array[String]:
 	var out: Array[String] = ["Godot Engine\n" + Engine.get_license_text()]
-	for f: String in ["Anton-OFL.txt", "Barlow-OFL.txt"]:
+	for f: String in ["Anton-OFL.txt", "Barlow-OFL.txt", "AnekTamil-OFL.txt", "BalooThambi2-OFL.txt"]:
 		var text := FileAccess.get_file_as_string("res://assets/fonts/" + f)
 		if text != "":
 			out.append("Font: " + f.get_slice("-", 0) + "\n" + text)

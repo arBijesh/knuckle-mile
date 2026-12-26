@@ -1,11 +1,11 @@
 extends RefCounted
-## Ironside. What the fields mean is written at the top of scripts/data/venues.gd.
+## Allangadi. What the fields mean is written at the top of scripts/data/venues.gd.
 
 
 static func data() -> Dictionary:
 	return {
-		"id": "ironside", "name": "Ironside",
-		"blurb": "Night shift. Cross streets, wet tar, and everyone is in a hurry.",
+		"id": "ironside", "name": "Allangadi",
+		"blurb": "Night market. Cross streets, wet tar, and everyone is in a hurry.",
 		"terrain": "city", "night": true,
 		"road": {
 			"straight": [160.0, 420.0], "radius": [150.0, 280.0], "angle_deg": [14.0, 42.0],

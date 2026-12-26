@@ -19,8 +19,4 @@ func _init() -> void:
 		var t := Resource.new() # a texture stack would be saved empty without a window, so the game makes it when it loads
 		t.set_meta("layers", list)
 		print(set_[2], " ", ResourceSaver.save(t, OUT + String(set_[2]) + ".res", ResourceSaver.FLAG_COMPRESS))
-	var s := Image.load_from_file(from + "/signs.png")
-	s.convert(Image.FORMAT_L8)
-	s.generate_mipmaps()
-	print("signs ", ResourceSaver.save(ImageTexture.create_from_image(s), OUT + "shop_signs.res", ResourceSaver.FLAG_COMPRESS))
 	quit()

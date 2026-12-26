@@ -13,42 +13,25 @@ const CORAL := Color("ff8a75")
 const MINT := Color("8fdcb8")
 const INK := Color("0d1113")
 
+const RUPEES := 40              ## shown for each unit of money in the save and the price lists
+
 static var _fonts: Dictionary = {}
 static var _theme: Theme
 
 
-## role: "display" (headings, numbers) or "body". Falls back to the engine font.
+## role: "display" (headings, numbers) or "body". Neither face has Tamil letters or the rupee sign, so each borrows them
+## from a Tamil face of about its own weight.
 static func font(role: String) -> Font:
-	if _fonts.has(role):
-		return _fonts[role]
-	var files: Array[String] = []
-	_find_fonts("res://assets/fonts", files)
-	files.sort()
-	var wants: Array = ["anton", "display", "black", "heavy", "condensed", "bold"] if role == "display" \
-			else ["body", "medium", "regular"]
-	var found: Font = null
-	for want: String in wants:
-		for f in files:
-			var file_name := f.get_file().to_lower()
-			if found == null and want in file_name and not "italic" in file_name:
-				found = load(f) as Font
-	if found == null and not files.is_empty():
-		found = load(files[0]) as Font
-	if found == null:
-		var v := FontVariation.new()
-		v.base_font = ThemeDB.fallback_font
-		v.variation_embolden = 0.9 if role == "display" else 0.15
-		found = v
-	_fonts[role] = found
-	return found
-
-
-static func _find_fonts(dir: String, out: Array[String]) -> void:
-	for f in ResourceLoader.list_directory(dir):
-		if f.ends_with("/"):
-			_find_fonts(dir.path_join(f.trim_suffix("/")), out)
-		elif f.get_extension().to_lower() in ["ttf", "otf", "woff2"]:
-			out.append(dir.path_join(f))
+	if not _fonts.has(role):
+		var big := role == "display"
+		var tamil := FontVariation.new()
+		tamil.base_font = load("res://assets/fonts/%s.ttf" % ("BalooThambi2" if big else "AnekTamil"))
+		tamil.variation_opentype = {"wght": 800 if big else 550}
+		var f := FontVariation.new()
+		f.base_font = load("res://assets/fonts/%s.ttf" % ("Anton-Regular" if big else "Barlow-Medium"))
+		f.fallbacks = [tamil]
+		_fonts[role] = f
+	return _fonts[role]
 
 
 static func theme() -> Theme:
@@ -132,13 +115,15 @@ static func full(c: Control) -> Control:
 	return c
 
 
+## Prize money as the player sees it: rupees with Indian commas, 4000 in the save is ₹1,60,000.
 static func money(n: int) -> String:
-	var digits := str(absi(n))
-	var out := ""
-	while digits.length() > 3:
-		out = "," + digits.right(3) + out
-		digits = digits.left(-3)
-	return ("-$" if n < 0 else "$") + digits + out
+	var digits := str(absi(n) * RUPEES)
+	var out := digits.right(3)
+	digits = digits.left(-3)
+	while digits != "":
+		out = digits.right(2) + "," + out
+		digits = digits.left(-2)
+	return ("-₹" if n < 0 else "₹") + out
 
 
 static func ordinal(n: int) -> String:

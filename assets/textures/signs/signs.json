@@ -1,0 +1,2827 @@
+{
+ "about": "px = left, top, width, height on the colour sheet; the _surf sheet is half that size. size = metres.",
+ "sheets": {
+  "ads": [
+   4096,
+   4096
+  ],
+  "shops": [
+   4096,
+   4096
+  ],
+  "road": [
+   4096,
+   4096
+  ],
+  "walls": [
+   2048,
+   1280
+  ],
+  "vehicles": [
+   2048,
+   1440
+  ]
+ },
+ "signs": {
+  "ad_tyre": {
+   "sheet": "ads",
+   "px": [
+    8,
+    8,
+    2030,
+    870
+   ],
+   "size": [
+    7,
+    3
+   ],
+   "kind": "ad",
+   "look": "flex",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "புயல் டயர்ஸ்",
+   "en": "PUYAL TYRES"
+  },
+  "ad_coffee": {
+   "sheet": "ads",
+   "px": [
+    2054,
+    8,
+    2030,
+    870
+   ],
+   "size": [
+    7,
+    3
+   ],
+   "kind": "ad",
+   "look": "flex",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "இடி காபி",
+   "en": "IDI KAAPI"
+  },
+  "ad_paint": {
+   "sheet": "ads",
+   "px": [
+    8,
+    894,
+    2030,
+    870
+   ],
+   "size": [
+    7,
+    3
+   ],
+   "kind": "ad",
+   "look": "flex",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "மொட்டை மாடி பெயிண்ட்ஸ்",
+   "en": "MOTTAI MAADI PAINTS"
+  },
+  "ad_oil": {
+   "sheet": "ads",
+   "px": [
+    2054,
+    894,
+    2030,
+    870
+   ],
+   "size": [
+    7,
+    3
+   ],
+   "kind": "ad",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "ஒரு சொட்டு செயின் ஆயில்",
+   "en": "ONE DROP CHAIN OIL"
+  },
+  "ad_soda": {
+   "sheet": "ads",
+   "px": [
+    8,
+    1780,
+    2030,
+    870
+   ],
+   "size": [
+    7,
+    3
+   ],
+   "kind": "ad",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "குளுகுளு சோடா",
+   "en": "KULU KULU SODA"
+  },
+  "ad_cement": {
+   "sheet": "ads",
+   "px": [
+    2054,
+    1780,
+    2030,
+    870
+   ],
+   "size": [
+    7,
+    3
+   ],
+   "kind": "ad",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "பாறை சிமெண்ட்",
+   "en": "PAARAI CEMENT"
+  },
+  "ad_radio": {
+   "sheet": "ads",
+   "px": [
+    8,
+    2666,
+    2030,
+    870
+   ],
+   "size": [
+    7,
+    3
+   ],
+   "kind": "ad",
+   "look": "flex",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "நாலு வழி ரேடியோ",
+   "en": "NAALU VAZHI RADIO"
+  },
+  "ad_space": {
+   "sheet": "ads",
+   "px": [
+    2054,
+    2666,
+    2030,
+    870
+   ],
+   "size": [
+    7,
+    3
+   ],
+   "kind": "ad",
+   "look": "flex",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "இந்த இடம் விளம்பரத்திற்கு",
+   "en": "THIS SPACE FOR ADVERTISEMENT"
+  },
+  "line_start": {
+   "sheet": "ads",
+   "px": [
+    8,
+    3552,
+    2026,
+    400
+   ],
+   "size": [
+    9.6,
+    1.9
+   ],
+   "kind": "line",
+   "look": "flex",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "தொடக்கம்",
+   "en": "START"
+  },
+  "line_finish": {
+   "sheet": "ads",
+   "px": [
+    2050,
+    3552,
+    2026,
+    400
+   ],
+   "size": [
+    9.6,
+    1.9
+   ],
+   "kind": "line",
+   "look": "flex",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "முடிவு",
+   "en": "FINISH"
+  },
+  "tall_pharmacy": {
+   "sheet": "shops",
+   "px": [
+    8,
+    8,
+    188,
+    924
+   ],
+   "size": [
+    0.85,
+    4.2
+   ],
+   "kind": "tall",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "மருந்தகம்",
+   "en": "PHARMACY"
+  },
+  "tall_sweets": {
+   "sheet": "shops",
+   "px": [
+    212,
+    8,
+    188,
+    924
+   ],
+   "size": [
+    0.85,
+    4.2
+   ],
+   "kind": "tall",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "இனிப்பகம்",
+   "en": "SWEETS"
+  },
+  "tall_meals": {
+   "sheet": "shops",
+   "px": [
+    416,
+    8,
+    188,
+    792
+   ],
+   "size": [
+    0.85,
+    3.6
+   ],
+   "kind": "tall",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "உணவகம்",
+   "en": "HOTEL"
+  },
+  "tall_lodge": {
+   "sheet": "shops",
+   "px": [
+    620,
+    8,
+    188,
+    572
+   ],
+   "size": [
+    0.85,
+    2.6
+   ],
+   "kind": "tall",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "விடுதி",
+   "en": "LODGE"
+  },
+  "tall_cloth": {
+   "sheet": "shops",
+   "px": [
+    824,
+    8,
+    188,
+    572
+   ],
+   "size": [
+    0.85,
+    2.6
+   ],
+   "kind": "tall",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "ஜவுளி",
+   "en": "TEXTILES"
+  },
+  "tea_prices": {
+   "sheet": "shops",
+   "px": [
+    1028,
+    8,
+    368,
+    506
+   ],
+   "size": [
+    0.8,
+    1.1
+   ],
+   "kind": "prices",
+   "look": "chalk",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "விலைப்பட்டியல்",
+   "en": "PRICES"
+  },
+  "tea_board": {
+   "sheet": "shops",
+   "px": [
+    1412,
+    8,
+    1008,
+    294
+   ],
+   "size": [
+    2.4,
+    0.7
+   ],
+   "kind": "tea",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "டீ ஸ்டால்",
+   "en": "TEA STALL"
+  },
+  "shop_tea": {
+   "sheet": "shops",
+   "px": [
+    8,
+    948,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "டீ ஸ்டால்",
+   "en": "TEA STALL"
+  },
+  "shop_bakery": {
+   "sheet": "shops",
+   "px": [
+    2050,
+    948,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "பேக்கரி",
+   "en": "BAKERY"
+  },
+  "shop_fruit": {
+   "sheet": "shops",
+   "px": [
+    8,
+    1214,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "பழக்கடை",
+   "en": "FRUIT SHOP"
+  },
+  "shop_grocer": {
+   "sheet": "shops",
+   "px": [
+    2050,
+    1214,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "மளிகைக் கடை",
+   "en": "PROVISIONS"
+  },
+  "shop_meals": {
+   "sheet": "shops",
+   "px": [
+    8,
+    1480,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "உணவகம்",
+   "en": "RESTAURANT"
+  },
+  "shop_juice": {
+   "sheet": "shops",
+   "px": [
+    2050,
+    1480,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "ஜூஸ் கடை",
+   "en": "JUICE SHOP"
+  },
+  "shop_laundry": {
+   "sheet": "shops",
+   "px": [
+    8,
+    1746,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "சலவையகம்",
+   "en": "LAUNDRY"
+  },
+  "shop_dryclean": {
+   "sheet": "shops",
+   "px": [
+    2050,
+    1746,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "டிரை கிளீனர்ஸ்",
+   "en": "DRY CLEANERS"
+  },
+  "shop_books": {
+   "sheet": "shops",
+   "px": [
+    8,
+    2012,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "புத்தகக் கடை",
+   "en": "BOOK SHOP"
+  },
+  "shop_oldbooks": {
+   "sheet": "shops",
+   "px": [
+    2050,
+    2012,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "wood",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "பழைய புத்தகக் கடை",
+   "en": "OLD BOOKS"
+  },
+  "shop_tyre": {
+   "sheet": "shops",
+   "px": [
+    8,
+    2278,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "டயர் பஞ்சர்",
+   "en": "TYRE PUNCTURE"
+  },
+  "shop_hardware": {
+   "sheet": "shops",
+   "px": [
+    2050,
+    2278,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "ஹார்டுவேர்ஸ்",
+   "en": "HARDWARE"
+  },
+  "shop_cloth": {
+   "sheet": "shops",
+   "px": [
+    8,
+    2544,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "துணிக்கடை",
+   "en": "TEXTILES"
+  },
+  "shop_tailor": {
+   "sheet": "shops",
+   "px": [
+    2050,
+    2544,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "தையல் கடை",
+   "en": "TAILOR"
+  },
+  "shop_barber": {
+   "sheet": "shops",
+   "px": [
+    8,
+    2810,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "முடி திருத்தகம்",
+   "en": "HAIRDRESSER"
+  },
+  "shop_saloon": {
+   "sheet": "shops",
+   "px": [
+    2050,
+    2810,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "சலூன்",
+   "en": "SALOON"
+  },
+  "shop_flower": {
+   "sheet": "shops",
+   "px": [
+    8,
+    3076,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "பூக்கடை",
+   "en": "FLOWER SHOP"
+  },
+  "shop_pharmacy": {
+   "sheet": "shops",
+   "px": [
+    2050,
+    3076,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "மருந்தகம்",
+   "en": "PHARMACY"
+  },
+  "shop_lodge": {
+   "sheet": "shops",
+   "px": [
+    8,
+    3342,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "தங்கும் விடுதி",
+   "en": "LODGE"
+  },
+  "shop_sweets": {
+   "sheet": "shops",
+   "px": [
+    2050,
+    3342,
+    2026,
+    250
+   ],
+   "size": [
+    4.86,
+    0.6
+   ],
+   "kind": "fascia",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "இனிப்பகம்",
+   "en": "SWEETS"
+  },
+  "blade_tea": {
+   "sheet": "shops",
+   "px": [
+    2436,
+    8,
+    612,
+    224
+   ],
+   "size": [
+    1.7,
+    0.62
+   ],
+   "kind": "blade",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "டீ",
+   "en": "TEA"
+  },
+  "blade_fruit": {
+   "sheet": "shops",
+   "px": [
+    3064,
+    8,
+    612,
+    224
+   ],
+   "size": [
+    1.7,
+    0.62
+   ],
+   "kind": "blade",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "பழங்கள்",
+   "en": "FRUIT"
+  },
+  "blade_meals": {
+   "sheet": "shops",
+   "px": [
+    8,
+    3608,
+    612,
+    224
+   ],
+   "size": [
+    1.7,
+    0.62
+   ],
+   "kind": "blade",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "சாப்பாடு",
+   "en": "MEALS"
+  },
+  "blade_laundry": {
+   "sheet": "shops",
+   "px": [
+    636,
+    3608,
+    612,
+    224
+   ],
+   "size": [
+    1.7,
+    0.62
+   ],
+   "kind": "blade",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "சலவை",
+   "en": "LAUNDRY"
+  },
+  "blade_books": {
+   "sheet": "shops",
+   "px": [
+    1264,
+    3608,
+    612,
+    224
+   ],
+   "size": [
+    1.7,
+    0.62
+   ],
+   "kind": "blade",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "புத்தகம்",
+   "en": "BOOKS"
+  },
+  "blade_tyre": {
+   "sheet": "shops",
+   "px": [
+    1892,
+    3608,
+    612,
+    224
+   ],
+   "size": [
+    1.7,
+    0.62
+   ],
+   "kind": "blade",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "பஞ்சர்",
+   "en": "PUNCTURE"
+  },
+  "blade_cloth": {
+   "sheet": "shops",
+   "px": [
+    2520,
+    3608,
+    612,
+    224
+   ],
+   "size": [
+    1.7,
+    0.62
+   ],
+   "kind": "blade",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "ஜவுளி",
+   "en": "TEXTILES"
+  },
+  "blade_barber": {
+   "sheet": "shops",
+   "px": [
+    3148,
+    3608,
+    612,
+    224
+   ],
+   "size": [
+    1.7,
+    0.62
+   ],
+   "kind": "blade",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "சலூன்",
+   "en": "SALOON"
+  },
+  "blade_pharmacy": {
+   "sheet": "shops",
+   "px": [
+    8,
+    3848,
+    612,
+    224
+   ],
+   "size": [
+    1.7,
+    0.62
+   ],
+   "kind": "blade",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "மருந்து",
+   "en": "MEDICINE"
+  },
+  "blade_flower": {
+   "sheet": "shops",
+   "px": [
+    636,
+    3848,
+    612,
+    224
+   ],
+   "size": [
+    1.7,
+    0.62
+   ],
+   "kind": "blade",
+   "look": "lit",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "பூக்கள்",
+   "en": "FLOWERS"
+  },
+  "tea_credit": {
+   "sheet": "shops",
+   "px": [
+    3692,
+    8,
+    378,
+    190
+   ],
+   "size": [
+    0.9,
+    0.45
+   ],
+   "kind": "note",
+   "look": "wood",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "இன்று ரொக்கம், நாளை கடன்",
+   "en": "CASH TODAY, CREDIT TOMORROW"
+  },
+  "wall_tyre": {
+   "sheet": "walls",
+   "px": [
+    8,
+    8,
+    1000,
+    400
+   ],
+   "size": [
+    5,
+    2
+   ],
+   "kind": "wall",
+   "look": "wall",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "புயல் டயர்ஸ்",
+   "en": "PUYAL TYRES"
+  },
+  "wall_cement": {
+   "sheet": "walls",
+   "px": [
+    1024,
+    8,
+    1000,
+    400
+   ],
+   "size": [
+    5,
+    2
+   ],
+   "kind": "wall",
+   "look": "wall",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "பாறை சிமெண்ட்",
+   "en": "PAARAI CEMENT"
+  },
+  "wall_oil": {
+   "sheet": "walls",
+   "px": [
+    8,
+    424,
+    1000,
+    400
+   ],
+   "size": [
+    5,
+    2
+   ],
+   "kind": "wall",
+   "look": "wall",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "ஒரு சொட்டு",
+   "en": "CHAIN OIL"
+  },
+  "wall_soda": {
+   "sheet": "walls",
+   "px": [
+    1024,
+    424,
+    1000,
+    400
+   ],
+   "size": [
+    5,
+    2
+   ],
+   "kind": "wall",
+   "look": "wall",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "குளுகுளு சோடா",
+   "en": "KULU KULU SODA"
+  },
+  "wall_paint": {
+   "sheet": "walls",
+   "px": [
+    8,
+    840,
+    1000,
+    400
+   ],
+   "size": [
+    5,
+    2
+   ],
+   "kind": "wall",
+   "look": "wall",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "மொட்டை மாடி",
+   "en": "PAINTS"
+  },
+  "wall_nobills": {
+   "sheet": "walls",
+   "px": [
+    1024,
+    840,
+    600,
+    180
+   ],
+   "size": [
+    3,
+    0.9
+   ],
+   "kind": "wall",
+   "look": "wall",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "சுவரொட்டி ஒட்டாதீர்",
+   "en": "STICK NO BILLS"
+  },
+  "tail_horn": {
+   "sheet": "vehicles",
+   "px": [
+    8,
+    8,
+    1004,
+    228
+   ],
+   "size": [
+    2.2,
+    0.5
+   ],
+   "kind": "tail",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "ஒலி எழுப்பவும்",
+   "en": "SOUND HORN"
+  },
+  "tail_distance": {
+   "sheet": "vehicles",
+   "px": [
+    1028,
+    8,
+    1004,
+    228
+   ],
+   "size": [
+    2.2,
+    0.5
+   ],
+   "kind": "tail",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "இடைவெளி விடவும்",
+   "en": "KEEP DISTANCE"
+  },
+  "tail_home": {
+   "sheet": "vehicles",
+   "px": [
+    8,
+    252,
+    1004,
+    228
+   ],
+   "size": [
+    2.2,
+    0.5
+   ],
+   "kind": "tail",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "மெதுவாகப் போ, வீடு காத்திருக்கிறது",
+   "en": "GO SLOW, HOME IS WAITING"
+  },
+  "tail_work": {
+   "sheet": "vehicles",
+   "px": [
+    1028,
+    252,
+    1004,
+    228
+   ],
+   "size": [
+    2.2,
+    0.5
+   ],
+   "kind": "tail",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "உழைப்பே உயர்வு",
+   "en": "HARD WORK LIFTS YOU"
+  },
+  "tail_again": {
+   "sheet": "vehicles",
+   "px": [
+    8,
+    496,
+    1004,
+    228
+   ],
+   "size": [
+    2.2,
+    0.5
+   ],
+   "kind": "tail",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "மீண்டும் சந்திப்போம்",
+   "en": "SEE YOU AGAIN"
+  },
+  "bus_ironside": {
+   "sheet": "vehicles",
+   "px": [
+    1028,
+    496,
+    1000,
+    178
+   ],
+   "size": [
+    1.9,
+    0.34
+   ],
+   "kind": "bus",
+   "look": "led",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "அல்லங்காடி",
+   "en": "ALLANGADI"
+  },
+  "bus_pinehollow": {
+   "sheet": "vehicles",
+   "px": [
+    8,
+    740,
+    1000,
+    178
+   ],
+   "size": [
+    1.9,
+    0.34
+   ],
+   "kind": "bus",
+   "look": "led",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "முகில்மலை",
+   "en": "MUGILMALAI"
+  },
+  "bus_gullcoast": {
+   "sheet": "vehicles",
+   "px": [
+    1024,
+    740,
+    1000,
+    178
+   ],
+   "size": [
+    1.9,
+    0.34
+   ],
+   "kind": "bus",
+   "look": "led",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "நெய்தல் கரை",
+   "en": "NEITHAL KARAI"
+  },
+  "bus_cutter": {
+   "sheet": "vehicles",
+   "px": [
+    8,
+    934,
+    1000,
+    178
+   ],
+   "size": [
+    1.9,
+    0.34
+   ],
+   "kind": "bus",
+   "look": "led",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "செம்பாறை",
+   "en": "SEMPARAI"
+  },
+  "bus_saltpan": {
+   "sheet": "vehicles",
+   "px": [
+    1024,
+    934,
+    1000,
+    178
+   ],
+   "size": [
+    1.9,
+    0.34
+   ],
+   "kind": "bus",
+   "look": "led",
+   "cut": false,
+   "lit": true,
+   "venue": "",
+   "ta": "வெண்பாலை",
+   "en": "VENPAALAI"
+  },
+  "bus_side": {
+   "sheet": "vehicles",
+   "px": [
+    8,
+    1128,
+    840,
+    156
+   ],
+   "size": [
+    1.5,
+    0.28
+   ],
+   "kind": "busside",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "அல்லங்காடி",
+   "en": "ALLANGADI VIA FLOWER SHOP STREET, FISH MARKET"
+  },
+  "auto_smile": {
+   "sheet": "vehicles",
+   "px": [
+    864,
+    1128,
+    608,
+    108
+   ],
+   "size": [
+    0.95,
+    0.17
+   ],
+   "kind": "label",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "சிரித்துக்கொண்டே போ",
+   "en": ""
+  },
+  "bus_in": {
+   "sheet": "vehicles",
+   "px": [
+    1488,
+    1128,
+    384,
+    96
+   ],
+   "size": [
+    0.6,
+    0.15
+   ],
+   "kind": "label",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "ஏறும் வழி",
+   "en": "IN"
+  },
+  "bus_out": {
+   "sheet": "vehicles",
+   "px": [
+    8,
+    1300,
+    384,
+    96
+   ],
+   "size": [
+    0.6,
+    0.15
+   ],
+   "kind": "label",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "இறங்கும் வழி",
+   "en": "OUT"
+  },
+  "km_saltpan": {
+   "sheet": "road",
+   "px": [
+    8,
+    8,
+    258,
+    516
+   ],
+   "size": [
+    0.46,
+    0.92
+   ],
+   "kind": "stone",
+   "look": "stone",
+   "cut": true,
+   "lit": false,
+   "venue": "saltpan",
+   "ta": "வெண்பாலை",
+   "en": "VENPAALAI"
+  },
+  "km_cutter": {
+   "sheet": "road",
+   "px": [
+    282,
+    8,
+    258,
+    516
+   ],
+   "size": [
+    0.46,
+    0.92
+   ],
+   "kind": "stone",
+   "look": "stone",
+   "cut": true,
+   "lit": false,
+   "venue": "cutter",
+   "ta": "செம்பாறை",
+   "en": "SEMPARAI"
+  },
+  "km_pinehollow": {
+   "sheet": "road",
+   "px": [
+    556,
+    8,
+    258,
+    516
+   ],
+   "size": [
+    0.46,
+    0.92
+   ],
+   "kind": "stone",
+   "look": "stone",
+   "cut": true,
+   "lit": false,
+   "venue": "pinehollow",
+   "ta": "முகில்மலை",
+   "en": "MUGILMALAI"
+  },
+  "km_gullcoast": {
+   "sheet": "road",
+   "px": [
+    830,
+    8,
+    258,
+    516
+   ],
+   "size": [
+    0.46,
+    0.92
+   ],
+   "kind": "stone",
+   "look": "stone",
+   "cut": true,
+   "lit": false,
+   "venue": "gullcoast",
+   "ta": "நெய்தல் கரை",
+   "en": "NEITHAL KARAI"
+  },
+  "km_ironside": {
+   "sheet": "road",
+   "px": [
+    1104,
+    8,
+    258,
+    516
+   ],
+   "size": [
+    0.46,
+    0.92
+   ],
+   "kind": "stone",
+   "look": "stone",
+   "cut": true,
+   "lit": false,
+   "venue": "ironside",
+   "ta": "அல்லங்காடி",
+   "en": "ALLANGADI"
+  },
+  "caution_rocks": {
+   "sheet": "road",
+   "px": [
+    1378,
+    8,
+    346,
+    500
+   ],
+   "size": [
+    0.9,
+    1.3
+   ],
+   "kind": "caution",
+   "look": "road",
+   "cut": true,
+   "lit": false,
+   "venue": "cutter",
+   "ta": "பாறைகள் விழும் பகுதி",
+   "en": "FALLING ROCKS"
+  },
+  "caution_camel": {
+   "sheet": "road",
+   "px": [
+    1740,
+    8,
+    346,
+    500
+   ],
+   "size": [
+    0.9,
+    1.3
+   ],
+   "kind": "caution",
+   "look": "road",
+   "cut": true,
+   "lit": false,
+   "venue": "saltpan",
+   "ta": "ஒட்டகங்கள் கடக்கும் இடம்",
+   "en": "CAMELS CROSSING"
+  },
+  "caution_mist": {
+   "sheet": "road",
+   "px": [
+    2102,
+    8,
+    346,
+    500
+   ],
+   "size": [
+    0.9,
+    1.3
+   ],
+   "kind": "caution",
+   "look": "road",
+   "cut": true,
+   "lit": false,
+   "venue": "pinehollow",
+   "ta": "பனிமூட்டப் பகுதி",
+   "en": "MIST ZONE"
+  },
+  "caution_wind": {
+   "sheet": "road",
+   "px": [
+    2464,
+    8,
+    346,
+    500
+   ],
+   "size": [
+    0.9,
+    1.3
+   ],
+   "kind": "caution",
+   "look": "road",
+   "cut": true,
+   "lit": false,
+   "venue": "gullcoast",
+   "ta": "பலத்த காற்று",
+   "en": "STRONG WIND"
+  },
+  "caution_narrow": {
+   "sheet": "road",
+   "px": [
+    2826,
+    8,
+    346,
+    500
+   ],
+   "size": [
+    0.9,
+    1.3
+   ],
+   "kind": "caution",
+   "look": "road",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "குறுகிய பாலம்",
+   "en": "NARROW BRIDGE"
+  },
+  "welcome_saltpan": {
+   "sheet": "road",
+   "px": [
+    3188,
+    8,
+    792,
+    396
+   ],
+   "size": [
+    2.4,
+    1.2
+   ],
+   "kind": "welcome",
+   "look": "stone",
+   "cut": false,
+   "lit": false,
+   "venue": "saltpan",
+   "ta": "வெண்பாலை",
+   "en": "WELCOME TO VENPAALAI"
+  },
+  "welcome_cutter": {
+   "sheet": "road",
+   "px": [
+    8,
+    540,
+    792,
+    396
+   ],
+   "size": [
+    2.4,
+    1.2
+   ],
+   "kind": "welcome",
+   "look": "stone",
+   "cut": false,
+   "lit": false,
+   "venue": "cutter",
+   "ta": "செம்பாறை",
+   "en": "WELCOME TO SEMPARAI"
+  },
+  "welcome_pinehollow": {
+   "sheet": "road",
+   "px": [
+    816,
+    540,
+    792,
+    396
+   ],
+   "size": [
+    2.4,
+    1.2
+   ],
+   "kind": "welcome",
+   "look": "stone",
+   "cut": false,
+   "lit": false,
+   "venue": "pinehollow",
+   "ta": "முகில்மலை",
+   "en": "WELCOME TO MUGILMALAI"
+  },
+  "welcome_gullcoast": {
+   "sheet": "road",
+   "px": [
+    1624,
+    540,
+    792,
+    396
+   ],
+   "size": [
+    2.4,
+    1.2
+   ],
+   "kind": "welcome",
+   "look": "stone",
+   "cut": false,
+   "lit": false,
+   "venue": "gullcoast",
+   "ta": "நெய்தல் கரை",
+   "en": "WELCOME TO NEITHAL KARAI"
+  },
+  "welcome_ironside": {
+   "sheet": "road",
+   "px": [
+    2432,
+    540,
+    792,
+    396
+   ],
+   "size": [
+    2.4,
+    1.2
+   ],
+   "kind": "welcome",
+   "look": "stone",
+   "cut": false,
+   "lit": false,
+   "venue": "ironside",
+   "ta": "அல்லங்காடி",
+   "en": "WELCOME TO ALLANGADI"
+  },
+  "road_saltpan_1": {
+   "sheet": "road",
+   "px": [
+    8,
+    952,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "saltpan",
+   "ta": "வெண்பாலை",
+   "en": "VENPAALAI"
+  },
+  "road_saltpan_2": {
+   "sheet": "road",
+   "px": [
+    1032,
+    952,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "saltpan",
+   "ta": "கடைசிக் குடிநீர்",
+   "en": "LAST DRINKING WATER"
+  },
+  "road_saltpan_3": {
+   "sheet": "road",
+   "px": [
+    2056,
+    952,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "saltpan",
+   "ta": "உப்பளம்",
+   "en": "SALT PANS"
+  },
+  "road_saltpan_4": {
+   "sheet": "road",
+   "px": [
+    3080,
+    952,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "saltpan",
+   "ta": "ஒட்டகப் பாதை",
+   "en": "CAMEL TRACK"
+  },
+  "road_cutter_1": {
+   "sheet": "road",
+   "px": [
+    8,
+    1298,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "cutter",
+   "ta": "செம்பாறை",
+   "en": "SEMPARAI GHAT"
+  },
+  "road_cutter_2": {
+   "sheet": "road",
+   "px": [
+    1032,
+    1298,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "cutter",
+   "ta": "பழைய கல்குவாரி",
+   "en": "OLD QUARRY"
+  },
+  "road_cutter_3": {
+   "sheet": "road",
+   "px": [
+    2056,
+    1298,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "cutter",
+   "ta": "மலைப்பாதை",
+   "en": "GHAT ROAD"
+  },
+  "road_cutter_4": {
+   "sheet": "road",
+   "px": [
+    3080,
+    1298,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "cutter",
+   "ta": "பனங்காடு",
+   "en": "PALMYRA GROVE"
+  },
+  "road_pinehollow_1": {
+   "sheet": "road",
+   "px": [
+    8,
+    1644,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "pinehollow",
+   "ta": "முகில்மலை",
+   "en": "MUGILMALAI GHAT"
+  },
+  "road_pinehollow_2": {
+   "sheet": "road",
+   "px": [
+    1032,
+    1644,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "pinehollow",
+   "ta": "தேயிலைத் தோட்டம்",
+   "en": "TEA ESTATE"
+  },
+  "road_pinehollow_3": {
+   "sheet": "road",
+   "px": [
+    2056,
+    1644,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "pinehollow",
+   "ta": "அருவி",
+   "en": "WATERFALL"
+  },
+  "road_pinehollow_4": {
+   "sheet": "road",
+   "px": [
+    3080,
+    1644,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "pinehollow",
+   "ta": "காட்சி முனை",
+   "en": "VIEW POINT"
+  },
+  "road_gullcoast_1": {
+   "sheet": "road",
+   "px": [
+    8,
+    1990,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "gullcoast",
+   "ta": "நெய்தல் கரை",
+   "en": "NEITHAL KARAI"
+  },
+  "road_gullcoast_2": {
+   "sheet": "road",
+   "px": [
+    1032,
+    1990,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "gullcoast",
+   "ta": "மீன் மார்க்கெட்",
+   "en": "FISH MARKET"
+  },
+  "road_gullcoast_3": {
+   "sheet": "road",
+   "px": [
+    2056,
+    1990,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "gullcoast",
+   "ta": "கலங்கரை விளக்கம்",
+   "en": "LIGHTHOUSE"
+  },
+  "road_gullcoast_4": {
+   "sheet": "road",
+   "px": [
+    3080,
+    1990,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "gullcoast",
+   "ta": "தென்னந்தோப்பு",
+   "en": "COCONUT GROVE"
+  },
+  "road_ironside_1": {
+   "sheet": "road",
+   "px": [
+    8,
+    2336,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "ironside",
+   "ta": "அல்லங்காடி",
+   "en": "ALLANGADI"
+  },
+  "road_ironside_2": {
+   "sheet": "road",
+   "px": [
+    1032,
+    2336,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "ironside",
+   "ta": "பூக்கடைத் தெரு",
+   "en": "FLOWER SHOP STREET"
+  },
+  "road_ironside_3": {
+   "sheet": "road",
+   "px": [
+    2056,
+    2336,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "ironside",
+   "ta": "பேருந்து நிலையம்",
+   "en": "BUS STAND"
+  },
+  "road_ironside_4": {
+   "sheet": "road",
+   "px": [
+    3080,
+    2336,
+    1008,
+    330
+   ],
+   "size": [
+    5.2,
+    1.7
+   ],
+   "kind": "gantry",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "ironside",
+   "ta": "மேம்பாலம்",
+   "en": "FLYOVER"
+  },
+  "caution_slow": {
+   "sheet": "road",
+   "px": [
+    3240,
+    540,
+    576,
+    288
+   ],
+   "size": [
+    1.5,
+    0.75
+   ],
+   "kind": "caution",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "மெதுவாகச் செல்லவும்",
+   "en": "GO SLOW"
+  },
+  "caution_speed": {
+   "sheet": "road",
+   "px": [
+    8,
+    2682,
+    576,
+    288
+   ],
+   "size": [
+    1.5,
+    0.75
+   ],
+   "kind": "caution",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "வேகம் விவேகம் அல்ல",
+   "en": "SPEED IS NOT WISDOM"
+  },
+  "caution_accident": {
+   "sheet": "road",
+   "px": [
+    600,
+    2682,
+    576,
+    288
+   ],
+   "size": [
+    1.5,
+    0.75
+   ],
+   "kind": "caution",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "விபத்துப் பகுதி",
+   "en": "ACCIDENT ZONE"
+  },
+  "way_coconut": {
+   "sheet": "road",
+   "px": [
+    1192,
+    2682,
+    500,
+    250
+   ],
+   "size": [
+    1.2,
+    0.6
+   ],
+   "kind": "wayside",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "இளநீர்",
+   "en": "TENDER COCONUT"
+  },
+  "way_fish": {
+   "sheet": "road",
+   "px": [
+    1708,
+    2682,
+    500,
+    250
+   ],
+   "size": [
+    1.2,
+    0.6
+   ],
+   "kind": "wayside",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "மீன் மார்க்கெட்",
+   "en": "FISH MARKET"
+  },
+  "way_saltpan": {
+   "sheet": "road",
+   "px": [
+    2224,
+    2682,
+    500,
+    250
+   ],
+   "size": [
+    1.2,
+    0.6
+   ],
+   "kind": "wayside",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "உப்பளம்",
+   "en": "SALT PANS"
+  },
+  "way_teaestate": {
+   "sheet": "road",
+   "px": [
+    2740,
+    2682,
+    500,
+    250
+   ],
+   "size": [
+    1.2,
+    0.6
+   ],
+   "kind": "wayside",
+   "look": "wood",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "தேயிலைத் தோட்டம்",
+   "en": "TEA ESTATE"
+  },
+  "way_tea": {
+   "sheet": "road",
+   "px": [
+    3256,
+    2682,
+    500,
+    250
+   ],
+   "size": [
+    1.2,
+    0.6
+   ],
+   "kind": "wayside",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "டீ",
+   "en": "TEA"
+  },
+  "way_salt": {
+   "sheet": "road",
+   "px": [
+    8,
+    2986,
+    500,
+    250
+   ],
+   "size": [
+    1.2,
+    0.6
+   ],
+   "kind": "wayside",
+   "look": "wood",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "உப்பு",
+   "en": "SALT"
+  },
+  "way_water": {
+   "sheet": "road",
+   "px": [
+    524,
+    2986,
+    500,
+    250
+   ],
+   "size": [
+    1.2,
+    0.6
+   ],
+   "kind": "wayside",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "குளிர்ந்த நீர்",
+   "en": "COLD WATER"
+  },
+  "way_nungu": {
+   "sheet": "road",
+   "px": [
+    1040,
+    2986,
+    500,
+    250
+   ],
+   "size": [
+    1.2,
+    0.6
+   ],
+   "kind": "wayside",
+   "look": "wood",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "நுங்கு",
+   "en": "ICE APPLE"
+  },
+  "way_vadai": {
+   "sheet": "road",
+   "px": [
+    1556,
+    2986,
+    500,
+    250
+   ],
+   "size": [
+    1.2,
+    0.6
+   ],
+   "kind": "wayside",
+   "look": "tin",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "சூடான வடை",
+   "en": "HOT VADAI"
+  },
+  "bend_arrow_right": {
+   "sheet": "road",
+   "px": [
+    3832,
+    540,
+    240,
+    240
+   ],
+   "size": [
+    0.75,
+    0.75
+   ],
+   "kind": "arrow",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "",
+   "en": ""
+  },
+  "bend_arrow_left": {
+   "sheet": "road",
+   "px": [
+    3772,
+    2682,
+    240,
+    240
+   ],
+   "size": [
+    0.75,
+    0.75
+   ],
+   "kind": "arrow",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "",
+   "ta": "",
+   "en": ""
+  },
+  "bend": {
+   "sheet": "road",
+   "px": [
+    2072,
+    2986,
+    284,
+    190
+   ],
+   "size": [
+    0.9,
+    0.6
+   ],
+   "kind": "bend",
+   "look": "road",
+   "cut": false,
+   "lit": false,
+   "venue": "pinehollow",
+   "ta": "வளைவு",
+   "en": "BEND"
+  },
+  "num_light_0": {
+   "sheet": "road",
+   "px": [
+    3996,
+    8,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "0",
+   "en": ""
+  },
+  "num_light_1": {
+   "sheet": "road",
+   "px": [
+    2372,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "1",
+   "en": ""
+  },
+  "num_light_2": {
+   "sheet": "road",
+   "px": [
+    2472,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "2",
+   "en": ""
+  },
+  "num_light_3": {
+   "sheet": "road",
+   "px": [
+    2572,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "3",
+   "en": ""
+  },
+  "num_light_4": {
+   "sheet": "road",
+   "px": [
+    2672,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "4",
+   "en": ""
+  },
+  "num_light_5": {
+   "sheet": "road",
+   "px": [
+    2772,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "5",
+   "en": ""
+  },
+  "num_light_6": {
+   "sheet": "road",
+   "px": [
+    2872,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "6",
+   "en": ""
+  },
+  "num_light_7": {
+   "sheet": "road",
+   "px": [
+    2972,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "7",
+   "en": ""
+  },
+  "num_light_8": {
+   "sheet": "road",
+   "px": [
+    3072,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "8",
+   "en": ""
+  },
+  "num_light_9": {
+   "sheet": "road",
+   "px": [
+    3172,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "9",
+   "en": ""
+  },
+  "num_light_of": {
+   "sheet": "road",
+   "px": [
+    3272,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "/",
+   "en": ""
+  },
+  "num_dark_0": {
+   "sheet": "road",
+   "px": [
+    3372,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "0",
+   "en": ""
+  },
+  "num_dark_1": {
+   "sheet": "road",
+   "px": [
+    3472,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "1",
+   "en": ""
+  },
+  "num_dark_2": {
+   "sheet": "road",
+   "px": [
+    3572,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "2",
+   "en": ""
+  },
+  "num_dark_3": {
+   "sheet": "road",
+   "px": [
+    3672,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "3",
+   "en": ""
+  },
+  "num_dark_4": {
+   "sheet": "road",
+   "px": [
+    3772,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "4",
+   "en": ""
+  },
+  "num_dark_5": {
+   "sheet": "road",
+   "px": [
+    3872,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "5",
+   "en": ""
+  },
+  "num_dark_6": {
+   "sheet": "road",
+   "px": [
+    3972,
+    2986,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "6",
+   "en": ""
+  },
+  "num_dark_7": {
+   "sheet": "road",
+   "px": [
+    8,
+    3252,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "7",
+   "en": ""
+  },
+  "num_dark_8": {
+   "sheet": "road",
+   "px": [
+    108,
+    3252,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "8",
+   "en": ""
+  },
+  "num_dark_9": {
+   "sheet": "road",
+   "px": [
+    208,
+    3252,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "9",
+   "en": ""
+  },
+  "num_dark_of": {
+   "sheet": "road",
+   "px": [
+    308,
+    3252,
+    84,
+    126
+   ],
+   "size": [
+    0.12,
+    0.18
+   ],
+   "kind": "digit",
+   "look": "ink",
+   "cut": true,
+   "lit": false,
+   "venue": "",
+   "ta": "/",
+   "en": ""
+  }
+ }
+}

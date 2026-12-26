@@ -1,10 +1,10 @@
 extends RefCounted
-## Cutter's Gorge. What the fields mean is written at the top of scripts/data/venues.gd.
+## Semparai Ghat. What the fields mean is written at the top of scripts/data/venues.gd.
 
 
 static func data() -> Dictionary:
 	return {
-		"id": "cutter", "name": "Cutter's Gorge",
+		"id": "cutter", "name": "Semparai Ghat",
 		"blurb": "Tight bends cut through red stone. The rail is older than you.",
 		"terrain": "gorge", "night": false,
 		"road": {

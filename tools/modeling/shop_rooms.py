@@ -1,4 +1,4 @@
-# Renders the shop interiors, window displays, flats and sign boards of Ironside. All shapes are made here, nothing is copied.
+# Renders the shop interiors, window displays and flats of Allangadi. All shapes are made here, nothing is copied.
 # tools/heavy.sh blender -b --factory-startup -P tools/modeling/shop_rooms.py -- <out folder> [names...]
 # A room picture is seen through its opening from CAM metres outside, so the street shader finds any point p in it at
 # centre + (p.xy - centre) * CAM / (CAM + p.z). x right, y up, z into the shop there; Blender's y is that z.
@@ -7,7 +7,6 @@ from mathutils import Vector
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT, ONLY = args[0], args[1:]
 W, H, D, CAM = 5.5, 3.2, 4.5, 4.5
-FONT = os.path.join(os.path.dirname(__file__), "../../assets/fonts/")
 R = random.Random(1)
 MESH = {}
 
@@ -375,9 +374,6 @@ def flat(seed):  # a home, 3 x 3 x 3.4 metres
     else: box(2.75, 0, 2.9, .03, 1.5, .03, mat((.05, .05, .05))); turned("shade", SHADE, 2.75, 1.45, 2.9, mat((1, .75, .45), 1, 0, 3), 1.3); light(2.6, 1.4, 2.6, .3, .3, 14, (1, .74, .44))
     light(1.5, H - .05, 1.7, 1.6, 1.6, 34, (1, .82, .58))
 
-SIGNS = ["NINE LAMPS BAKERY", "MILL STREET CAFE", "CORNER GROCER", "HARBOUR FOODS", "THE LOW BEAM", "THE IRON KETTLE", "FOUNDRY LAUNDRY", "SUDS & SPIN", "DOCKSIDE BOOKS", "THE BACK PAGE",
-         "HOLT TYRES & TOOLS", "MASON HARDWARE", "THREAD & LOOM", "SECOND SLEEVE", "RAZOR ROW", "SHARP'S BARBERS"]
-
 prefs = bpy.context.preferences.addons["cycles"].preferences; prefs.compute_device_type = "METAL"; prefs.get_devices()
 for dev in prefs.devices: dev.use = dev.type == "METAL"
 def clear():
@@ -409,11 +405,3 @@ for i, n in enumerate(NAMES):
 if not ONLY or "flats" in ONLY:
     W, H, D = 3.0, 3.0, 3.4
     for k in range(4): clear(); ambient(0); flat(k); camera(dist=3.4, w=3.0, cx=1.5, cy=1.5); shoot("flat_%d" % k, 512, 512)
-if not ONLY or "signs" in ONLY:
-    clear(); ambient(0); fonts = [bpy.data.fonts.load(os.path.abspath(FONT + f)) for f in ("Anton-Regular.ttf", "Barlow-Bold.ttf")]
-    white = mat((1, 1, 1), 1, 0, 1)
-    for i, t in enumerate(SIGNS):
-        cu = bpy.data.curves.new("t", "FONT"); cu.body = t; cu.font = fonts[i % 2]; cu.align_x = "CENTER"; cu.align_y = "CENTER"; cu.space_character = 1.12; cu.size = 1; cu.materials.append(white)
-        o = bpy.data.objects.new("t", cu); bpy.context.collection.objects.link(o); bpy.context.view_layer.update()
-        k = min(.74 / o.dimensions.y, 7.2 / o.dimensions.x); o.scale = (k, k, k); o.location = (4, 0, 15.5 - i); o.rotation_euler = (math.pi / 2, 0, 0)
-    camera(True, 5, 16, 4, 8); shoot("signs", 1024, 2048, False, 24)
